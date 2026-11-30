@@ -9,13 +9,22 @@ import { getOrgContext } from "@/lib/tenant";
 import { verifyPassword } from "@/lib/password";
 import { consumeAuthToken } from "@/lib/auth-tokens";
 import { sendEmailChangeVerification } from "@/lib/auth-email";
+import { makeRateLimiter } from "@/lib/ratelimit";
 import { defaultLocale, routing } from "@/i18n/routing";
 
 export type EmailChangeResult =
   | { ok: true }
   | {
       ok: false;
-      error: "unauthorized" | "invalid" | "same" | "taken" | "wrong_password" | "set_password_first" | "unknown";
+      error:
+        | "unauthorized"
+        | "invalid"
+        | "same"
+        | "taken"
+        | "wrong_password"
+        | "set_password_first"
+        | "rate_limited"
+        | "unknown";
     };
 
 const requestSchema = z.object({
@@ -39,6 +48,12 @@ export async function requestEmailChange(formData: FormData): Promise<EmailChang
   });
   if (!parsed.success) return { ok: false, error: "invalid" };
   const newEmail = parsed.data.email;
+
+  // Before the password check: each attempt both tests a password and can send
+  // a link to any address, so 5 per user every 10 minutes. Degrades to allow
+  // when Redis is off.
+  const limiter = makeRateLimiter("email-change", 5, 600);
+  if (limiter && !(await limiter.limit(ctx.userId)).success) return { ok: false, error: "rate_limited" };
 
   const user = await prisma.user.findUnique({
     where: { id: ctx.userId },

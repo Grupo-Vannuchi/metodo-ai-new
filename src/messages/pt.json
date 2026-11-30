@@ -175,6 +175,7 @@
       "expired": "Este convite expirou.",
       "seat_limit": "A organização atingiu o limite de assentos.",
       "rate_limited": "Muitas tentativas. Aguarde um minuto e tente de novo.",
+      "signup_limited": "Muitos cadastros agora. Tente de novo daqui a uma hora.",
       "already_in_team": "Você já faz parte de uma equipe. Saia dela (em Configurações) antes de aceitar este convite.",
       "wrong_password": "Senha incorreta.",
       "set_password_first": "Esta conta entra só com Google ou Microsoft. Crie uma senha em \"Esqueci a senha\" e abra o convite de novo.",
@@ -466,6 +467,7 @@
       "inviteActionError": {
         "forbidden": "Sem permissão.",
         "not_found": "Convite não encontrado.",
+        "rate_limited": "Muitos convites enviados na última hora. Tente de novo mais tarde.",
         "unknown": "Algo deu errado."
       },
       "colName": "Nome",
@@ -498,6 +500,7 @@
         "seat_limit": "Limite de assentos atingido.",
         "already_member": "Esse e-mail já é membro da organização.",
         "already_in_team": "Esse usuário já faz parte de outra equipe. Ele precisa sair dela antes de aceitar o convite.",
+        "rate_limited": "Muitos convites enviados na última hora. Tente de novo mais tarde.",
         "generic": "Algo deu errado. Tente novamente."
       }
     }
@@ -3156,6 +3159,7 @@
         "taken": "Este e-mail já está em uso por outra conta.",
         "wrong_password": "Senha atual incorreta.",
         "set_password_first": "Crie uma senha antes de trocar o e-mail.",
+        "rate_limited": "Muitas tentativas. Aguarde alguns minutos e tente de novo.",
         "unauthorized": "Sessão expirada. Entre novamente.",
         "unknown": "Não foi possível concluir. Tente novamente."
       }

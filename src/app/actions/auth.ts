@@ -9,6 +9,7 @@ import { slugify } from "@/lib/slug";
 import { createDefaultPipeline } from "@/lib/default-pipeline";
 import { coreProfileData } from "@/lib/profile";
 import { makeRateLimiter } from "@/lib/ratelimit";
+import { clientIpForLimit, ipLimitKey } from "@/lib/client-ip";
 import { findUserIdByEmail, isEmailTaken } from "@/lib/user-email";
 import { sendVerificationEmail } from "@/lib/auth-email";
 import { loginSchema, signupSchema } from "@/lib/validations/auth";
@@ -17,7 +18,14 @@ import { defaultLocale, routing, type Locale } from "@/i18n/routing";
 
 /** Error codes returned to the form; the client maps them to translated copy. */
 export type AuthState = {
-  error: "invalid" | "email_taken" | "generic" | "rate_limited" | "email_not_verified" | null;
+  error:
+    | "invalid"
+    | "email_taken"
+    | "generic"
+    | "rate_limited"
+    | "signup_limited"
+    | "email_not_verified"
+    | null;
   /** Signup succeeded but the account must confirm its e-mail before logging in. */
   needsVerification?: boolean;
   /** Carries the typed e-mail so the form can offer "resend verification". */
@@ -102,6 +110,17 @@ export async function login(
 }
 
 /**
+ * Sign-up brakes. Every sign-up sends an e-mail from our domain to an address
+ * the visitor typed, so: at most SIGNUP_PER_IP attempts per visitor IP (any
+ * attempt counts, even an invalid one), and at most SIGNUP_ALL accounts created
+ * per hour across the whole site, which holds even for someone who rotates IPs.
+ * Both degrade to allow when Redis is off (local dev).
+ */
+const SIGNUP_PER_IP = 10;
+const SIGNUP_ALL = 30;
+const HOUR = 3600;
+
+/**
  * Sign up: create the user, their first organization and an OWNER membership in
  * one transaction, then open a session and redirect into the app.
  */
@@ -109,6 +128,12 @@ export async function signup(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
+  const ip = await clientIpForLimit("signup");
+  const perIp = makeRateLimiter("signup-ip", SIGNUP_PER_IP, HOUR);
+  if (perIp && ip && !(await perIp.limit(ipLimitKey(ip))).success) {
+    return { error: "signup_limited" };
+  }
+
   const parsed = signupSchema.safeParse({
     name: formData.get("name"),
     email: formData.get("email"),
@@ -124,6 +149,11 @@ export async function signup(
 
   // In any case: an old account saved as "Fulano@…" owns "fulano@…" too.
   if (await isEmailTaken(email)) return { error: "email_taken" };
+
+  // Counted only here, right before an account would be created, so junk
+  // attempts can't use up the ceiling for real sign-ups.
+  const everyone = makeRateLimiter("signup-all", SIGNUP_ALL, HOUR);
+  if (everyone && !(await everyone.limit("all")).success) return { error: "signup_limited" };
 
   const passwordHash = await hashPassword(password);
   const slug = await uniqueOrgSlug(organizationName);

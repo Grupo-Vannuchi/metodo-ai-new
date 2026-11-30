@@ -303,7 +303,10 @@ importante: Redis que recusa o token, responde 500, não responde em `RATE_LIMIT
 do ar **deixa passar** (fail-open) em vez de derrubar o login. O aviso `[ratelimit]` sai no máximo uma vez por
 minuto por prefixo e nunca com o e-mail, que a Upstash põe na mensagem de erro (`command was: [...]`). Não usa
 banco, rede de fora nem `.env`: as variáveis obrigatórias ganham valores falsos só para o `env.ts` carregar.
-Rode sempre que mexer nesse arquivo ou ao atualizar `@upstash/redis` ou `@upstash/ratelimit`. Para ligar o
+Desde 30/11/2026 confere também o IP em que os limites por visitante contam
+([src/lib/client-ip.ts](../../src/lib/client-ip.ts)): `X-Real-IP`, senão a **última** entrada do
+`X-Forwarded-For` (a primeira é escrita pelo cliente), só IP válido, e IPv6 agrupado pela rede /64.
+Rode sempre que mexer nesses arquivos ou ao atualizar `@upstash/redis` ou `@upstash/ratelimit`. Para ligar o
 Redis em produção, ver o README §8 ("Limites de tentativas").
 
 `npm run check:mcp` cobre as regras puras do servidor MCP de leitura
