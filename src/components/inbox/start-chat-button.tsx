@@ -42,7 +42,7 @@ export function StartChatButton({
         onClick={run}
         title={t("chatOnWhatsapp")}
         aria-label={t("chatOnWhatsapp")}
-        className="inline-flex items-center rounded-lg px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-green-600 disabled:opacity-50"
+        className="inline-flex items-center justify-center rounded-lg px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-green-600 disabled:opacity-50 max-md:size-11"
       >
         <MessageCircle className="size-4" />
       </button>

@@ -84,7 +84,8 @@ export default async function OpportunityViewPage({
           {opp.code ? <p className="text-sm font-medium tabular-nums text-muted-foreground">{opp.code}</p> : null}
           <h1 className="text-2xl font-bold tracking-tight">{opp.title}</h1>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        {/* Wraps instead of running off a phone's edge (it was shrink-0). */}
+        <div className="flex flex-wrap items-center gap-2">
           {opp.contactPhone ? (
             <StartChatButton phone={opp.contactPhone} name={opp.contactName ?? undefined} contactId={opp.contactId ?? undefined} />
           ) : null}

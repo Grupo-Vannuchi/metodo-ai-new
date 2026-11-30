@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { StartChatButton } from "@/components/inbox/start-chat-button";
+import { Link } from "@/i18n/navigation";
 import { OpenRow } from "@/components/ui/open-row";
 import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -34,7 +35,39 @@ export async function OpportunityList({ rows }: { rows: OpportunityRow[] }) {
   }
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-border bg-card">
+    <>
+      {/* Phone: one card per opportunity (a 5-column table squeezed the title to a
+          word per line). The whole card is the link; WhatsApp sits beside it,
+          since a link can't hold another control. */}
+      <ul className="flex flex-col gap-2 md:hidden">
+        {rows.map((o) => (
+          <li key={o.id} className="relative rounded-xl border border-border bg-card">
+            <Link href={`/app/crm/${o.id}`} className={cn("block p-4", o.contactPhone && "pr-14")}>
+              {o.code ? <span className="block text-xs tabular-nums text-muted-foreground">{o.code}</span> : null}
+              <span className="block font-medium">{o.title}</span>
+              {o.companyName || o.contactName ? (
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {[o.companyName, o.contactName].filter(Boolean).join(" · ")}
+                </span>
+              ) : null}
+              <span className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted-foreground">{o.stageName}</span>
+                <span className={cn("rounded-full px-2 py-0.5 font-medium", STATUS_STYLE[o.status])}>
+                  {to(`status${o.status}`)}
+                </span>
+                <span className="ml-auto text-sm font-semibold tabular-nums text-brand">{formatBRL(o.value)}</span>
+              </span>
+            </Link>
+            {o.contactPhone ? (
+              <div className="absolute right-1 top-1">
+                <StartChatButton phone={o.contactPhone} name={o.contactName ?? undefined} contactId={o.contactId ?? undefined} iconOnly />
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+
+    <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-border bg-card max-md:hidden">
       <table className="w-full text-left text-sm">
         <thead className="sticky top-0 z-10 border-b border-border bg-card text-muted-foreground">
           <tr>
@@ -90,5 +123,6 @@ export async function OpportunityList({ rows }: { rows: OpportunityRow[] }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useDismiss } from "@/components/ui/use-dismiss";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const toStr = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -31,6 +32,12 @@ export function DateRangePicker({
   const intlLocale = locale === "pt" ? "pt-BR" : "en-US";
 
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const close = useCallback(() => setOpen(false), []);
+  // Tap outside or Escape closes (useDismiss: the toolbar may sit inside glass).
+  useDismiss(open, close, rootRef, buttonRef);
   const [view, setView] = useState<Date>(() => (from ? parse(from) : new Date()));
   const [start, setStart] = useState<string | null>(from || null);
   const [end, setEnd] = useState<string | null>(to || null);
@@ -112,13 +119,16 @@ export function DateRangePicker({
   };
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative max-md:static">
       <div className="flex items-center">
         <button
+          ref={buttonRef}
           type="button"
           onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
           className={cn(
-            "flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-sm",
+            "flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-2.5 text-sm max-md:h-11",
             from ? "text-foreground" : "text-muted-foreground",
           )}
         >
@@ -130,7 +140,7 @@ export function DateRangePicker({
             type="button"
             onClick={() => onApply(null, null)}
             aria-label={t("filters.period.ALL")}
-            className="ml-1 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="ml-1 inline-flex items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:size-11"
           >
             <X className="size-4" />
           </button>
@@ -139,8 +149,7 @@ export function DateRangePicker({
 
       {open ? (
         <>
-          <button type="button" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} className="fixed inset-0 z-40 cursor-default" />
-          <div className="glass-strong absolute left-0 z-50 mt-2 w-72 rounded-xl border border-border p-3 shadow-2xl">
+          <div id={panelId} className="glass-strong absolute left-0 z-50 mt-2 w-72 rounded-xl border border-border p-3 shadow-2xl max-md:inset-x-0 max-md:w-auto max-md:bg-card">
             <div className="mb-2 flex items-center justify-between">
               <button type="button" onClick={() => setView(new Date(y, m - 1, 1))} aria-label="←" className="rounded p-1 hover:bg-muted">
                 <ChevronLeft className="size-4" />
