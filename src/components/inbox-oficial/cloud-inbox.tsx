@@ -200,7 +200,8 @@ export function CloudInbox({
   }
 
   return (
-    <div className="glass flex h-full overflow-hidden rounded-2xl border border-border shadow-sm">
+    // data-thread-open: on a phone the page header steps aside and the assistant's button hides (globals.css).
+    <div data-thread-open={selectedId ? "" : undefined} className="glass flex h-full overflow-hidden rounded-2xl border border-border shadow-sm">
       <ConversationList
         conversations={conversations}
         selectedId={selectedId}

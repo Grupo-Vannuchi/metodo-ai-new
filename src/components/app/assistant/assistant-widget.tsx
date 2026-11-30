@@ -609,6 +609,8 @@ export function AssistantWidget({ userName }: { userName: string }) {
       <button
         type="button"
         onClick={toggleOpen}
+        // On a phone, globals.css hides it while a conversation is open (it covered the composer's send button).
+        data-assistant-fab=""
         aria-label={t("openLabel")}
         title={t("openLabel")}
         className={cn(

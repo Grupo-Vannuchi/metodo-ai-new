@@ -34,7 +34,11 @@ import {
   Smile,
   Bold,
   Italic,
+  MoreVertical,
 } from "lucide-react";
+import { Portal } from "@/components/ui/portal";
+import { useModal } from "@/components/ui/use-modal";
+import { useDismiss } from "@/components/ui/use-dismiss";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -157,7 +161,7 @@ function highlight(text: string, term: string, baseKey: number): React.ReactNode
 type Menu = { x: number; y: number; userId: string };
 
 const MENU_ITEM =
-  "flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted";
+  "flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-muted max-md:py-3";
 
 const ATTACH_ICONS: Record<string, typeof CheckSquare> = {
   TASK: CheckSquare,
@@ -237,14 +241,24 @@ export function TeamChatClient({
     setMsgMenu({ x, y, id });
   }
 
-  useEffect(() => {
-    if (!msgMenu) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMsgMenu(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [msgMenu]);
+  /** The same menu from the message's "⋯" (tap and keyboard; right-click is mouse-only), kept on screen. */
+  function openMsgMenuAt(el: HTMLElement, id: string) {
+    const r = el.getBoundingClientRect();
+    const x = Math.max(8, Math.min(r.right - 224, window.innerWidth - 232));
+    const y = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 280));
+    setMsgMenu({ x, y, id });
+  }
+
+  // Both menus behave as small modals: Escape, focus kept inside and returned (useModal).
+  const msgMenuRef = useRef<HTMLDivElement>(null);
+  const closeMsgMenu = useCallback(() => setMsgMenu(null), []);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  // Emoji picker: tap or click outside, or Escape, closes it (useDismiss).
+  const emojiRef = useRef<HTMLDivElement>(null);
+  const emojiButtonRef = useRef<HTMLButtonElement>(null);
+  const closeEmoji = useCallback(() => setEmojiOpen(false), []);
+  useDismiss(emojiOpen, closeEmoji, emojiRef, emojiButtonRef);
 
   // Presence + typing heartbeat: refresh who's online and who's typing here.
   useEffect(() => {
@@ -568,6 +582,14 @@ export function TeamChatClient({
     setMenu({ x, y, userId });
   }
 
+  /** The same menu from the row's "⋯" (tap and keyboard; right-click is mouse-only), kept on screen. */
+  function openMenuAt(el: HTMLElement, userId: string) {
+    const r = el.getBoundingClientRect();
+    const x = Math.max(8, Math.min(r.right - 240, window.innerWidth - 248));
+    const y = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 300));
+    setMenu({ x, y, userId });
+  }
+
   function toggleFolder(id: string) {
     setClosedFolders((s) => {
       const n = new Set(s);
@@ -637,13 +659,13 @@ export function TeamChatClient({
     const isSelected = selectedUserId === m.userId;
     const unread = chat?.unreadCount ?? 0;
     return (
+      <div key={m.userId} className="group/conv relative">
       <button
-        key={m.userId}
         type="button"
         onClick={() => selectUser(m.userId)}
         onContextMenu={(e) => openMenu(e, m.userId)}
         className={cn(
-          "flex w-full items-start gap-3 border-b border-border px-4 py-3 text-left transition-colors hover:bg-muted",
+          "flex w-full items-start gap-3 border-b border-border px-4 py-3 pr-14 text-left transition-colors hover:bg-muted md:pr-10",
           isSelected ? "bg-muted" : "",
         )}
       >
@@ -668,14 +690,32 @@ export function TeamChatClient({
           </div>
         </div>
       </button>
+      <button
+        type="button"
+        onClick={(e) => openMenuAt(e.currentTarget, m.userId)}
+        aria-label={t("memberActions", { name: m.name })}
+        aria-haspopup="dialog"
+        aria-expanded={menu?.userId === m.userId}
+        // Transparent (not `invisible`) on a computer until hover or focus, so it can take the focus back.
+        className="absolute right-2 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg bg-card/90 text-muted-foreground transition hover:text-foreground md:size-8 md:opacity-0 md:group-focus-within/conv:opacity-100 md:group-hover/conv:opacity-100 md:aria-expanded:opacity-100"
+      >
+        <MoreVertical className="size-4" />
+      </button>
+      </div>
     );
   }
 
   const menuMember = menu ? members.find((m) => m.userId === menu.userId) ?? null : null;
   const menuMsg = msgMenu ? messages.find((m) => m.id === msgMenu.id) ?? null : null;
+  useModal(Boolean(menu && menuMember), closeMenu, menuRef);
+  useModal(Boolean(msgMenu && menuMsg), closeMsgMenu, msgMenuRef);
 
   return (
-    <div className="glass flex h-full overflow-hidden rounded-2xl border border-border shadow-sm">
+    // data-thread-open: on a phone the page header steps aside and the assistant's button hides (globals.css).
+    <div
+      data-thread-open={selectedUserId || selectedChatId ? "" : undefined}
+      className="glass flex h-full overflow-hidden rounded-2xl border border-border shadow-sm"
+    >
       <aside
         className={cn(
           "w-full flex-col border-border md:flex md:w-80 md:shrink-0 md:border-r",
@@ -691,7 +731,7 @@ export function TeamChatClient({
                 onClick={() => setCreatingChannel(true)}
                 title={t("newChannel")}
                 aria-label={t("newChannel")}
-                className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
               >
                 <Plus className="size-4" />
               </button>
@@ -700,7 +740,7 @@ export function TeamChatClient({
                 onClick={onNewFolder}
                 title={t("newFolder")}
                 aria-label={t("newFolder")}
-                className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
               >
                 <FolderPlus className="size-4" />
               </button>
@@ -712,7 +752,7 @@ export function TeamChatClient({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("search")}
-              className="w-full rounded-lg border border-border bg-card py-1.5 pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none"
+              className="w-full rounded-lg border border-border bg-card py-1.5 pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:min-h-11"
             />
           </div>
         </div>
@@ -833,7 +873,7 @@ export function TeamChatClient({
                   setSelectedUserId(null);
                   setSelectedChatId(null);
                 }}
-                className="text-muted-foreground hover:text-foreground md:hidden"
+                className="inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground md:hidden"
                 aria-label={t("back")}
               >
                 <ArrowLeft className="size-5" />
@@ -866,7 +906,7 @@ export function TeamChatClient({
                 title={t("searchMessages")}
                 aria-label={t("searchMessages")}
                 className={cn(
-                  "rounded-lg p-1.5 transition-colors hover:bg-muted hover:text-foreground",
+                  "rounded-lg p-1.5 transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center",
                   searchOpen ? "text-brand" : "text-muted-foreground",
                 )}
               >
@@ -903,7 +943,7 @@ export function TeamChatClient({
                   title={t("info")}
                   aria-label={t("info")}
                   className={cn(
-                    "rounded-lg p-1.5 transition-colors hover:bg-muted hover:text-foreground",
+                    "rounded-lg p-1.5 transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center",
                     showInfo ? "text-brand" : "text-muted-foreground",
                   )}
                 >
@@ -982,12 +1022,29 @@ export function TeamChatClient({
                       key={msg.id}
                       id={`tm-${msg.id}`}
                       onContextMenu={deleted ? undefined : (e) => openMsgMenu(e, msg.id)}
+                      // Focusable by a tap or click (not by Tab), which shows the "⋯" below.
+                      tabIndex={-1}
                       className={cn(
-                        "flex max-w-[75%] flex-col gap-1 rounded-2xl transition-shadow",
+                        "group/msg flex max-w-[75%] flex-col gap-1 rounded-2xl outline-none transition-shadow",
                         out ? "items-end self-end" : "items-start self-start",
                       )}
                     >
                       <div className="relative">
+                        {!deleted ? (
+                          <button
+                            type="button"
+                            onClick={(e) => openMsgMenuAt(e.currentTarget, msg.id)}
+                            aria-label={t("messageActions")}
+                            aria-haspopup="dialog"
+                            aria-expanded={msgMenu?.id === msg.id}
+                            className={cn(
+                              "absolute top-1/2 z-10 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-card text-muted-foreground opacity-0 shadow-sm transition hover:text-foreground focus-visible:opacity-100 group-focus-within/msg:opacity-100 group-hover/msg:opacity-100 aria-expanded:opacity-100 max-md:size-11",
+                              out ? "-left-10 max-md:-left-12" : "-right-10 max-md:-right-12",
+                            )}
+                          >
+                            <MoreVertical className="size-4" />
+                          </button>
+                        ) : null}
                         <div
                           className={cn(
                             "rounded-2xl px-3 py-2 text-sm shadow-sm",
@@ -1144,7 +1201,7 @@ export function TeamChatClient({
                   onClick={() => setAttachOpen(true)}
                   title={t("attach")}
                   aria-label={t("attach")}
-                  className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:size-11"
                 >
                   <FileText className="size-4" />
                 </button>
@@ -1155,34 +1212,34 @@ export function TeamChatClient({
                 disabled={uploading}
                 title={t("attachFile")}
                 aria-label={t("attachFile")}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/50 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 max-md:size-11"
               >
                 {uploading ? <Spinner className="size-4" /> : <Paperclip className="size-4" />}
               </button>
-              <div className="relative shrink-0">
+              <div ref={emojiRef} className="relative shrink-0">
                 <button
+                  ref={emojiButtonRef}
                   type="button"
                   onClick={() => setEmojiOpen((v) => !v)}
                   title={t("emoji")}
                   aria-label={t("emoji")}
+                  aria-expanded={emojiOpen}
                   className={cn(
-                    "inline-flex size-10 items-center justify-center rounded-lg border border-border bg-muted/50 transition-colors hover:bg-muted hover:text-foreground",
+                    "inline-flex size-10 items-center justify-center rounded-lg border border-border bg-muted/50 transition-colors hover:bg-muted hover:text-foreground max-md:size-11",
                     emojiOpen ? "text-brand" : "text-muted-foreground",
                   )}
                 >
                   <Smile className="size-4" />
                 </button>
                 {emojiOpen ? (
-                  <>
-                    <button type="button" aria-hidden tabIndex={-1} onClick={() => setEmojiOpen(false)} className="fixed inset-0 z-40 cursor-default" />
-                    <div className="glass-strong absolute bottom-12 left-0 z-50 grid w-64 grid-cols-8 gap-1 rounded-xl border border-border p-2 shadow-xl">
-                      {EMOJI_PICKER.map((e) => (
-                        <button key={e} type="button" onClick={() => insertEmoji(e)} className="rounded-md p-1 text-lg leading-none transition-transform hover:scale-125">
-                          {e}
-                        </button>
-                      ))}
-                    </div>
-                  </>
+                  // On a phone, shifted left so its 16rem fit on screen from the composer's emoji button.
+                  <div className="glass-strong absolute bottom-12 left-0 z-50 grid w-64 max-w-[calc(100vw-2rem)] grid-cols-8 gap-1 rounded-xl border border-border p-2 shadow-xl max-md:-left-24">
+                    {EMOJI_PICKER.map((e) => (
+                      <button key={e} type="button" onClick={() => insertEmoji(e)} className="rounded-md p-1 text-lg leading-none transition-transform hover:scale-125">
+                        {e}
+                      </button>
+                    ))}
+                  </div>
                 ) : null}
               </div>
               <button
@@ -1215,13 +1272,13 @@ export function TeamChatClient({
                 }}
                 rows={1}
                 placeholder={t("placeholder")}
-                className="max-h-32 min-h-10 flex-1 resize-none rounded-lg border border-border bg-card px-3 py-2 text-sm focus-visible:border-brand focus-visible:outline-none"
+                className="max-h-32 min-h-10 flex-1 resize-none rounded-lg border border-border bg-card px-3 py-2 text-sm focus-visible:border-brand focus-visible:outline-none max-md:min-h-11"
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
                 aria-label={t("send")}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50 max-md:size-11"
               >
                 {sending ? <Spinner className="size-4" /> : <SendHorizontal className="size-4" />}
               </button>
@@ -1418,21 +1475,27 @@ export function TeamChatClient({
 
       {menu && menuMember
         ? createPortal(
-            <>
+            <div className="fixed inset-0 z-50">
               <button
                 type="button"
                 aria-hidden
                 tabIndex={-1}
-                onClick={() => setMenu(null)}
+                onClick={closeMenu}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setMenu(null);
+                  closeMenu();
                 }}
-                className="fixed inset-0 z-40 cursor-default"
+                className="absolute inset-0 cursor-default"
               />
               <div
-                style={{ left: menu.x, top: menu.y }}
-                className="fixed z-50 w-60 overflow-hidden rounded-xl border border-border bg-card py-1 text-sm shadow-xl motion-safe:animate-dialog-in"
+                ref={menuRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label={t("memberActions", { name: menuMember.name })}
+                tabIndex={-1}
+                // Never past the bottom of the screen: it scrolls instead.
+                style={{ left: menu.x, top: menu.y, maxHeight: `calc(100dvh - ${menu.y + 8}px)` }}
+                className="absolute w-60 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card py-1 text-sm shadow-xl outline-none motion-safe:animate-dialog-in"
               >
                 <button type="button" onClick={() => void onPin(menuMember)} className={MENU_ITEM}>
                   {menuMember.teamPinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
@@ -1462,7 +1525,7 @@ export function TeamChatClient({
                   </button>
                 </div>
               </div>
-            </>,
+            </div>,
             document.body,
           )
         : null}
@@ -1471,21 +1534,26 @@ export function TeamChatClient({
           the body so it never clips or gets overlapped by the chat frame. */}
       {msgMenu && menuMsg
         ? createPortal(
-            <>
+            <div className="fixed inset-0 z-50">
               <button
                 type="button"
                 aria-hidden
                 tabIndex={-1}
-                onClick={() => setMsgMenu(null)}
+                onClick={closeMsgMenu}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setMsgMenu(null);
+                  closeMsgMenu();
                 }}
-                className="fixed inset-0 z-40 cursor-default"
+                className="absolute inset-0 cursor-default"
               />
               <div
-                style={{ left: msgMenu.x, top: msgMenu.y }}
-                className="glass-strong fixed z-50 w-56 overflow-hidden rounded-xl border border-border py-1 text-sm shadow-xl motion-safe:animate-dialog-in"
+                ref={msgMenuRef}
+                role="dialog"
+                aria-modal="true"
+                aria-label={t("messageActions")}
+                tabIndex={-1}
+                style={{ left: msgMenu.x, top: msgMenu.y, maxHeight: `calc(100dvh - ${msgMenu.y + 8}px)` }}
+                className="glass-strong absolute w-56 overflow-y-auto overscroll-contain rounded-xl border border-border py-1 text-sm shadow-xl outline-none motion-safe:animate-dialog-in"
               >
                 <div className="flex items-center justify-between px-2 py-1.5">
                   {TEAM_EMOJIS.map((e) => (
@@ -1558,7 +1626,7 @@ export function TeamChatClient({
                   </button>
                 ) : null}
               </div>
-            </>,
+            </div>,
             document.body,
           )
         : null}
@@ -1577,6 +1645,9 @@ function CreateChannelModal({
   onClose: () => void;
 }) {
   const t = useTranslations("teamChat");
+  // A modal (useModal): Escape closes, the focus starts in the name field and goes back.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModal(true, onClose, panelRef);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -1598,12 +1669,20 @@ function CreateChannelModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <button type="button" aria-label={t("cancel")} onClick={onClose} className="absolute inset-0 cursor-default bg-black/50" />
-      <div className="relative flex max-h-[80vh] w-full max-w-sm flex-col rounded-2xl border border-border bg-card p-5 shadow-xl">
+    <Portal>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button type="button" aria-hidden tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default bg-black/50" />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("newChannel")}
+        tabIndex={-1}
+        className="relative flex max-h-[80vh] w-full max-w-sm flex-col rounded-2xl border border-border bg-card p-5 shadow-xl outline-none"
+      >
         <h2 className="mb-3 text-base font-semibold">{t("newChannel")}</h2>
         <input
-          autoFocus
+          aria-label={t("channelName")}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={t("channelName")}
@@ -1642,5 +1721,6 @@ function CreateChannelModal({
         </div>
       </div>
     </div>
+    </Portal>
   );
 }

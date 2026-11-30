@@ -41,7 +41,7 @@ export default async function InboxOficialPage({
   const configView = !number || config === "1";
 
   const header = (
-    <div className="glass relative overflow-hidden rounded-2xl border border-border p-4 shadow-sm sm:p-5">
+    <div className="inbox-page-header glass relative overflow-hidden rounded-2xl border border-border p-4 shadow-sm sm:p-5">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-70"
@@ -98,10 +98,11 @@ export default async function InboxOficialPage({
   const conversations = await listCloudConversations(ctx.organizationId, ctx.userId);
   const approved = templates.filter((tpl) => tpl.status === "APPROVED").map((tpl) => toTemplateOption(tpl));
 
+  // inbox-page / -header / -body: with a conversation open on a phone the header steps aside (globals.css).
   return (
-    <div className="flex flex-col gap-4">
+    <div className="inbox-page flex flex-col gap-4">
       {header}
-      <div className="h-[calc(100dvh-14rem)]">
+      <div className="inbox-page-body h-[calc(100dvh-14rem)]">
         <CloudInbox
           initial={conversations}
           initialSelectedId={c ?? null}

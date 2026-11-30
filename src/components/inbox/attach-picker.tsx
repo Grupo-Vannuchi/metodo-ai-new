@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckSquare, KanbanSquare, Contact, Building2, Radar, Search, ArrowLeft, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { AttachKind, AttachOption } from "@/lib/queries/team-chat";
+import { useModal } from "@/components/ui/use-modal";
 
 const TYPES: { kind: AttachKind; icon: typeof CheckSquare }[] = [
   { kind: "TASK", icon: CheckSquare },
@@ -31,6 +32,9 @@ export function AttachPicker({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AttachOption[]>([]);
   const [loading, setLoading] = useState(false);
+  // A modal (useModal): Escape closes, the focus stays inside and goes back to the clip.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModal(true, onClose, panelRef);
 
   useEffect(() => {
     if (!kind) return;
@@ -53,9 +57,16 @@ export function AttachPicker({
   }, [kind, query]);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[14vh]" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[14vh]">
       <button type="button" aria-hidden tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-black/50 motion-safe:animate-overlay-in" />
-      <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card shadow-xl motion-safe:animate-dialog-in">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={kind ? t(`attachType.${kind}`) : t("attachTitle")}
+        tabIndex={-1}
+        className="relative w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card shadow-xl outline-none motion-safe:animate-dialog-in"
+      >
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           {kind ? (
             <button
@@ -66,13 +77,13 @@ export function AttachPicker({
                 setQuery("");
               }}
               aria-label={t("back")}
-              className="text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
             >
               <ArrowLeft className="size-4" />
             </button>
           ) : null}
           <span className="flex-1 text-sm font-semibold">{kind ? t(`attachType.${kind}`) : t("attachTitle")}</span>
-          <button type="button" onClick={onClose} aria-label={t("close")} className="text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={onClose} aria-label={t("close")} className="text-muted-foreground hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center">
             <X className="size-4" />
           </button>
         </div>
