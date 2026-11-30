@@ -56,7 +56,7 @@ export function BoardCard({ task, columnId, columns, dragging, onDragStart, onDr
         <button
           type="button"
           onClick={() => onToggleDone(task.id, !done)}
-          aria-label={done ? t("reopen") : t("complete")}
+          aria-label={done ? t("reopenAria", { title: task.title }) : t("completeAria", { title: task.title })}
           // A 44px hit area around the same 20px box (the negative margin keeps the layout).
           className="group/check -mx-3 -mb-3 -mt-2.5 shrink-0 p-3"
         >

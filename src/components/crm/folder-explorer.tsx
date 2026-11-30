@@ -140,8 +140,9 @@ export function FolderExplorer<T extends { id: string }>({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Selection mode: checkboxes on the items, for touch and keyboard (the marquee is mouse-only).
   const [selecting, setSelecting] = useState(false);
-  // How the last press on a folder tile was made: a mouse click selects the tile and a
-  // double click opens it; a tap or the keyboard opens it right away.
+  // How the last press on a folder tile was made (for the double click, a MouseEvent, and for
+  // clicks that aren't PointerEvents): a mouse click selects the tile and a double click opens
+  // it; a tap or the keyboard opens it right away.
   const lastPointer = useRef("mouse");
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
@@ -347,7 +348,7 @@ export function FolderExplorer<T extends { id: string }>({
         ) : (
           <>
             {/* A real button: a mouse click selects and a double click opens (as before); a tap,
-                Enter or Space opens. Keyboard clicks come with detail 0. */}
+                Enter, Space or an assistive technology's click opens. */}
             <button
               type="button"
               aria-expanded={isOpen}
@@ -355,7 +356,10 @@ export function FolderExplorer<T extends { id: string }>({
                 lastPointer.current = e.pointerType;
               }}
               onClick={(e) => {
-                if (e.detail === 0 || lastPointer.current !== "mouse") toggleOpen(id);
+                // The click's own pointer type: "mouse", "touch", "pen", or "" from the keyboard and
+                // synthetic clicks. Where a click isn't a PointerEvent (older Safari), the last pointerdown.
+                const pt = (e.nativeEvent as PointerEvent).pointerType ?? lastPointer.current;
+                if (e.detail === 0 || pt !== "mouse") toggleOpen(id);
                 setSelectedId(id);
               }}
               onDoubleClick={() => {

@@ -3355,6 +3355,8 @@
     "delete": "Delete",
     "complete": "Complete",
     "reopen": "Reopen",
+    "completeAria": "Complete {title}",
+    "reopenAria": "Reopen {title}",
     "statusDone": "Done",
     "statusOverdue": "Overdue",
     "statusOpen": "Open",

@@ -199,7 +199,7 @@ export function TaskDetail({
                   type="button"
                   onClick={() => toggleItem(item)}
                   disabled={pending}
-                  aria-label={item.done ? t("reopen") : t("complete")}
+                  aria-label={item.done ? t("reopenAria", { title: item.text }) : t("completeAria", { title: item.text })}
                   // A 44px hit area around the same 20px box (the negative margin keeps the layout).
                   className="group/check -m-3 shrink-0 p-3"
                 >

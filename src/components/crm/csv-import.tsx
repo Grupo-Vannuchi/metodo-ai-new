@@ -235,11 +235,13 @@ export function CsvImport({ entity }: { entity: Entity }) {
                     <FileSpreadsheet className="size-5 text-brand" />
                     <h2 id={titleId} className="text-base font-semibold">{t("title")}</h2>
                   </div>
+                  {/* Not mid-import (as Escape and the backdrop): closing would hide the parts' progress. */}
                   <button
                     type="button"
-                    onClick={() => setOpen(false)}
+                    onClick={closeIfIdle}
+                    disabled={pending}
                     aria-label={t("close")}
-                    className="text-muted-foreground hover:text-foreground max-md:-mr-2 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+                    className="text-muted-foreground hover:text-foreground disabled:opacity-50 max-md:-mr-2 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                   >
                     <X className="size-5" />
                   </button>

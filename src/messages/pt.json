@@ -3355,6 +3355,8 @@
     "delete": "Excluir",
     "complete": "Concluir",
     "reopen": "Reabrir",
+    "completeAria": "Concluir {title}",
+    "reopenAria": "Reabrir {title}",
     "statusDone": "Concluída",
     "statusOverdue": "Atrasada",
     "statusOpen": "Em aberto",
