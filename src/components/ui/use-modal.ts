@@ -2,14 +2,99 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "summary",
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
+type Entry = {
+  panel: HTMLElement;
+  /** The <body> child holding the panel (a <Portal>'s overlay). */
+  root: Element;
+  close: RefObject<() => void>;
+  previous: HTMLElement | null;
+};
 
 /**
- * Accessible modal behavior for an open overlay whose panel is `ref`:
- * Escape closes; Tab and Shift+Tab cycle inside the panel; on open the focus
- * moves to the first focusable element (or the panel), and on close it returns
- * to whatever had it before; the page behind doesn't scroll while it's open.
+ * Every open modal, the topmost last. Only the top one handles Escape and Tab;
+ * the page scroll stays locked and the rest of <body> stays `inert` until the
+ * stack is empty, so a confirm opened over a dialog (or closed out of order)
+ * can't leave the page stuck.
+ */
+const stack: Entry[] = [];
+const inertByUs = new Set<Element>();
+let savedOverflow: string | null = null;
+
+function focusables(panel: HTMLElement): HTMLElement[] {
+  return [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+}
+
+/** Make the page match the stack: scroll lock, and `inert` on everything but the top modal. */
+function sync() {
+  const top = stack[stack.length - 1];
+  if (top && savedOverflow === null) {
+    savedOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  } else if (!top && savedOverflow !== null) {
+    document.body.style.overflow = savedOverflow;
+    savedOverflow = null;
+  }
+  // VoiceOver's swipe ignores aria-modal; inert really takes the page out of reach.
+  for (const el of inertByUs) {
+    if (!top || el === top.root) {
+      el.removeAttribute("inert");
+      inertByUs.delete(el);
+    }
+  }
+  if (!top) return;
+  for (const child of document.body.children) {
+    if (child === top.root || child.hasAttribute("inert") || child.tagName === "SCRIPT") continue;
+    child.setAttribute("inert", "");
+    inertByUs.add(child);
+  }
+}
+
+function onKeyDown(e: KeyboardEvent) {
+  const top = stack[stack.length - 1];
+  if (!top) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    top.close.current();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const list = focusables(top.panel);
+  if (list.length === 0) {
+    e.preventDefault();
+    top.panel.focus();
+    return;
+  }
+  const first = list[0];
+  const last = list[list.length - 1];
+  const active = document.activeElement;
+  const outside = !top.panel.contains(active);
+  if (e.shiftKey && (active === first || outside)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (active === last || outside)) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+/**
+ * Accessible modal behavior for an open overlay whose panel is `ref` (render
+ * the overlay through <Portal>): Escape closes; Tab and Shift+Tab cycle inside
+ * the panel; on open the focus moves to the first focusable element (or the
+ * panel), and on close it returns to whatever had it before, or to the page's
+ * content if that element is gone; while open, the page doesn't scroll and
+ * the rest of <body> is inert. Stacks: only the topmost modal reacts.
  */
 export function useModal(open: boolean, onClose: () => void, ref: RefObject<HTMLElement | null>) {
   // Latest onClose without re-running the effect (which would steal the focus back).
@@ -22,45 +107,27 @@ export function useModal(open: boolean, onClose: () => void, ref: RefObject<HTML
     if (!open) return;
     const panel = ref.current;
     if (!panel) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusables = () =>
-      [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+    let root: Element = panel;
+    while (root.parentElement && root.parentElement !== document.body) root = root.parentElement;
+    const entry: Entry = {
+      panel,
+      root,
+      close: closeRef,
+      previous: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    };
+    if (stack.length === 0) document.addEventListener("keydown", onKeyDown);
+    stack.push(entry);
+    sync();
+    (focusables(panel)[0] ?? panel).focus();
 
-    (focusables()[0] ?? panel).focus();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeRef.current();
-        return;
-      }
-      if (e.key !== "Tab" || !panel) return;
-      const list = focusables();
-      if (list.length === 0) {
-        e.preventDefault();
-        panel.focus();
-        return;
-      }
-      const first = list[0];
-      const last = list[list.length - 1];
-      const active = document.activeElement;
-      const outside = !panel.contains(active);
-      if (e.shiftKey && (active === first || outside)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || outside)) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener("keydown", onKeyDown);
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = overflow;
-      previous?.focus();
+      const wasTop = stack[stack.length - 1] === entry;
+      stack.splice(stack.indexOf(entry), 1);
+      if (stack.length === 0) document.removeEventListener("keydown", onKeyDown);
+      sync();
+      if (!wasTop) return;
+      const back = entry.previous?.isConnected ? entry.previous : document.getElementById("conteudo");
+      back?.focus();
     };
   }, [open, ref]);
 }

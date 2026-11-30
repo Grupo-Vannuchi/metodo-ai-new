@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Bell, Clock, CheckSquare, AlertTriangle, Wallet, MessageCircle, UserPlus, Paperclip, Megaphone, AtSign, Smile, Volume2, VolumeX, AlarmClock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -58,6 +58,7 @@ export function NotificationBell({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const listId = useId();
 
   // Close on a tap/click outside the bell and its list, or on Escape. A document
   // listener instead of a fixed backdrop: inside the glass phone header a fixed
@@ -146,8 +147,8 @@ export function NotificationBell({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={t("title")}
-        aria-haspopup="true"
         aria-expanded={open}
+        aria-controls={open ? listId : undefined}
         className={cn("relative rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}
       >
         <Bell className="size-5" />
@@ -161,6 +162,7 @@ export function NotificationBell({
       {open ? (
         <>
           <div
+            id={listId}
             className={cn(
               "glass-strong absolute z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border shadow-2xl motion-safe:animate-dialog-in",
               // Opaque on phones: over the page's hero the frosted list let the text behind show through.
