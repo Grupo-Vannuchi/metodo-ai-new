@@ -122,7 +122,7 @@ export function MessageMedia({ m, out }: { m: MessageMediaData; out: boolean }) 
               ref={zoomRef}
               role="dialog"
               aria-modal="true"
-              aria-label={m.mediaName ?? t("closeImage")}
+              aria-label={m.mediaName ?? t("imageZoomed")}
               tabIndex={-1}
               className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 outline-none"
               onClick={closeZoom}

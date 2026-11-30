@@ -515,6 +515,7 @@
     "toggle": "Toggle light/dark theme"
   },
   "inbox": {
+    "imageZoomed": "Zoomed image",
     "closeImage": "Close image",
     "title": "Inbox",
     "export": {

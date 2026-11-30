@@ -515,6 +515,7 @@
     "toggle": "Alternar tema claro/escuro"
   },
   "inbox": {
+    "imageZoomed": "Imagem ampliada",
     "closeImage": "Fechar imagem",
     "title": "Conversas",
     "export": {

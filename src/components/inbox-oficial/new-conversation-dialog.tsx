@@ -64,7 +64,7 @@ export function NewConversationDialog({
         <p className="text-xs text-muted-foreground">{t("hint")}</p>
         <div>
           <Label htmlFor="nc-q">{t("searchContact")}</Label>
-          <Input id="nc-q" value={q} autoComplete="off" onChange={(e) => setQ(e.target.value)} />
+          <Input id="nc-q" data-autofocus value={q} autoComplete="off" onChange={(e) => setQ(e.target.value)} />
           {results.length > 0 ? (
             <ul className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-border">
               {results.map((c) => (
