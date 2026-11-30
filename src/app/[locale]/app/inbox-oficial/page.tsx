@@ -63,8 +63,10 @@ export default async function InboxOficialPage({
         {number ? (
           <Link
             href={configView ? "/app/inbox-oficial" : "/app/inbox-oficial?config=1"}
+            // Below sm only the icon shows: the label keeps the link named for screen readers.
+            aria-label={configView ? t("backToConversations") : t("manageNumber")}
             className={cn(
-              "flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium transition-colors",
+              "flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium transition-colors max-md:min-h-11 max-md:min-w-11 max-md:justify-center",
               configView ? "bg-brand text-brand-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
