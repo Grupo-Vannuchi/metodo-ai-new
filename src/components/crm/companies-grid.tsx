@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Trash2, Phone, Mail, MapPin, Building2 } from "lucide-react";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { useUndo } from "@/components/ui/undo";
 import { StartChatButton } from "@/components/inbox/start-chat-button";
@@ -29,6 +29,9 @@ function CompanyList({
   deleteLabel,
   labels,
   selected,
+  selecting,
+  onToggle,
+  selectLabel,
 }: {
   companies: CompanyCard[];
   view: "grid" | "list";
@@ -39,18 +42,43 @@ function CompanyList({
   deleteLabel: string;
   labels: ListLabels;
   selected: Set<string>;
+  /** Selection mode: a checkbox on each item, and a tap on the item marks it instead of opening it. */
+  selecting: boolean;
+  onToggle: (id: string) => void;
+  selectLabel: (name: string) => string;
 }) {
   const openCard = (e: React.MouseEvent, id: string) => {
-    if ((e.target as HTMLElement).closest("button, a")) return;
-    onOpen(id);
+    if ((e.target as HTMLElement).closest("button, a, input, label")) return;
+    if (selecting) onToggle(id);
+    else onOpen(id);
   };
+  const check = (card: CompanyCard) =>
+    selecting ? (
+      <input
+        type="checkbox"
+        checked={selected.has(card.id)}
+        onChange={() => onToggle(card.id)}
+        aria-label={selectLabel(card.name)}
+        className="size-5 shrink-0 cursor-pointer accent-[var(--brand)]"
+      />
+    ) : null;
+  // The name is a real link (the card's click is mouse-only), except while selecting.
+  // draggable={false}: dragging from the name moves the card, not the link's URL.
+  const nameOf = (card: CompanyCard, className: string) =>
+    selecting ? (
+      <span className={className}>{card.name}</span>
+    ) : (
+      <Link href={`/app/companies/${card.id}`} draggable={false} className={cn(className, "hover:underline")}>
+        {card.name}
+      </Link>
+    );
   const actions = (card: CompanyCard) => (
     <div className="flex shrink-0 items-center" onPointerDown={(e) => e.stopPropagation()}>
       {card.phone ? <StartChatButton phone={card.phone} name={card.name} iconOnly /> : null}
       <button
         type="button"
         onClick={() => onDelete(card.id)}
-        className="rounded-lg px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600"
+        className="rounded-lg px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
         aria-label={deleteLabel}
       >
         <Trash2 className="size-3.5" />
@@ -83,15 +111,16 @@ function CompanyList({
               )}
             >
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                {check(card)}
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
                   <Building2 className="size-4" />
                 </span>
-                <span className="truncate text-sm font-medium">{card.name}</span>
+                {nameOf(card, "truncate text-sm font-medium")}
               </div>
               <span className="hidden w-40 shrink-0 truncate text-xs text-muted-foreground sm:block">{card.cnpj ?? "—"}</span>
               <span className="hidden w-32 shrink-0 truncate text-xs text-muted-foreground sm:block">{card.city ?? "—"}</span>
               <span className="hidden w-52 shrink-0 truncate text-xs text-muted-foreground sm:block">{card.email ?? "—"}</span>
-              <div className="w-16 shrink-0">{actions(card)}</div>
+              <div className="w-16 shrink-0 max-md:w-auto">{actions(card)}</div>
             </div>
           ))}
         </div>
@@ -115,11 +144,12 @@ function CompanyList({
           )}
         >
           <div className="flex items-start gap-3">
+            {check(card)}
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
               <Building2 className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{card.name}</p>
+              {nameOf(card, "block truncate text-sm font-medium")}
               {card.cnpj ? <p className="truncate text-xs text-muted-foreground">{card.cnpj}</p> : null}
             </div>
             {actions(card)}
@@ -155,6 +185,7 @@ function CompanyList({
 export function CompaniesGrid({ columns }: { columns: CompanyColumn[] }) {
   const t = useTranslations("crm.companies");
   const tc = useTranslations("crm.common");
+  const tb = useTranslations("crm.bulk");
   const router = useRouter();
   const undo = useUndo();
 
@@ -205,6 +236,10 @@ export function CompaniesGrid({ columns }: { columns: CompanyColumn[] }) {
     confirmDeleteFolder: t("confirmDeleteFolder"),
     save: t("save"),
     dragHint: tc("dragHint"),
+    select: tc("select"),
+    selectAll: tc("selectAll"),
+    selectNone: tb("clear"),
+    tapToOpen: tc("tapToOpen"),
     folderCount: (count) => t("folderCount", { count }),
   };
   const listLabels: ListLabels = { name: t("name"), cnpj: t("cnpj"), city: t("city"), email: t("email") };
@@ -220,7 +255,7 @@ export function CompaniesGrid({ columns }: { columns: CompanyColumn[] }) {
       onRenameFolder={(id, name) => renameCompanyFolder(id, { name })}
       onDeleteFolder={(id) => deleteCompanyFolder(id)}
       onMoveItems={(ids, folderId) => bulkMoveCompanies(ids, folderId)}
-      renderItems={({ items, view, onDragStart, onDragEnd, selected }) => (
+      renderItems={({ items, view, onDragStart, onDragEnd, selected, selecting, onToggle }) => (
         <CompanyList
           companies={items}
           view={view}
@@ -231,6 +266,9 @@ export function CompaniesGrid({ columns }: { columns: CompanyColumn[] }) {
           deleteLabel={tc("delete")}
           labels={listLabels}
           selected={selected}
+          selecting={selecting}
+          onToggle={onToggle}
+          selectLabel={(name) => tc("selectItem", { name })}
         />
       )}
       renderBulkBar={({ ids, folders, clear }) => (

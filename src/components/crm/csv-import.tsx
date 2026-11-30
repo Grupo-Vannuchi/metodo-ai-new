@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useId, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Upload, FileSpreadsheet, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useModal } from "@/components/ui/use-modal";
 import { cn } from "@/lib/utils";
 import { parseCsv } from "@/lib/csv";
 import { adaptContactCsv, type ContactCsvPreset } from "@/lib/crm/contact-csv-presets";
@@ -68,6 +69,14 @@ export function CsvImport({ entity }: { entity: Entity }) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [pending, start] = useTransition();
+
+  // A modal (useModal): Escape closes (not while a part is being sent), the focus stays inside and goes back.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const closeIfIdle = useCallback(() => {
+    if (!pending) setOpen(false);
+  }, [pending]);
+  useModal(open, closeIfIdle, panelRef);
 
   const fields = FIELDS[entity];
   const hasName = useMemo(() => mapping.includes("name"), [mapping]);
@@ -197,7 +206,7 @@ export function CsvImport({ entity }: { entity: Entity }) {
       <button
         type="button"
         onClick={openModal}
-        className={cn(buttonVariants({ variant: "outline" }), "gap-2")}
+        className={cn(buttonVariants({ variant: "outline" }), "gap-2 whitespace-nowrap")}
       >
         <Upload className="size-4" />
         {t("button")}
@@ -205,21 +214,33 @@ export function CsvImport({ entity }: { entity: Entity }) {
 
       {open && typeof document !== "undefined"
         ? createPortal(
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label={t("close")}
-                onClick={() => (pending ? null : setOpen(false))}
+                aria-hidden
+                onClick={closeIfIdle}
                 className="absolute inset-0 bg-black/60 backdrop-blur-sm motion-safe:animate-overlay-in"
               />
-              <div className="glass-strong relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in">
+              <div
+                ref={panelRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                tabIndex={-1}
+                className="glass-strong relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl outline-none motion-safe:animate-dialog-in"
+              >
                 <div className="flex items-center justify-between border-b border-border px-5 py-4">
                   <div className="flex items-center gap-2">
                     <FileSpreadsheet className="size-5 text-brand" />
-                    <h2 className="text-base font-semibold">{t("title")}</h2>
+                    <h2 id={titleId} className="text-base font-semibold">{t("title")}</h2>
                   </div>
-                  <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="text-muted-foreground hover:text-foreground">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    aria-label={t("close")}
+                    className="text-muted-foreground hover:text-foreground max-md:-mr-2 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+                  >
                     <X className="size-5" />
                   </button>
                 </div>
@@ -290,7 +311,7 @@ export function CsvImport({ entity }: { entity: Entity }) {
                                   onChange={(e) =>
                                     setMapping((m) => m.map((v, i) => (i === col ? (e.target.value || null) : v)))
                                   }
-                                  className="h-8 rounded-md border border-border bg-card px-1.5 text-sm focus-visible:border-brand focus-visible:outline-none"
+                                  className="h-8 rounded-md border border-border bg-card px-1.5 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11"
                                 >
                                   <option value="">{t("ignore")}</option>
                                   {fields.map((f) => (

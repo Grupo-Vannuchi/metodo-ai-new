@@ -71,7 +71,7 @@ export default async function TaskViewPage({
           <div>
             <dt className="text-xs text-muted-foreground">{t("field.opportunity")}</dt>
             <dd className="mt-0.5 text-sm">
-              <Link href={`/app/crm/${task.opportunityId}`} className="text-brand hover:underline">
+              <Link href={`/app/crm/${task.opportunityId}`} className="text-brand hover:underline max-md:inline-block max-md:py-3">
                 {task.opportunityCode ? `${task.opportunityCode} · ` : ""}{task.opportunityTitle}
               </Link>
             </dd>
@@ -81,7 +81,7 @@ export default async function TaskViewPage({
           <div>
             <dt className="text-xs text-muted-foreground">{t("field.contact")}</dt>
             <dd className="mt-0.5 text-sm">
-              <Link href={`/app/contacts/${task.contactId}`} className="text-brand hover:underline">
+              <Link href={`/app/contacts/${task.contactId}`} className="text-brand hover:underline max-md:inline-block max-md:py-3">
                 {task.contactName ?? "—"}
               </Link>
             </dd>
@@ -91,7 +91,7 @@ export default async function TaskViewPage({
           <div>
             <dt className="text-xs text-muted-foreground">{t("field.company")}</dt>
             <dd className="mt-0.5 text-sm">
-              <Link href={`/app/companies/${task.companyId}`} className="text-brand hover:underline">
+              <Link href={`/app/companies/${task.companyId}`} className="text-brand hover:underline max-md:inline-block max-md:py-3">
                 {task.companyName ?? "—"}
               </Link>
             </dd>

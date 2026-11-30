@@ -17,7 +17,8 @@ import { resolveLocale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
-const segBase = "rounded-md px-2 py-1 transition-colors";
+// 44px on a phone.
+const segBase = "inline-flex items-center justify-center rounded-md px-2 py-1 transition-colors max-md:size-11";
 const segActive = "bg-muted text-foreground";
 const segIdle = "text-muted-foreground hover:text-foreground";
 
@@ -70,13 +71,20 @@ export default async function TasksPage({
         <p className="mt-1 text-muted-foreground">{t("pageSubtitle")}</p>
       </div>
       <div className="flex items-center rounded-lg border border-border p-0.5">
-        <Link href="/app/tasks" aria-label={t("viewList")} title={t("viewList")} className={cn(segBase, view === "list" ? segActive : segIdle)}>
+        <Link
+          href="/app/tasks"
+          aria-label={t("viewList")}
+          title={t("viewList")}
+          aria-current={view === "list" ? "page" : undefined}
+          className={cn(segBase, view === "list" ? segActive : segIdle)}
+        >
           <List className="size-4" />
         </Link>
         <Link
           href="/app/tasks?view=kanban"
           aria-label={t("viewKanban")}
           title={t("viewKanban")}
+          aria-current={view === "kanban" ? "page" : undefined}
           className={cn(segBase, view === "kanban" ? segActive : segIdle)}
         >
           <LayoutGrid className="size-4" />

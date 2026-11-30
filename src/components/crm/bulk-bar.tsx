@@ -99,7 +99,7 @@ export function BulkBar({
           value=""
           disabled={pending}
           onChange={(e) => move(e.target.value || null)}
-          className="h-8 max-w-40 rounded-md border border-border bg-card px-2 text-sm focus-visible:border-brand focus-visible:outline-none"
+          className="h-8 max-w-40 rounded-md border border-border bg-card px-2 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11"
         >
           <option value="" disabled>
             {t("moveTo")}
@@ -124,7 +124,7 @@ export function BulkBar({
               const id = e.target.value;
               if (id) add(id);
             }}
-            className="h-8 max-w-40 rounded-md border border-border bg-card px-2 text-sm focus-visible:border-brand focus-visible:outline-none"
+            className="h-8 max-w-40 rounded-md border border-border bg-card px-2 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11"
           >
             <option value="" disabled>
               {t("addTo")}
@@ -161,7 +161,7 @@ export function BulkBar({
               onChange={(e) => setTag(e.target.value)}
               onBlur={() => (tag.trim() ? addTag() : setTaggingOpen(false))}
               placeholder={t("tagPlaceholder")}
-              className="h-8 w-32 rounded-md border border-border bg-card px-2 text-sm focus-visible:border-brand focus-visible:outline-none"
+              className="h-8 w-32 rounded-md border border-border bg-card px-2 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11"
             />
             <Button type="submit" size="sm" variant="outline" disabled={pending}>
               {t("addTag")}
@@ -200,7 +200,7 @@ export function BulkBar({
         disabled={pending}
         aria-label={t("clear")}
         title={t("clear")}
-        className="ml-auto rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        className="ml-auto rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
       >
         <X className="size-4" />
       </button>

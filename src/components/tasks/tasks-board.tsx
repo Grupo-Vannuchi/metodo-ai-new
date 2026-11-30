@@ -226,7 +226,8 @@ export function TasksBoard({ tasks, columns }: { tasks: TaskRow[]; columns: Boar
     <div
       ref={scrollRef}
       onDragOver={onDragOverBoard}
-      className="board-scroll min-h-0 flex-1 overflow-x-auto overflow-y-hidden pb-2"
+      // On a phone each swipe snaps to a column (no dragging there; "Mover para…" moves a card).
+      className="board-scroll min-h-0 flex-1 overflow-x-auto overflow-y-hidden pb-2 max-md:snap-x max-md:snap-mandatory"
     >
       <div className="flex h-full min-w-max gap-3">
         {cols.map((column, i) => (
@@ -258,7 +259,7 @@ export function TasksBoard({ tasks, columns }: { tasks: TaskRow[]; columns: Boar
         <button
           type="button"
           onClick={addColumn}
-          className="flex h-10 w-60 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm text-muted-foreground transition-colors hover:border-brand hover:text-foreground"
+          className="flex h-10 w-60 shrink-0 snap-start items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm text-muted-foreground transition-colors hover:border-brand hover:text-foreground max-md:h-11"
         >
           <Plus className="size-4" />
           {t("board.addColumn")}

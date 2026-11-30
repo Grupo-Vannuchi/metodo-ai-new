@@ -1268,6 +1268,8 @@
       "select": "Select",
       "selectAll": "Select all",
       "dragHint": "Drag to select",
+      "selectItem": "Select {name}",
+      "tapToOpen": "Tap a folder to open it",
       "deleted": "Deleted",
       "deletedN": "{count} items deleted"
     },

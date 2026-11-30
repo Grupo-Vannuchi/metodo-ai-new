@@ -154,8 +154,9 @@ export function TaskDetail({
               type="button"
               onClick={() => changeStatus(key)}
               disabled={pending}
+              aria-pressed={status === key}
               className={cn(
-                "inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-60",
+                "inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-60 max-md:min-h-11",
                 status === key ? active : "border-border text-muted-foreground hover:bg-muted",
               )}
             >
@@ -199,12 +200,17 @@ export function TaskDetail({
                   onClick={() => toggleItem(item)}
                   disabled={pending}
                   aria-label={item.done ? t("reopen") : t("complete")}
-                  className={cn(
-                    "flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-                    item.done ? "border-green-500 bg-green-500 text-white" : "border-border hover:border-brand",
-                  )}
+                  // A 44px hit area around the same 20px box (the negative margin keeps the layout).
+                  className="group/check -m-3 shrink-0 p-3"
                 >
-                  {item.done ? <Check className="size-3.5" /> : null}
+                  <span
+                    className={cn(
+                      "flex size-5 items-center justify-center rounded-md border transition-colors",
+                      item.done ? "border-green-500 bg-green-500 text-white" : "border-border group-hover/check:border-brand",
+                    )}
+                  >
+                    {item.done ? <Check className="size-3.5" /> : null}
+                  </span>
                 </button>
                 <span className={cn("min-w-0 flex-1 break-words text-sm", item.done && "text-muted-foreground line-through")}>
                   {item.text}
@@ -214,7 +220,8 @@ export function TaskDetail({
                   onClick={() => removeItem(item)}
                   disabled={pending}
                   aria-label={t("delete")}
-                  className="text-muted-foreground opacity-0 transition-opacity hover:text-red-600 group-hover:opacity-100"
+                  // On hover or focus on a computer; always on a phone (no hover there), at 44px.
+                  className="text-muted-foreground opacity-0 transition-opacity hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 max-md:-my-2 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center max-md:opacity-100"
                 >
                   <Trash2 className="size-3.5" />
                 </button>
@@ -243,7 +250,7 @@ export function TaskDetail({
             onClick={addItem}
             disabled={pending || !newItem.trim()}
             aria-label={t("checklist.add")}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50 max-md:size-11"
           >
             <Plus className="size-4" />
           </button>
@@ -261,7 +268,7 @@ export function TaskDetail({
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={uploading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60 max-md:min-h-11"
           >
             <Upload className="size-4" />
             {uploading ? t("attachments.uploading") : t("attachments.add")}
@@ -287,7 +294,7 @@ export function TaskDetail({
                   onClick={() => removeAttachment(att)}
                   disabled={pending}
                   aria-label={t("attachments.remove")}
-                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600"
+                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                 >
                   <Trash2 className="size-4" />
                 </button>

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, ArrowRight, CircleCheck, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { COLUMN_NAME_MAX, type BoardColumn } from "@/lib/tasks/board-core";
 import type { TaskRow } from "@/lib/queries/tasks";
 import { BoardCard } from "@/components/tasks/board-card";
+import { useDismiss } from "@/components/ui/use-dismiss";
 
 type Props = {
   column: BoardColumn;
@@ -38,24 +39,13 @@ export function BoardColumnView(props: Props) {
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   const cancelled = useRef(false);
 
-  // Close the menu on an outside click or Escape.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
+  // Close the menu on a tap or click outside, or Escape (the focus goes back to "⋯").
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useDismiss(menuOpen, closeMenu, menuRef, menuButtonRef);
 
   function startEditing() {
     setMenuOpen(false);
@@ -72,10 +62,10 @@ export function BoardColumnView(props: Props) {
   }
 
   const item =
-    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent";
+    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent max-md:py-3";
 
   return (
-    <div className="flex h-full w-72 shrink-0 flex-col">
+    <div className="flex h-full w-72 shrink-0 snap-start flex-col">
       <div className="mb-3 flex items-center gap-2 px-1">
         {editing ? (
           <input
@@ -91,14 +81,14 @@ export function BoardColumnView(props: Props) {
                 e.currentTarget.blur();
               }
             }}
-            className="min-w-0 flex-1 rounded-md border border-brand bg-card px-2 py-0.5 text-sm font-semibold outline-none"
+            className="min-w-0 flex-1 rounded-md border border-brand bg-card px-2 py-0.5 text-sm font-semibold outline-none max-md:min-h-11"
           />
         ) : (
           <button
             type="button"
             onClick={startEditing}
             title={t("board.rename")}
-            className="min-w-0 truncate text-left text-sm font-semibold transition-colors hover:text-brand"
+            className="min-w-0 truncate text-left text-sm font-semibold transition-colors hover:text-brand max-md:min-h-11 max-md:min-w-11"
           >
             {column.name}
           </button>
@@ -115,25 +105,26 @@ export function BoardColumnView(props: Props) {
         ) : null}
         <span className="ml-auto rounded-full bg-card px-2 py-0.5 text-xs text-muted-foreground">{cards.length}</span>
         <div ref={menuRef} className="relative">
+          {/* A disclosure of plain buttons (not role="menu", which promises arrow keys). */}
           <button
+            ref={menuButtonRef}
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
             aria-label={t("board.columnMenu")}
-            aria-haspopup="menu"
             aria-expanded={menuOpen}
-            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            aria-controls={menuOpen ? menuId : undefined}
+            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
           >
             <MoreHorizontal className="size-4" />
           </button>
           {menuOpen ? (
-            <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-60 rounded-lg border border-border bg-card p-1 shadow-lg">
-              <button type="button" role="menuitem" className={item} onClick={startEditing}>
+            <div id={menuId} className="absolute right-0 top-full z-20 mt-1 w-60 rounded-lg border border-border bg-card p-1 shadow-lg">
+              <button type="button" className={item} onClick={startEditing}>
                 <Pencil className="size-4" />
                 {t("board.rename")}
               </button>
               <button
                 type="button"
-                role="menuitem"
                 className={item}
                 disabled={column.isEntrance || column.isDone}
                 title={column.isDone ? t("board.doneColumnLocked") : undefined}
@@ -147,7 +138,6 @@ export function BoardColumnView(props: Props) {
               </button>
               <button
                 type="button"
-                role="menuitem"
                 className={item}
                 disabled={isFirst}
                 onClick={() => {
@@ -160,7 +150,6 @@ export function BoardColumnView(props: Props) {
               </button>
               <button
                 type="button"
-                role="menuitem"
                 className={item}
                 disabled={isLast}
                 onClick={() => {
@@ -173,7 +162,6 @@ export function BoardColumnView(props: Props) {
               </button>
               <button
                 type="button"
-                role="menuitem"
                 className={cn(item, "text-red-600")}
                 disabled={column.isEntrance || column.isDone}
                 title={

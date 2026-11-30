@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
 import { AlertTriangle, ArrowLeft, Users, X } from "lucide-react";
@@ -8,6 +8,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
+import { useModal } from "@/components/ui/use-modal";
 import { startGroupAddAction } from "@/app/actions/whatsapp-group-add";
 import { GROUP_ADD_MAX_CONTACTS } from "@/lib/whatsapp/group-add/core";
 import type { GroupAddSource, GroupOption } from "@/lib/whatsapp/group-add/service";
@@ -64,13 +65,12 @@ export function GroupAddDialog({
     };
   }, [attempt, tooMany]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, busy]);
+  // A modal (useModal): Escape closes (not while a round starts), the focus stays inside and goes back.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeIfIdle = useCallback(() => {
+    if (!busy) onClose();
+  }, [busy, onClose]);
+  useModal(true, closeIfIdle, panelRef);
 
   function retryGroups() {
     setGroups({ kind: "loading" });
@@ -127,15 +127,22 @@ export function GroupAddDialog({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
         type="button"
         tabIndex={-1}
-        aria-label={t("dialog.close")}
-        onClick={() => (busy ? null : onClose())}
+        aria-hidden
+        onClick={closeIfIdle}
         className="absolute inset-0 bg-black/60 backdrop-blur-sm motion-safe:animate-overlay-in"
       />
-      <div className="glass-strong relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="glass-strong relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl outline-none motion-safe:animate-dialog-in"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -155,7 +162,7 @@ export function GroupAddDialog({
             onClick={onClose}
             disabled={busy}
             aria-label={t("dialog.close")}
-            className="text-muted-foreground hover:text-foreground disabled:opacity-50"
+            className="text-muted-foreground hover:text-foreground disabled:opacity-50 max-md:-mr-2 max-md:-mt-2 max-md:inline-flex max-md:size-11 max-md:shrink-0 max-md:items-center max-md:justify-center"
           >
             <X className="size-5" />
           </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, useTransition } from "react";
+import { useCallback, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Kanban, X } from "lucide-react";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toast";
+import { useModal } from "@/components/ui/use-modal";
 import { formatBRL } from "@/lib/money";
 import { bulkSendContactsToFunnel } from "@/app/actions/bulk";
 
@@ -50,13 +51,12 @@ export function SendToFunnelDialog({
   const [productId, setProductId] = useState("");
   const count = contactIds.length;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !pending) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, pending]);
+  // A modal (useModal): Escape closes (not while sending), the focus stays inside and goes back.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeIfIdle = useCallback(() => {
+    if (!pending) onClose();
+  }, [pending, onClose]);
+  useModal(true, closeIfIdle, panelRef);
 
   function pickPipeline(id: string) {
     setPipelineId(id);
@@ -82,15 +82,22 @@ export function SendToFunnelDialog({
     "mt-1.5 w-full rounded-lg border border-border bg-card px-3 py-2 text-sm focus-visible:border-brand focus-visible:outline-none";
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
         type="button"
         tabIndex={-1}
-        aria-label={t("close")}
-        onClick={() => (pending ? null : onClose())}
+        aria-hidden
+        onClick={closeIfIdle}
         className="absolute inset-0 bg-black/60 backdrop-blur-sm motion-safe:animate-overlay-in"
       />
-      <div className="glass-strong relative flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="glass-strong relative flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl outline-none motion-safe:animate-dialog-in"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -106,7 +113,7 @@ export function SendToFunnelDialog({
             onClick={onClose}
             disabled={pending}
             aria-label={t("close")}
-            className="text-muted-foreground hover:text-foreground disabled:opacity-50"
+            className="text-muted-foreground hover:text-foreground disabled:opacity-50 max-md:-mr-2 max-md:-mt-2 max-md:inline-flex max-md:size-11 max-md:shrink-0 max-md:items-center max-md:justify-center"
           >
             <X className="size-5" />
           </button>
