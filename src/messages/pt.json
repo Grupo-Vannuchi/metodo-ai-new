@@ -545,6 +545,7 @@
     "mediaFailed": "Não foi possível carregar a mídia.",
     "mediaDocument": "Documento",
     "back": "Voltar",
+    "conversationActions": "Ações da conversa com {name}",
     "search": "Buscar conversa…",
     "noResults": "Nenhuma conversa encontrada.",
     "composerPlaceholder": "Escreva uma mensagem…",

@@ -33,6 +33,7 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
   // After a "Mover", the focus goes back to that card's ⇄ in its new column
   // (the card remounts there) and a live region says where it went.
   const focusAfterMove = useRef<string | null>(null);
+  const announceSeq = useRef(0);
   const boardRef = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState("");
   const [, start] = useTransition();
@@ -78,7 +79,11 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
   /** Move a card to another stage: optimistic locally, then the server, then reconcile. */
   function moveCard(id: string, toColumnId: string) {
     const found = findCard(id);
-    if (!found || found.fromColumnId === toColumnId) return;
+    if (!found || found.fromColumnId === toColumnId) {
+      // Nothing moves, so nothing to refocus later (it would steal the focus on the next refresh).
+      focusAfterMove.current = null;
+      return;
+    }
 
     // Optimistic local move.
     setCols((prev) =>
@@ -140,7 +145,13 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
           onClose={closeMove}
           onMove={(stageId) => {
             focusAfterMove.current = moving.card.id;
-            setAnnouncement(t("movedTo", { stage: cols.find((c) => c.id === stageId)?.name ?? "" }));
+            // An invisible char alternates, so two moves to same-named stages still
+            // change the text and the screen reader announces the second one.
+            announceSeq.current += 1;
+            setAnnouncement(
+              t("movedTo", { stage: cols.find((c) => c.id === stageId)?.name ?? "" }) +
+                (announceSeq.current % 2 ? "​" : ""),
+            );
             setMovingId(null);
             moveCard(moving.card.id, stageId);
           }}

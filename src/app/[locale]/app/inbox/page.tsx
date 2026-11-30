@@ -74,9 +74,11 @@ export default async function InboxPage({
       : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    // inbox-page / -header / -body: on a phone, an open conversation hides the header
+    // and takes the height it frees (globals.css, with :has([data-thread-open])).
+    <div className="inbox-page flex flex-col gap-4">
       {/* Glass header — same language as Settings / dashboard. */}
-      <div className="glass relative overflow-hidden rounded-2xl border border-border p-4 shadow-sm sm:p-5">
+      <div className="inbox-page-header glass relative overflow-hidden rounded-2xl border border-border p-4 shadow-sm sm:p-5">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 opacity-70"
@@ -95,12 +97,12 @@ export default async function InboxPage({
               <p className="truncate text-sm text-muted-foreground">{t("inboxSubtitle")}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex w-fit items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
               <Link
                 href="/app/inbox?mode=whatsapp"
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors max-md:py-3",
                   mode === "whatsapp" ? "bg-brand text-brand-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -110,7 +112,7 @@ export default async function InboxPage({
               <Link
                 href="/app/inbox?mode=team"
                 className={cn(
-                  "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors max-md:py-3",
                   mode === "team" ? "bg-brand text-brand-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -124,7 +126,7 @@ export default async function InboxPage({
                 href={configView ? "/app/inbox?mode=whatsapp" : "/app/inbox?mode=whatsapp&config=1"}
                 title={configView ? ti("backToConversations") : ti("manageNumber")}
                 className={cn(
-                  "flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium transition-colors",
+                  "flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm font-medium transition-colors max-md:min-h-11 max-md:min-w-11 max-md:justify-center",
                   configView ? "bg-brand text-brand-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -148,7 +150,7 @@ export default async function InboxPage({
       ) : showConnect ? (
         <WhatsappQuickConnect initialActive={false} />
       ) : (
-        <div className="h-[calc(100dvh-14rem)]">
+        <div className="inbox-page-body h-[calc(100dvh-14rem)]">
           {mode === "whatsapp" ? (
             <InboxClient
               initial={conversations}

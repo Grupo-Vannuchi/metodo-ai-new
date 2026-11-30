@@ -165,7 +165,7 @@ export function ExportMenu({ groups }: { groups: Group[] }) {
         ref={btnRef}
         type="button"
         onClick={toggle}
-        className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+        className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium text-muted-foreground shadow-sm transition-colors hover:text-foreground max-md:min-h-11"
       >
         <Download className="size-4" />
         {t("export.button")}

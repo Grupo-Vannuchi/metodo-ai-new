@@ -466,3 +466,16 @@
   height: 0;
   pointer-events: none;
 }
+
+/* Conversas on a phone: with a conversation open (InboxClient sets
+   data-thread-open), the page header goes away and the thread takes the height
+   it frees, the screen minus the app's top bar and padding. Outside any @layer
+   on purpose: it must beat the page's own height utility (h-[calc(...)]). */
+@media (max-width: 47.99rem) {
+  .inbox-page:has([data-thread-open]) .inbox-page-header {
+    display: none;
+  }
+  .inbox-page:has([data-thread-open]) .inbox-page-body {
+    height: calc(100dvh - 6rem);
+  }
+}
