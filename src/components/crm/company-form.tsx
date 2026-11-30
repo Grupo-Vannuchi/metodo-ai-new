@@ -157,7 +157,7 @@ export function CompanyForm({
                 id="cnpj"
                 inputMode="numeric"
                 placeholder="00.000.000/0000-00"
-                className="pr-10"
+                className="pr-10 max-md:pr-12"
                 {...register("cnpj", {
                   onChange: () => setCnpjState((s) => (s === "idle" ? s : "idle")),
                   onBlur: () => {
@@ -171,7 +171,7 @@ export function CompanyForm({
                 disabled={cnpjState === "loading"}
                 title={t("cnpjLookup")}
                 aria-label={t("cnpjLookup")}
-                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 max-md:right-0 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
               >
                 {cnpjState === "loading" ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -216,7 +216,7 @@ export function CompanyForm({
                 id="zip"
                 inputMode="numeric"
                 placeholder="00000-000"
-                className="pr-10"
+                className="pr-10 max-md:pr-12"
                 {...register("zip", {
                   onChange: () => setCepState((s) => (s === "idle" ? s : "idle")),
                   onBlur: () => {
@@ -230,7 +230,7 @@ export function CompanyForm({
                 disabled={cepState === "loading"}
                 title={t("cepLookup")}
                 aria-label={t("cepLookup")}
-                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 max-md:right-0 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
               >
                 {cepState === "loading" ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
               </button>

@@ -1268,6 +1268,8 @@
       "select": "Selecionar",
       "selectAll": "Selecionar tudo",
       "dragHint": "Arraste para selecionar",
+      "selectItem": "Selecionar {name}",
+      "tapToOpen": "Toque numa pasta para abrir",
       "deleted": "Excluído",
       "deletedN": "{count} itens excluídos"
     },
@@ -3353,6 +3355,8 @@
     "delete": "Excluir",
     "complete": "Concluir",
     "reopen": "Reabrir",
+    "completeAria": "Concluir {title}",
+    "reopenAria": "Reabrir {title}",
     "statusDone": "Concluída",
     "statusOverdue": "Atrasada",
     "statusOpen": "Em aberto",

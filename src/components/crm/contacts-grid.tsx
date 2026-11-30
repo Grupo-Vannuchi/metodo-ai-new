@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Trash2, Phone, Mail, Building2, Users, Kanban } from "lucide-react";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/app/avatar";
 import { Button } from "@/components/ui/button";
@@ -59,6 +59,9 @@ function ContactList({
   deleteLabel,
   labels,
   selected,
+  selecting,
+  onToggle,
+  selectLabel,
 }: {
   contacts: ContactCard[];
   view: "grid" | "list";
@@ -69,18 +72,43 @@ function ContactList({
   deleteLabel: string;
   labels: ListLabels;
   selected: Set<string>;
+  /** Selection mode: a checkbox on each item, and a tap on the item marks it instead of opening it. */
+  selecting: boolean;
+  onToggle: (id: string) => void;
+  selectLabel: (name: string) => string;
 }) {
   const openCard = (e: React.MouseEvent, id: string) => {
-    if ((e.target as HTMLElement).closest("button, a")) return;
-    onOpen(id);
+    if ((e.target as HTMLElement).closest("button, a, input, label")) return;
+    if (selecting) onToggle(id);
+    else onOpen(id);
   };
+  const check = (card: ContactCard) =>
+    selecting ? (
+      <input
+        type="checkbox"
+        checked={selected.has(card.id)}
+        onChange={() => onToggle(card.id)}
+        aria-label={selectLabel(card.name)}
+        className="size-5 shrink-0 cursor-pointer accent-[var(--brand)]"
+      />
+    ) : null;
+  // The name is a real link (the card's click is mouse-only), except while selecting.
+  // draggable={false}: dragging from the name moves the card, not the link's URL.
+  const nameOf = (card: ContactCard, className: string) =>
+    selecting ? (
+      <span className={className}>{card.name}</span>
+    ) : (
+      <Link href={`/app/contacts/${card.id}`} draggable={false} className={cn(className, "hover:underline")}>
+        {card.name}
+      </Link>
+    );
   const actions = (card: ContactCard) => (
     <div className="flex shrink-0 items-center" onPointerDown={(e) => e.stopPropagation()}>
       {card.phone ? <StartChatButton phone={card.phone} name={card.name} contactId={card.id} iconOnly /> : null}
       <button
         type="button"
         onClick={() => onDelete(card.id)}
-        className="rounded-lg px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600"
+        className="rounded-lg px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
         aria-label={deleteLabel}
       >
         <Trash2 className="size-3.5" />
@@ -113,14 +141,15 @@ function ContactList({
               )}
             >
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                {check(card)}
                 <Avatar name={card.name} className="size-8 shrink-0 text-xs" />
-                <span className="truncate text-sm font-medium">{card.name}</span>
+                {nameOf(card, "truncate text-sm font-medium")}
                 <FolderBadge card={card} labels={labels} />
               </div>
               <span className="hidden w-40 shrink-0 truncate text-xs text-muted-foreground sm:block">{card.companyName ?? "—"}</span>
               <span className="hidden w-36 shrink-0 truncate text-xs text-muted-foreground sm:block">{card.phone ?? "—"}</span>
               <span className="hidden w-52 shrink-0 truncate text-xs text-muted-foreground sm:block">{card.email ?? "—"}</span>
-              <div className="w-16 shrink-0">{actions(card)}</div>
+              <div className="w-16 shrink-0 max-md:w-auto">{actions(card)}</div>
             </div>
           ))}
         </div>
@@ -144,9 +173,10 @@ function ContactList({
           )}
         >
           <div className="flex items-start gap-3">
+            {check(card)}
             <Avatar name={card.name} className="size-10 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{card.name}</p>
+              {nameOf(card, "block truncate text-sm font-medium")}
               {card.companyName ? (
                 <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
                   <Building2 className="size-3 shrink-0" />
@@ -259,6 +289,10 @@ export function ContactsGrid({
     confirmDeleteFolder: t("confirmDeleteFolder"),
     save: t("save"),
     dragHint: tc("dragHint"),
+    select: tc("select"),
+    selectAll: tc("selectAll"),
+    selectNone: tb("clear"),
+    tapToOpen: tc("tapToOpen"),
     copyHint: t("copyHint"),
     folderCount: (count) => t("folderCount", { count }),
   };
@@ -283,7 +317,7 @@ export function ContactsGrid({
         onDeleteFolder={(id) => deleteFolder(id)}
         onMoveItems={(ids, to, from) => bulkMoveContacts(ids, to, from)}
         onAddItems={(ids, to) => bulkAddContactsToFolder(ids, to)}
-        renderItems={({ items, view, onDragStart, onDragEnd, selected }) => (
+        renderItems={({ items, view, onDragStart, onDragEnd, selected, selecting, onToggle }) => (
           <ContactList
             contacts={items}
             view={view}
@@ -294,6 +328,9 @@ export function ContactsGrid({
             deleteLabel={tc("delete")}
             labels={listLabels}
             selected={selected}
+            selecting={selecting}
+            onToggle={onToggle}
+            selectLabel={(name) => tc("selectItem", { name })}
           />
         )}
         renderOpenFolderActions={

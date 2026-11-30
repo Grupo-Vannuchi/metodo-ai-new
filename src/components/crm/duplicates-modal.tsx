@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { CopyCheck, Merge, X, Phone, Mail, Hash, Type } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useModal } from "@/components/ui/use-modal";
 import { cn } from "@/lib/utils";
 import type { DupGroup } from "@/lib/queries/duplicates";
 import { dupGroupKey, primaryFor } from "@/lib/crm/duplicates-pick";
@@ -31,6 +32,14 @@ export function DuplicatesModal({
   const [failedKey, setFailedKey] = useState<string | null>(null);
 
   const count = groups.length;
+
+  // A modal (useModal): Escape closes (not mid-merge), the focus stays inside and goes back.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const closeIfIdle = useCallback(() => {
+    if (!pending) setOpen(false);
+  }, [pending]);
+  useModal(open, closeIfIdle, panelRef);
 
   function merge(g: DupGroup) {
     const key = dupGroupKey(g);
@@ -61,7 +70,7 @@ export function DuplicatesModal({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={cn(buttonVariants({ variant: "outline" }), "gap-2")}
+        className={cn(buttonVariants({ variant: "outline" }), "gap-2 whitespace-nowrap")}
       >
         <CopyCheck className="size-4" />
         {t("button")}
@@ -72,21 +81,33 @@ export function DuplicatesModal({
 
       {open && typeof document !== "undefined"
         ? createPortal(
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label={t("close")}
-                onClick={() => (pending ? null : setOpen(false))}
+                aria-hidden
+                onClick={closeIfIdle}
                 className="absolute inset-0 bg-black/60 backdrop-blur-sm motion-safe:animate-overlay-in"
               />
-              <div className="glass-strong relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in">
+              <div
+                ref={panelRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                tabIndex={-1}
+                className="glass-strong relative flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl outline-none motion-safe:animate-dialog-in"
+              >
                 <div className="flex items-center justify-between border-b border-border px-5 py-4">
                   <div className="flex items-center gap-2">
                     <CopyCheck className="size-5 text-brand" />
-                    <h2 className="text-base font-semibold">{t("title")}</h2>
+                    <h2 id={titleId} className="text-base font-semibold">{t("title")}</h2>
                   </div>
-                  <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="text-muted-foreground hover:text-foreground">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    aria-label={t("close")}
+                    className="text-muted-foreground hover:text-foreground max-md:-mr-2 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+                  >
                     <X className="size-5" />
                   </button>
                 </div>
@@ -113,7 +134,7 @@ export function DuplicatesModal({
                                   <label
                                     key={r.id}
                                     className={cn(
-                                      "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors",
+                                      "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors max-md:min-h-11",
                                       chosen === r.id ? "border-brand bg-brand/5" : "border-border hover:bg-muted/40",
                                     )}
                                   >

@@ -8,7 +8,8 @@ export const Input = React.forwardRef<
   HTMLInputElement,
   React.InputHTMLAttributes<HTMLInputElement>
 >(function Input({ className, ...props }, ref) {
-  return <input ref={ref} className={cn(fieldStyles, className)} {...props} />;
+  // At least 44px tall on a phone (a touch target), whatever height the caller sets.
+  return <input ref={ref} className={cn(fieldStyles, "max-md:min-h-11", className)} {...props} />;
 });
 
 export const Textarea = React.forwardRef<

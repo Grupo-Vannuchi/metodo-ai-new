@@ -172,18 +172,23 @@ export function TasksManager({
   }
 
   const tabCls = (active: boolean) =>
-    cn("rounded-lg px-3 py-1.5 text-sm transition-colors", active ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted");
+    cn(
+      "rounded-lg px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
+      active ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
+    );
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {columnTabs ? (
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          // On a phone the tabs take the whole row (scrolling sideways) and "Nova tarefa" goes below.
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto max-md:basis-full">
             {columnTabs.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 className={cn(tabCls(activeColumnId === c.id), "inline-flex shrink-0 items-center gap-1 whitespace-nowrap")}
+                aria-pressed={activeColumnId === c.id}
                 onClick={() => setColumnTab(c.id)}
               >
                 {c.name}
@@ -195,7 +200,7 @@ export function TasksManager({
         ) : showTabs ? (
           <div className="flex flex-wrap items-center gap-1">
             {(["open", "today", "overdue", "upcoming", "done"] as Tab[]).map((s) => (
-              <button key={s} type="button" className={tabCls(tab === s)} onClick={() => setTab(s)}>
+              <button key={s} type="button" className={tabCls(tab === s)} aria-pressed={tab === s} onClick={() => setTab(s)}>
                 {t(`tab.${s}`)}
               </button>
             ))}
@@ -323,7 +328,11 @@ export function TasksManager({
             <Button type="submit" size="sm" disabled={pending}>
               {pending ? t("saving") : t("save")}
             </Button>
-            <button type="button" onClick={closeForm} className="inline-flex items-center gap-1 px-2 text-sm text-muted-foreground hover:text-foreground">
+            <button
+              type="button"
+              onClick={closeForm}
+              className="inline-flex items-center gap-1 px-2 text-sm text-muted-foreground hover:text-foreground max-md:min-h-11"
+            >
               <X className="size-4" />
               {t("cancel")}
             </button>
@@ -354,19 +363,28 @@ export function TasksManager({
                   type="button"
                   onClick={() => onToggle(task)}
                   disabled={pending}
-                  aria-label={done ? t("reopen") : t("complete")}
-                  className={cn(
-                    "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-                    done ? "border-green-500 bg-green-500 text-white" : "border-border hover:border-brand",
-                  )}
+                  aria-label={done ? t("reopenAria", { title: task.title }) : t("completeAria", { title: task.title })}
+                  // A 44px hit area around the same 20px box (the negative margin keeps the layout).
+                  className="group/check -mx-3 -mb-3 -mt-2.5 shrink-0 p-3"
                 >
-                  {done ? <Check className="size-3.5" /> : null}
+                  <span
+                    className={cn(
+                      "flex size-5 items-center justify-center rounded-md border transition-colors",
+                      done ? "border-green-500 bg-green-500 text-white" : "border-border group-hover/check:border-brand",
+                    )}
+                  >
+                    {done ? <Check className="size-3.5" /> : null}
+                  </span>
                 </button>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className={cn("text-sm font-medium", done && "text-muted-foreground line-through")}>
+                    {/* A real link: the item's click is mouse-only. */}
+                    <Link
+                      href={`/app/tasks/${task.id}`}
+                      className={cn("text-sm font-medium hover:underline", done && "text-muted-foreground line-through")}
+                    >
                       {task.title}
-                    </p>
+                    </Link>
                     {!done && task.status === "IN_PROGRESS" ? (
                       <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-600">
                         {t("status.IN_PROGRESS")}
@@ -416,9 +434,9 @@ export function TasksManager({
                       <span className="inline-flex items-center gap-0.5">
                         <Link2 className="size-3" />
                         {task.opportunityId ? (
-                          <Link href={`/app/crm/${task.opportunityId}`} className="hover:underline">{task.opportunityTitle}</Link>
+                          <Link href={`/app/crm/${task.opportunityId}`} className="hover:underline max-md:inline-block max-md:py-2">{task.opportunityTitle}</Link>
                         ) : task.contactId ? (
-                          <Link href={`/app/contacts/${task.contactId}`} className="hover:underline">{task.contactName}</Link>
+                          <Link href={`/app/contacts/${task.contactId}`} className="hover:underline max-md:inline-block max-md:py-2">{task.contactName}</Link>
                         ) : null}
                       </span>
                     ) : null}
@@ -456,7 +474,7 @@ export function TasksManager({
                     type="button"
                     onClick={() => { setEditingId(task.id); setAdding(false); setFormKey((k) => k + 1); }}
                     aria-label={t("edit")}
-                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                   >
                     <Pencil className="size-4" />
                   </button>
@@ -465,7 +483,7 @@ export function TasksManager({
                     onClick={() => onDelete(task)}
                     disabled={pending}
                     aria-label={t("delete")}
-                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
+                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                   >
                     <Trash2 className="size-4" />
                   </button>

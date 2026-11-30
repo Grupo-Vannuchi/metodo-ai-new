@@ -109,6 +109,8 @@ export function PromptProvider({ children }: { children: React.ReactNode }) {
                 value={value}
                 placeholder={options.placeholder}
                 aria-label={options.label ? undefined : options.title}
+                // The current value comes selected (e.g. the old name), so typing replaces it.
+                onFocus={(e) => e.currentTarget.select()}
                 onChange={(e) => setValue(e.target.value)}
                 className="mt-3"
               />

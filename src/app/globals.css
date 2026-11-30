@@ -479,3 +479,15 @@
     height: calc(100dvh - 6rem);
   }
 }
+
+/* Phones: form fields at 16px. iOS Safari zooms the whole page into a field
+   whose text is smaller than that, and doesn't zoom back out. Outside any @layer
+   on purpose: the fields set text-sm / text-xs utilities, which it must beat.
+   (Pinch zoom stays on: no maximum-scale in the viewport.) */
+@media (max-width: 47.99rem) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}

@@ -68,7 +68,7 @@ export function BackButton({ fallback }: { fallback: string }) {
         if (typeof window !== "undefined" && window.history.length > 1) router.back();
         else router.push(fallback);
       }}
-      className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground max-md:mb-2 max-md:min-h-11 max-md:pr-3"
     >
       <ArrowLeft className="size-4" />
       {t("back")}

@@ -12,6 +12,7 @@ import {
   Inbox,
   LayoutGrid,
   List,
+  ListChecks,
 } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,12 @@ import { useConfirm } from "@/components/ui/confirm";
 import { applyFolderDrop, type FolderColumn } from "@/lib/crm/contact-folders-core";
 
 export type { FolderColumn };
+
+/** Small icon buttons on a folder tile: 44px on a phone. */
+const TILE_ICON_BTN =
+  "inline-flex shrink-0 items-center justify-center rounded-md p-1 text-muted-foreground hover:text-foreground max-md:size-11";
+/** The grid / list toggle: 44px on a phone. */
+const VIEW_BTN = "inline-flex items-center justify-center rounded-md p-1.5 transition-colors max-md:size-11";
 
 export type ExplorerLabels = {
   newFolder: string;
@@ -41,6 +48,12 @@ export type ExplorerLabels = {
   /** Shown after `dragHint` when the explorer supports `onAddItems`. */
   copyHint?: string;
   folderCount: (count: number) => string;
+  /** Selection mode (the tap/keyboard alternative to the mouse's rubber band and drag). */
+  select: string;
+  selectAll: string;
+  selectNone: string;
+  /** Shown instead of `openHint` on a phone, where one tap opens a folder. */
+  tapToOpen: string;
 };
 
 type RenderItemsArgs<T> = {
@@ -48,9 +61,12 @@ type RenderItemsArgs<T> = {
   view: "grid" | "list";
   onDragStart: (id: string) => void;
   onDragEnd: () => void;
-  /** Which items are currently selected (for highlighting). Selection itself is
-   *  driven by the marquee, not per-item controls. */
+  /** Which items are currently selected (for highlighting). With the mouse the
+   *  selection is drawn with the marquee; in selection mode (`selecting`) each
+   *  item shows a checkbox and a tap on it calls `onToggle` instead of opening. */
   selected: Set<string>;
+  selecting: boolean;
+  onToggle: (id: string) => void;
 };
 
 /** Context handed to the bulk-action bar shown while a selection is active. */
@@ -122,6 +138,12 @@ export function FolderExplorer<T extends { id: string }>({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Multi-select within the open folder (for bulk actions).
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Selection mode: checkboxes on the items, for touch and keyboard (the marquee is mouse-only).
+  const [selecting, setSelecting] = useState(false);
+  // How the last press on a folder tile was made (for the double click, a MouseEvent, and for
+  // clicks that aren't PointerEvents): a mouse click selects the tile and a double click opens
+  // it; a tap or the keyboard opens it right away.
+  const lastPointer = useRef("mouse");
   const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -141,6 +163,7 @@ export function FolderExplorer<T extends { id: string }>({
   if (prevOpen !== openId) {
     setPrevOpen(openId);
     if (selected.size) setSelected(new Set());
+    if (selecting) setSelecting(false);
   }
 
   const keyOf = (id: string | null) => id ?? "__root__";
@@ -155,6 +178,18 @@ export function FolderExplorer<T extends { id: string }>({
   // Drop ids that vanished after a refresh (deleted/moved out) so the bar count
   // stays honest.
   const selectedIds = folderItemIds.filter((id) => selected.has(id));
+  const allSelected = folderItemIds.length > 0 && selectedIds.length === folderItemIds.length;
+
+  function toggleItem(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const toggleOpen = (id: string | null) => setOpenId((cur) => (cur === id ? undefined : id));
 
   // ── Marquee (rubber-band) selection ───────────────────────────────────────
   // Drag a box over the open folder's items to select them — no per-item click
@@ -288,50 +323,66 @@ export function FolderExplorer<T extends { id: string }>({
         }}
         onDragLeave={() => setOverTile((c) => (c === keyOf(id) ? null : c))}
         onDrop={(e) => onDrop(id, e.ctrlKey)}
-        onClick={() => setSelectedId(id)}
-        onDoubleClick={() => {
-          // Toggle: double-clicking an already-open folder closes it.
-          setOpenId((cur) => (cur === id ? undefined : id));
-          setSelectedId(id);
-        }}
-        title={labels.openHint}
         className={cn(
-          "group relative flex cursor-pointer select-none flex-col items-center gap-1.5 rounded-xl border p-4 text-center transition-all hover:-translate-y-0.5 hover:shadow-md",
+          "group relative flex select-none flex-col rounded-xl border text-center transition-all hover:-translate-y-0.5 hover:shadow-md",
           isOpen ? "border-brand bg-brand/5 shadow-sm" : isSelected ? "border-brand/50 bg-muted/50" : "border-border bg-card",
           isOver && "border-brand ring-2 ring-brand",
         )}
       >
         {id !== null && renaming === id ? (
           <form
-            className="flex w-full items-center gap-1"
-            onClick={(e) => e.stopPropagation()}
+            className="flex w-full items-center gap-1 p-4"
             onSubmit={(e) => {
               e.preventDefault();
               rename(id);
             }}
           >
-            <Input autoFocus value={renameValue} onChange={(e) => setRenameValue(e.target.value)} className="h-8" />
-            <button type="submit" className="text-muted-foreground hover:text-foreground" aria-label={labels.save}>
+            <Input autoFocus value={renameValue} onChange={(e) => setRenameValue(e.target.value)} aria-label={labels.folderName} className="h-8" />
+            <button type="submit" className={TILE_ICON_BTN} aria-label={labels.save}>
               <Check className="size-4" />
             </button>
-            <button type="button" onClick={() => setRenaming(null)} className="text-muted-foreground hover:text-foreground" aria-label={labels.cancel}>
+            <button type="button" onClick={() => setRenaming(null)} className={TILE_ICON_BTN} aria-label={labels.cancel}>
               <X className="size-4" />
             </button>
           </form>
         ) : (
           <>
-            <Icon className={cn("size-10 shrink-0", isOpen ? "text-brand" : id === null ? "text-muted-foreground" : "text-brand/80")} />
-            <span className="w-full truncate text-sm font-medium">{name}</span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{labels.folderCount(count)}</span>
+            {/* A real button: a mouse click selects and a double click opens (as before); a tap,
+                Enter, Space or an assistive technology's click opens. */}
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onPointerDown={(e) => {
+                lastPointer.current = e.pointerType;
+              }}
+              onClick={(e) => {
+                // The click's own pointer type: "mouse", "touch", "pen", or "" from the keyboard and
+                // synthetic clicks. Where a click isn't a PointerEvent (older Safari), the last pointerdown.
+                const pt = (e.nativeEvent as PointerEvent).pointerType ?? lastPointer.current;
+                if (e.detail === 0 || pt !== "mouse") toggleOpen(id);
+                setSelectedId(id);
+              }}
+              onDoubleClick={() => {
+                // Toggle: double-clicking an already-open folder closes it.
+                if (lastPointer.current === "mouse") toggleOpen(id);
+              }}
+              title={labels.openHint}
+              className="flex w-full cursor-pointer flex-col items-center gap-1.5 rounded-xl p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              <Icon className={cn("size-10 shrink-0", isOpen ? "text-brand" : id === null ? "text-muted-foreground" : "text-brand/80")} />
+              <span className="w-full truncate text-sm font-medium">{name}</span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{labels.folderCount(count)}</span>
+            </button>
             {canManage ? (
-              <div className="absolute right-1 top-1 flex opacity-0 transition-opacity group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
+              // Top right on hover or focus on a computer; always shown, under the name, on a phone.
+              <div className="absolute right-1 top-1 flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-md:static max-md:-mt-3 max-md:justify-center max-md:pb-2 max-md:opacity-100">
                 <button
                   type="button"
                   onClick={() => {
                     setRenaming(id);
                     setRenameValue(name);
                   }}
-                  className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className={cn(TILE_ICON_BTN, "hover:bg-muted")}
                   aria-label={labels.renameFolder}
                 >
                   <Pencil className="size-3.5" />
@@ -339,7 +390,7 @@ export function FolderExplorer<T extends { id: string }>({
                 <button
                   type="button"
                   onClick={() => del(id!)}
-                  className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-red-600"
+                  className={cn(TILE_ICON_BTN, "hover:bg-muted hover:text-red-600")}
                   aria-label={labels.deleteFolder}
                 >
                   <Trash2 className="size-3.5" />
@@ -355,18 +406,29 @@ export function FolderExplorer<T extends { id: string }>({
   return (
     <div className="flex flex-col gap-4">
       {/* Toolbar: new folder + view toggle */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {adding ? (
           <form
-            className="flex items-center gap-2"
+            className="flex items-center gap-2 max-md:w-full"
             onSubmit={(e) => {
               e.preventDefault();
               createFolder();
             }}
           >
-            <Input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={labels.folderName} className="h-9 w-48" />
+            <Input
+              autoFocus
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={labels.folderName}
+              aria-label={labels.folderName}
+              className="h-9 w-48 max-md:w-auto max-md:min-w-0 max-md:flex-1"
+            />
             <Button type="submit" size="sm">{labels.addFolder}</Button>
-            <button type="button" onClick={() => { setAdding(false); setNewName(""); }} className="text-sm text-muted-foreground hover:text-foreground">
+            <button
+              type="button"
+              onClick={() => { setAdding(false); setNewName(""); }}
+              className="text-sm text-muted-foreground hover:text-foreground max-md:min-h-11 max-md:px-1"
+            >
               {labels.cancel}
             </button>
           </form>
@@ -384,7 +446,7 @@ export function FolderExplorer<T extends { id: string }>({
             title={labels.viewGrid}
             aria-label={labels.viewGrid}
             aria-pressed={view === "grid"}
-            className={cn("rounded-md p-1.5 transition-colors", view === "grid" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+            className={cn(VIEW_BTN, view === "grid" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
           >
             <LayoutGrid className="size-4" />
           </button>
@@ -394,7 +456,7 @@ export function FolderExplorer<T extends { id: string }>({
             title={labels.viewList}
             aria-label={labels.viewList}
             aria-pressed={view === "list"}
-            className={cn("rounded-md p-1.5 transition-colors", view === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+            className={cn(VIEW_BTN, view === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
           >
             <List className="size-4" />
           </button>
@@ -434,7 +496,38 @@ export function FolderExplorer<T extends { id: string }>({
                 {onAddItems && labels.copyHint ? ` · ${labels.copyHint}` : ""}
               </span>
             ) : null}
-            {folderActions ? <div className="ml-auto flex items-center gap-2">{folderActions}</div> : null}
+            {(renderBulkBar && openCol.items.length > 0) || folderActions ? (
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                {renderBulkBar && openCol.items.length > 0 ? (
+                  <>
+                    {selecting ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSelected(allSelected ? new Set() : new Set(folderItemIds))}
+                      >
+                        {allSelected ? labels.selectNone : labels.selectAll}
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={selecting ? "primary" : "outline"}
+                      aria-pressed={selecting}
+                      onClick={() => {
+                        if (selecting) setSelected(new Set());
+                        setSelecting(!selecting);
+                      }}
+                    >
+                      <ListChecks className="size-4" />
+                      {labels.select}
+                    </Button>
+                  </>
+                ) : null}
+                {folderActions}
+              </div>
+            ) : null}
           </div>
 
           {/* The rubber-band rectangle. */}
@@ -467,12 +560,15 @@ export function FolderExplorer<T extends { id: string }>({
               onDragStart: setDragId,
               onDragEnd: () => setDragId(null),
               selected,
+              selecting,
+              onToggle: toggleItem,
             })
           )}
         </section>
       ) : (
         <p className="rounded-xl border border-dashed border-border px-3 py-10 text-center text-sm text-muted-foreground">
-          {labels.openHint}
+          <span className="max-md:hidden">{labels.openHint}</span>
+          <span className="md:hidden">{labels.tapToOpen}</span>
         </p>
       )}
     </div>
