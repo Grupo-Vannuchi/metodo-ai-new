@@ -242,7 +242,7 @@ export function ItemForm({
                   type="button"
                   onClick={() => setValue("type", v, { shouldDirty: true })}
                   className={cn(
-                    "rounded-lg border px-3 py-1.5 text-sm transition-colors",
+                    "rounded-lg border px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
                     type === v
                       ? "border-brand bg-brand/10 font-medium text-brand"
                       : "border-border text-muted-foreground hover:bg-muted",

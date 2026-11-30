@@ -59,7 +59,7 @@ export function ClientEquipmentClient({
               type="button"
               onClick={() => setStatusF(skey)}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-sm transition-colors",
+                "rounded-lg px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
                 statusF === skey ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
               )}
             >
@@ -223,7 +223,7 @@ function IconBtn({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className={cn("rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50", hover)}
+      className={cn("rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center", hover)}
     >
       {children}
     </button>

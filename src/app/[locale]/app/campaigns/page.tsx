@@ -29,6 +29,7 @@ export default async function CampaignsPage({
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
   const t = await getTranslations("campaigns");
+  const tc = await getTranslations("crm.common");
 
   const campaigns = await listCampaigns(ctx.organizationId);
 
@@ -73,7 +74,7 @@ export default async function CampaignsPage({
                 <span>
                   {CHANNEL_META[c.channel as ChannelKey]?.label ?? c.channel} · {t("recipients")}: {c._count.recipients}
                 </span>
-                <DeleteButton action={deleteCampaign.bind(null, c.id)} />
+                <DeleteButton action={deleteCampaign.bind(null, c.id)} label={tc("deleteNamed", { name: c.name })} />
               </div>
             </li>
           ))}
@@ -108,7 +109,7 @@ export default async function CampaignsPage({
                     </span>
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <DeleteButton action={deleteCampaign.bind(null, c.id)} />
+                    <DeleteButton action={deleteCampaign.bind(null, c.id)} label={tc("deleteNamed", { name: c.name })} />
                   </td>
                 </tr>
               ))}

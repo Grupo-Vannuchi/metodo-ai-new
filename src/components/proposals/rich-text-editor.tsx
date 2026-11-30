@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useEditor, EditorContent, mergeAttributes, type Editor } from "@tiptap/react";
 import type { DOMOutputSpec } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
@@ -28,6 +28,7 @@ import {
   Braces,
   ImagePlus,
 } from "lucide-react";
+import { useDismiss } from "@/components/ui/use-dismiss";
 import { cn } from "@/lib/utils";
 
 export type EditorVariable = { token: string; label: string };
@@ -230,6 +231,11 @@ function Toolbar({
   image?: { label: string; onClick: () => void };
 }) {
   const [varOpen, setVarOpen] = useState(false);
+  // Tap or click outside, or Escape, closes the variables list (the focus goes back to its button).
+  const varRef = useRef<HTMLDivElement>(null);
+  const varButtonRef = useRef<HTMLButtonElement>(null);
+  const closeVars = useCallback(() => setVarOpen(false), []);
+  useDismiss(varOpen, closeVars, varRef, varButtonRef);
 
   const setLink = () => {
     const prev = editor.getAttributes("link").href as string | undefined;
@@ -311,9 +317,11 @@ function Toolbar({
       {variables?.length ? (
         <>
           <Divider />
-          <div className="relative">
+          <div ref={varRef} className="relative">
             <button
+              ref={varButtonRef}
               type="button"
+              aria-expanded={varOpen}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setVarOpen((o) => !o)}
               title="Inserir variável"
@@ -324,13 +332,6 @@ function Toolbar({
             </button>
             {varOpen ? (
               <>
-                <button
-                  type="button"
-                  aria-hidden
-                  tabIndex={-1}
-                  onClick={() => setVarOpen(false)}
-                  className="fixed inset-0 z-30 cursor-default"
-                />
                 <div className="absolute left-0 z-40 mt-1 max-h-64 w-52 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-lg">
                   {variables.map((v) => (
                     <button

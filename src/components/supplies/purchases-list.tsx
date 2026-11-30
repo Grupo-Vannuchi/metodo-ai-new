@@ -29,7 +29,7 @@ export function PurchasesList({ orders }: { orders: PurchaseOrderRow[] }) {
               type="button"
               onClick={() => setStatus(s)}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-sm transition-colors",
+                "rounded-lg px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
                 status === s ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
               )}
             >

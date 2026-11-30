@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import {
   Target,
   Wallet,
@@ -26,6 +26,8 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Portal } from "@/components/ui/portal";
+import { useModal } from "@/components/ui/use-modal";
 import { formatBRL } from "@/lib/money";
 import {
   MODULES,
@@ -185,8 +187,9 @@ export function ModuleStore({
             key={k}
             type="button"
             onClick={() => setTab(k)}
+            aria-pressed={tab === k}
             className={cn(
-              "rounded-md px-4 py-1.5 text-sm font-medium transition-colors",
+              "rounded-md px-4 py-1.5 text-sm font-medium transition-colors max-md:min-h-11",
               tab === k ? "bg-brand text-brand-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -373,7 +376,7 @@ function ModuleCard({
         <button
           type="button"
           onClick={onOpenDetail}
-          className="self-start text-left font-semibold transition-colors hover:text-brand"
+          className="self-start text-left font-semibold transition-colors hover:text-brand max-md:-my-2.5 max-md:min-h-11"
         >
           {m.name}
         </button>
@@ -435,33 +438,31 @@ function ModuleDetailModal({
   const installed = state === "installed";
   const obtained = state === "obtained";
 
-  // Escape closes; lock body scroll while open.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
+  // A modal (useModal): Escape closes, the page doesn't scroll, the focus stays inside and goes back.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModal(true, onClose, panelRef);
 
   const requires = m.dependsOn.map((id) => MODULE_BY_ID[id].name);
   const integrates = m.integratesWith.map((id) => MODULE_BY_ID[id].name);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={m.name}>
+    <Portal>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
         type="button"
         tabIndex={-1}
-        aria-label={t("close")}
+        aria-hidden
         onClick={onClose}
         className="absolute inset-0 cursor-default bg-black/50 backdrop-blur-sm motion-safe:animate-overlay-in"
       />
-      <div className="glass-strong relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={m.name}
+        tabIndex={-1}
+        className="glass-strong relative flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in outline-none"
+      >
         {/* Header banner */}
         <div className={cn("relative flex h-32 items-center gap-4 bg-gradient-to-br px-6", THEME[m.id] ?? "from-slate-500 to-slate-700")}>
           <div
@@ -567,6 +568,7 @@ function ModuleDetailModal({
         ) : null}
       </div>
     </div>
+    </Portal>
   );
 }
 
@@ -594,31 +596,30 @@ function TermsModal({
 }) {
   const [agreed, setAgreed] = useState(false);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose]);
+  // A modal over the module's (useModal stacks them): only the top one reacts to Escape.
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModal(true, onClose, panelRef);
 
   const priceLabel = (v: number) => (v === 0 ? t("free") : `${formatBRL(v)}${t("perMonth")}`);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t("terms.title")}>
+    <Portal>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <button
         type="button"
         tabIndex={-1}
-        aria-label={t("close")}
+        aria-hidden
         onClick={onClose}
         className="absolute inset-0 cursor-default bg-black/50 backdrop-blur-sm motion-safe:animate-overlay-in"
       />
-      <div className="glass-strong relative flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("terms.title")}
+        tabIndex={-1}
+        className="glass-strong relative flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in outline-none"
+      >
         <div className="flex items-center gap-3 border-b border-border px-6 py-4">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
             <ShieldCheck className="size-5" />
@@ -675,5 +676,6 @@ function TermsModal({
         </div>
       </div>
     </div>
+    </Portal>
   );
 }

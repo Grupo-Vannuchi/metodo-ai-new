@@ -515,6 +515,7 @@
     "toggle": "Toggle light/dark theme"
   },
   "inbox": {
+    "closeImage": "Close image",
     "title": "Inbox",
     "export": {
       "button": "Export",
@@ -1265,6 +1266,8 @@
   },
   "crm": {
     "common": {
+      "deleteNamed": "Delete “{name}”",
+      "reopenNamed": "Reopen “{name}”",
       "edit": "Edit",
       "delete": "Delete",
       "confirmDelete": "Are you sure you want to delete?",

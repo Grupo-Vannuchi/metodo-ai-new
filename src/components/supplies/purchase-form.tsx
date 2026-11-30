@@ -215,7 +215,7 @@ export function PurchaseForm({
                     type="button"
                     onClick={() => removeRow(r.key)}
                     aria-label={t("removeLine")}
-                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
+                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                     disabled={rows.length <= 1}
                   >
                     <Trash2 className="size-4" />

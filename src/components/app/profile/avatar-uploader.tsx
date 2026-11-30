@@ -8,6 +8,7 @@ import { useRouter } from "@/i18n/navigation";
 import { Avatar } from "@/components/app/avatar";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
+import { useModal } from "@/components/ui/use-modal";
 import { removeAvatar } from "@/app/actions/profile";
 
 const VIEW = 288; // crop viewport, in css px (drag maps 1:1 to these units)
@@ -31,6 +32,11 @@ export function AvatarUploader({ name, initialUrl }: { name: string; initialUrl:
 
   // Crop-modal state.
   const [img, setImg] = useState<HTMLImageElement | null>(null);
+  // The crop dialog is a modal (useModal): Escape closes (not while saving), the focus stays inside and goes back.
+  const cropRef = useRef<HTMLDivElement>(null);
+  useModal(img !== null, () => {
+    if (!busy) closeCrop();
+  }, cropRef);
   const [zoom, setZoom] = useState(1);
   // Smallest allowed zoom for the current image. At zoom 1 the image just
   // "covers" the circle (fills it, sides cropped); `minZoom` lets it shrink
@@ -244,15 +250,22 @@ export function AvatarUploader({ name, initialUrl }: { name: string; initialUrl:
 
       {img && typeof document !== "undefined"
         ? createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button
             type="button"
             tabIndex={-1}
-            aria-label={t("photo.cancel")}
+            aria-hidden
             onClick={() => (busy ? null : closeCrop())}
             className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-sm motion-safe:animate-overlay-in"
           />
-          <div className="relative w-full max-w-sm rounded-2xl border border-white/15 bg-card/95 p-6 shadow-2xl backdrop-blur-xl motion-safe:animate-dialog-in">
+          <div
+            ref={cropRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("photo.cropTitle")}
+            tabIndex={-1}
+            className="relative w-full max-w-sm rounded-2xl border border-white/15 bg-card/95 p-6 shadow-2xl outline-none backdrop-blur-xl motion-safe:animate-dialog-in"
+          >
             <h2 className="text-base font-semibold">{t("photo.cropTitle")}</h2>
             <p className="mt-1 text-xs text-muted-foreground">{t("photo.cropHint")}</p>
 

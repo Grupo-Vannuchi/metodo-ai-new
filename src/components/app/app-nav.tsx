@@ -212,7 +212,7 @@ export function AppNav({ allowedScreens, collapsed = false }: { allowedScreens: 
               onClick={() => toggleGroup(group.key)}
               aria-expanded={!isClosed}
               className={cn(
-                "flex items-center gap-1 px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide transition-colors hover:text-foreground",
+                "flex items-center gap-1 px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide transition-colors hover:text-foreground max-md:min-h-11 max-md:w-full max-md:pt-2",
                 isClosed && hasActive ? "text-brand" : "text-muted-foreground/60",
               )}
             >

@@ -28,6 +28,7 @@ export default async function ConnectionsPage({
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
   const t = await getTranslations("connections");
+  const tc = await getTranslations("crm.common");
 
   // Members see only the WhatsApp number they connected; OWNER/ADMIN see all
   // connections (with the owning member's name).
@@ -41,7 +42,7 @@ export default async function ConnectionsPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
           <p className="mt-1 text-muted-foreground">{t("subtitle")}</p>
@@ -62,7 +63,7 @@ export default async function ConnectionsPage({
             <thead className="border-b border-border text-muted-foreground">
               <tr>
                 <th className="px-5 py-3 font-medium">{t("colLabel")}</th>
-                <th className="px-5 py-3 font-medium">{t("colProvider")}</th>
+                <th className="px-5 py-3 font-medium max-md:hidden">{t("colProvider")}</th>
                 <th className="px-5 py-3 font-medium">{t("colStatus")}</th>
                 <th className="px-5 py-3" />
               </tr>
@@ -74,13 +75,16 @@ export default async function ConnectionsPage({
                     <Link href={`/app/connections/${c.id}`} className="hover:underline">
                       {c.label}
                     </Link>
+                    <span className="block text-xs font-normal text-muted-foreground md:hidden">
+                      {PROVIDERS[c.provider as IntegrationProviderKey]?.label ?? c.provider}
+                    </span>
                     {canSeeAll && c.ownerId ? (
                       <span className="block text-xs font-normal text-muted-foreground">
                         {ownerName.get(c.ownerId) ?? "—"}
                       </span>
                     ) : null}
                   </td>
-                  <td className="px-5 py-3 text-muted-foreground">
+                  <td className="px-5 py-3 text-muted-foreground max-md:hidden">
                     {PROVIDERS[c.provider as IntegrationProviderKey]?.label ?? c.provider}
                   </td>
                   <td className="px-5 py-3">
@@ -91,7 +95,7 @@ export default async function ConnectionsPage({
                   <td className="px-5 py-3">
                     <div className="flex items-center justify-end gap-1">
                       <TestButton id={c.id} />
-                      <DeleteButton action={deleteConnection.bind(null, c.id)} />
+                      <DeleteButton action={deleteConnection.bind(null, c.id)} label={tc("deleteNamed", { name: c.label })} />
                     </div>
                   </td>
                 </tr>

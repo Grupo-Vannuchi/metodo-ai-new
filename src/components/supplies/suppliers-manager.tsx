@@ -148,7 +148,7 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
                     setFormKey((k) => k + 1);
                   }}
                   aria-label={t("edit")}
-                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                 >
                   <Pencil className="size-4" />
                 </button>
@@ -157,7 +157,7 @@ export function SuppliersManager({ suppliers }: { suppliers: SupplierRow[] }) {
                   onClick={() => onDelete(s)}
                   disabled={pending}
                   aria-label={t("delete")}
-                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
+                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                 >
                   <Trash2 className="size-4" />
                 </button>
