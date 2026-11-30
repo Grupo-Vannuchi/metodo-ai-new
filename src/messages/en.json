@@ -1032,6 +1032,9 @@
       "until": "until {date}"
     },
     "timeOff": {
+      "approveAria": "Approve {name}'s time off",
+      "rejectAria": "Reject {name}'s time off",
+      "deleteAria": "Delete {name}'s time off",
       "title": "Time off",
       "new": "New request",
       "newTitle": "New time-off request",
@@ -3206,6 +3209,13 @@
     }
   },
   "finance": {
+    "settleAria": "Mark “{d}” as settled",
+    "reopenAria": "Reopen “{d}”",
+    "editAria": "Edit “{d}”",
+    "deleteAria": "Delete “{d}”",
+    "clientFilter": "Filter by client",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
     "title": "Finance",
     "subtitle": "Entries, cash flow and income statement",
     "nav": {

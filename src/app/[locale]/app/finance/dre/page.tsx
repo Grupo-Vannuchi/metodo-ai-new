@@ -1,3 +1,4 @@
+import { getTranslations } from "next-intl/server";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { requireOrgContext } from "@/lib/tenant";
 import { getDre } from "@/lib/queries/finance";
@@ -21,6 +22,7 @@ export default async function DrePage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  const t = await getTranslations("finance");
   const { month, contactId, companyId } = await searchParams;
 
   const base =
@@ -45,17 +47,17 @@ export default async function DrePage({
   if (month) monthKeep.month = month;
   const value = contactId ? `c:${contactId}` : companyId ? `e:${companyId}` : "";
 
-  const navCls = "rounded-lg border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+  const navCls = "rounded-lg border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center";
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
-          <Link href={`/app/finance/dre?month=${ymKey(prev)}${clientQs}`} aria-label="prev" className={navCls}>
+          <Link href={`/app/finance/dre?month=${ymKey(prev)}${clientQs}`} aria-label={t("prevMonth")} className={navCls}>
             <ChevronLeft className="size-4" />
           </Link>
           <span className="min-w-40 text-center font-medium capitalize">{label}</span>
-          <Link href={`/app/finance/dre?month=${ymKey(next)}${clientQs}`} aria-label="next" className={navCls}>
+          <Link href={`/app/finance/dre?month=${ymKey(next)}${clientQs}`} aria-label={t("nextMonth")} className={navCls}>
             <ChevronRight className="size-4" />
           </Link>
         </div>

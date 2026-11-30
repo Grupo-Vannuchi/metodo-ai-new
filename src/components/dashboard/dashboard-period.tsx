@@ -28,8 +28,9 @@ export function DashboardPeriod({ value }: { value: string }) {
           key={p}
           type="button"
           onClick={() => set(p)}
+          aria-pressed={value === p}
           className={cn(
-            "rounded-lg px-2.5 py-1 text-xs transition-colors",
+            "rounded-lg px-2.5 py-1 text-xs transition-colors max-md:min-h-11 max-md:px-3",
             value === p ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
           )}
         >

@@ -34,6 +34,7 @@ export function ClientFilter({
 
   return (
     <select
+      aria-label={t("clientFilter")}
       value={value}
       onChange={(e) => go(e.target.value)}
       className={cn(

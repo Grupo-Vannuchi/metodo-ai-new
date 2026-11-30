@@ -68,11 +68,88 @@ export function TimeOffList({ rows }: { rows: TimeOffListItem[] }) {
     );
   }
 
+  // The row's actions, named after the employee (a list of "Aprovar" says nothing to a screen reader).
+  const actions = (r: (typeof rows)[number]) => {
+    const busy = pending && busyId === r.id;
+    if (r.status !== "PENDING" || !(r.canDecide || r.canDelete)) return null;
+    return (
+      <div className="flex items-center justify-end gap-1">
+        {r.canDecide ? (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => decide(r.id, "APPROVED")}
+              title={t("timeOff.approve")}
+              aria-label={t("timeOff.approveAria", { name: r.employeeName })}
+              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-green-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+            >
+              {busy ? <Spinner className="size-4" /> : <Check className="size-4" />}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => decide(r.id, "REJECTED")}
+              title={t("timeOff.reject")}
+              aria-label={t("timeOff.rejectAria", { name: r.employeeName })}
+              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+            >
+              <X className="size-4" />
+            </button>
+          </>
+        ) : null}
+        {r.canDelete ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void remove(r.id)}
+            title={t("delete")}
+            aria-label={t("timeOff.deleteAria", { name: r.employeeName })}
+            className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+          >
+            <Trash2 className="size-4" />
+          </button>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-3">
       {error ? <p role="alert" className="text-sm text-red-500">{error}</p> : null}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      {/* Phone: one card per request (the table's approve/reject were off screen). */}
+      <ul className="flex flex-col gap-2 md:hidden">
+        {rows.map((r) => {
+          const Icon = TYPE_ICON[r.type] ?? CalendarOff;
+          return (
+            <li key={r.id} className="rounded-xl border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium">{r.employeeName}</p>
+                  {r.reason ? <p className="mt-0.5 text-xs text-muted-foreground">{r.reason}</p> : null}
+                </div>
+                <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", STATUS_STYLE[r.status])}>
+                  {t(`timeOff.status.${r.status}`)}
+                </span>
+              </div>
+              <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon className="size-4 shrink-0" />
+                  {t(`timeOff.type.${r.type}`)}
+                </span>
+                <span className="tabular-nums">
+                  {fmtDate(r.startDate)} — {fmtDate(r.endDate)}
+                </span>
+                <span className="tabular-nums">{t("timeOff.dayCount", { count: r.days })}</span>
+              </p>
+              {actions(r) ? <div className="mt-2">{actions(r)}</div> : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="overflow-x-auto rounded-xl border border-border bg-card max-md:hidden">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-border text-muted-foreground">
             <tr>
@@ -87,7 +164,6 @@ export function TimeOffList({ rows }: { rows: TimeOffListItem[] }) {
           <tbody>
             {rows.map((r) => {
               const Icon = TYPE_ICON[r.type] ?? CalendarOff;
-              const busy = pending && busyId === r.id;
               return (
                 <tr key={r.id} className="border-b border-border align-top last:border-0 hover:bg-muted/30">
                   <td className="px-5 py-3">
@@ -113,48 +189,7 @@ export function TimeOffList({ rows }: { rows: TimeOffListItem[] }) {
                       {t(`timeOff.status.${r.status}`)}
                     </span>
                   </td>
-                  <td className="px-5 py-3">
-                    {r.status === "PENDING" && (r.canDecide || r.canDelete) ? (
-                      <div className="flex items-center justify-end gap-1">
-                        {r.canDecide ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => decide(r.id, "APPROVED")}
-                              title={t("timeOff.approve")}
-                              aria-label={t("timeOff.approve")}
-                              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-green-600 disabled:opacity-50"
-                            >
-                              {busy ? <Spinner className="size-4" /> : <Check className="size-4" />}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => decide(r.id, "REJECTED")}
-                              title={t("timeOff.reject")}
-                              aria-label={t("timeOff.reject")}
-                              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
-                            >
-                              <X className="size-4" />
-                            </button>
-                          </>
-                        ) : null}
-                        {r.canDelete ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void remove(r.id)}
-                            title={t("delete")}
-                            aria-label={t("delete")}
-                            className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </td>
+                  <td className="px-5 py-3">{actions(r)}</td>
                 </tr>
               );
             })}

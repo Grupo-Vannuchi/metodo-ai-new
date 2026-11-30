@@ -90,15 +90,16 @@ export function PieCard({ models, defaultModel }: { models: string[]; defaultMod
 
   return (
     <section className="glass rounded-xl border border-border p-5 shadow-sm">
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <ChartPie className="size-4 text-brand" />
           {t("title")}
         </h2>
         <select
+          aria-label={t("title")}
           value={model}
           onChange={(e) => setModel(e.target.value)}
-          className="h-9 max-w-52 rounded-lg border border-border bg-card px-2.5 text-sm focus-visible:border-brand focus-visible:outline-none"
+          className="h-9 max-w-52 rounded-lg border border-border bg-card px-2.5 text-sm focus-visible:border-brand focus-visible:outline-none max-md:max-w-full"
         >
           {models.map((m) => (
             <option key={m} value={m}>

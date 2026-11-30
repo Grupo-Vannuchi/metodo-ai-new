@@ -490,4 +490,8 @@
   textarea {
     font-size: 1rem;
   }
+  /* And 44px tall selects (a touch target), whatever height their utilities set. */
+  select {
+    min-height: 2.75rem;
+  }
 }

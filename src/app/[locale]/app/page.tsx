@@ -253,7 +253,7 @@ export default async function DashboardPage({
 
       {/* Sales performance for the selected period. */}
       <section className="glass rounded-xl border border-border p-5 shadow-sm">
-        <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">{tr("title")}</h2>
           <DashboardPeriod value={period} />
         </div>
