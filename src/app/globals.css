@@ -478,6 +478,11 @@
   .inbox-page:has([data-thread-open]) .inbox-page-body {
     height: calc(100dvh - 6rem);
   }
+  /* The assistant's floating button sat on the composer's send button (WhatsApp, Oficial, Equipe):
+     hidden while a conversation is open; back on the list. */
+  :root:has([data-thread-open]) [data-assistant-fab] {
+    display: none;
+  }
 }
 
 /* Phones: form fields at 16px. iOS Safari zooms the whole page into a field

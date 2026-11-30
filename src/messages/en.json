@@ -3717,6 +3717,8 @@
     }
   },
   "teamChat": {
+    "memberActions": "Actions for {name}",
+    "messageActions": "Message actions",
     "tab": "Team",
     "inboxTitle": "Conversations",
     "inboxSubtitle": "WhatsApp and internal team chat, in one place.",
