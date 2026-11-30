@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /**
  * Close a popover (a dropdown, a calendar) on a tap/click outside `rootRef` or
@@ -17,15 +17,21 @@ export function useDismiss(
   rootRef: RefObject<HTMLElement | null>,
   returnRef?: RefObject<HTMLElement | null>,
 ) {
+  // Latest `close` without re-adding the listeners when a caller passes an inline function.
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+
   useEffect(() => {
     if (!open) return;
     function onPointerDown(e: PointerEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) close();
+      if (!rootRef.current?.contains(e.target as Node)) closeRef.current();
     }
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       e.preventDefault();
-      close();
+      closeRef.current();
       returnRef?.current?.focus();
     }
     document.addEventListener("pointerdown", onPointerDown);
@@ -34,5 +40,5 @@ export function useDismiss(
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [open, close, rootRef, returnRef]);
+  }, [open, rootRef, returnRef]);
 }

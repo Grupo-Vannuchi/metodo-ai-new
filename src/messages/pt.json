@@ -1917,6 +1917,7 @@
       "moveTitle": "Mover para a etapa",
       "moveCurrent": "etapa atual",
       "moveCancel": "Cancelar",
+      "movedTo": "Movida para {stage}",
       "clearStage": "Mostrar todas as etapas",
       "stageFilter": "Etapa: {name}",
       "reportsLink": "Relatórios",

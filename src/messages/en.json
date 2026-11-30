@@ -1917,6 +1917,7 @@
       "moveTitle": "Move to stage",
       "moveCurrent": "current stage",
       "moveCancel": "Cancel",
+      "movedTo": "Moved to {stage}",
       "clearStage": "Show all stages",
       "stageFilter": "Stage: {name}",
       "reportsLink": "Reports",

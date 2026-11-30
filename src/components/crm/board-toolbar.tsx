@@ -147,39 +147,16 @@ export function BoardToolbar({
         ) : null}
       </button>
 
-      {/* View: kanban / list (after the owner toggle on desktop, beside the search on a phone) */}
-      <div className="flex shrink-0 items-center rounded-lg border border-border p-0.5 md:order-1">
-        <button
-          type="button"
-          aria-label={t("viewKanban")}
-          title={t("viewKanban")}
-          aria-pressed={current.view === "kanban"}
-          onClick={() => router.push(href({ view: "kanban" }))}
-          className={cn(
-            "rounded-md px-2 py-1 transition-colors max-md:px-3.5 max-md:py-3.5",
-            current.view === "kanban" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <LayoutGrid className="size-4" />
-        </button>
-        <button
-          type="button"
-          aria-label={t("viewList")}
-          title={t("viewList")}
-          aria-pressed={current.view === "list"}
-          onClick={() => router.push(href({ view: "list" }))}
-          className={cn(
-            "rounded-md px-2 py-1 transition-colors max-md:px-3.5 max-md:py-3.5",
-            current.view === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          <List className="size-4" />
-        </button>
-      </div>
-
+      {/* DOM order = desktop visual order (search, filters, view, saved views), so
+          Tab follows what's on screen. On a phone, `order` (max-md only) keeps the
+          view toggle on the first row and drops the panel and saved views below;
+          with the panel open, focus goes from "Filtros" into it (a disclosure). */}
       <div
         id={panelId}
-        className={cn("flex flex-wrap items-center gap-2 max-md:relative max-md:w-full md:contents", !filtersOpen && "max-md:hidden")}
+        className={cn(
+          "flex flex-wrap items-center gap-2 max-md:relative max-md:order-last max-md:w-full md:contents",
+          !filtersOpen && "max-md:hidden",
+        )}
       >
       {pipelines.length > 1 ? (
         <select
@@ -241,8 +218,44 @@ export function BoardToolbar({
         </button>
       </div>
 
-      {extra ? <div className="md:order-2 md:ml-auto">{extra}</div> : null}
       </div>
+
+      {/* View: kanban / list */}
+      <div className="flex shrink-0 items-center rounded-lg border border-border p-0.5">
+        <button
+          type="button"
+          aria-label={t("viewKanban")}
+          title={t("viewKanban")}
+          aria-pressed={current.view === "kanban"}
+          onClick={() => router.push(href({ view: "kanban" }))}
+          className={cn(
+            "rounded-md px-2 py-1 transition-colors max-md:px-3.5 max-md:py-3.5",
+            current.view === "kanban" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <LayoutGrid className="size-4" />
+        </button>
+        <button
+          type="button"
+          aria-label={t("viewList")}
+          title={t("viewList")}
+          aria-pressed={current.view === "list"}
+          onClick={() => router.push(href({ view: "list" }))}
+          className={cn(
+            "rounded-md px-2 py-1 transition-colors max-md:px-3.5 max-md:py-3.5",
+            current.view === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <List className="size-4" />
+        </button>
+      </div>
+
+      {/* Right-aligned on desktop; on a phone part of the filters, shown with the panel. */}
+      {extra ? (
+        <div className={cn("md:ml-auto max-md:relative max-md:order-last max-md:w-full", !filtersOpen && "max-md:hidden")}>
+          {extra}
+        </div>
+      ) : null}
     </div>
   );
 }

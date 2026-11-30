@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowRightLeft } from "lucide-react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -30,7 +30,21 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
   // Card whose "Mover" dialog is open (the tap/keyboard alternative to dragging).
   const [movingId, setMovingId] = useState<string | null>(null);
   const closeMove = useCallback(() => setMovingId(null), []);
+  // After a "Mover", the focus goes back to that card's ⇄ in its new column
+  // (the card remounts there) and a live region says where it went.
+  const focusAfterMove = useRef<string | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [announcement, setAnnouncement] = useState("");
   const [, start] = useTransition();
+
+  // Runs after the commit that unmounts the dialog, so it wins over useModal's
+  // focus restore (whose element left with the card's old column).
+  useEffect(() => {
+    const id = focusAfterMove.current;
+    if (!id) return;
+    focusAfterMove.current = null;
+    boardRef.current?.querySelector<HTMLElement>(`[data-move="${CSS.escape(id)}"]`)?.focus();
+  }, [cols]);
 
   // Adopt fresh server data when the prop changes (after router.refresh
   // reconciles the optimistic move) — the React "derive state from props"
@@ -111,7 +125,13 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
     // the bottom (`flex-1 min-h-0` against the page's fixed height). On a phone
     // the page scrolls, so the board takes 70% of the screen, and each swipe
     // snaps to one stage with the next one peeking at the edge.
-    <div className="min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden max-md:h-[70dvh] max-md:flex-none md:snap-none">
+    <div
+      ref={boardRef}
+      className="min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden max-md:h-[70dvh] max-md:flex-none md:snap-none"
+    >
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       {moving ? (
         <MoveStageDialog
           title={moving.card.title}
@@ -119,6 +139,8 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
           currentStageId={moving.fromColumnId}
           onClose={closeMove}
           onMove={(stageId) => {
+            focusAfterMove.current = moving.card.id;
+            setAnnouncement(t("movedTo", { stage: cols.find((c) => c.id === stageId)?.name ?? "" }));
             setMovingId(null);
             moveCard(moving.card.id, stageId);
           }}
@@ -211,7 +233,8 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
                           <p className="text-[11px] font-medium tabular-nums text-muted-foreground">{card.code}</p>
                         ) : null}
                         {/* A real link, so the cards are reachable from the keyboard. */}
-                        <Link href={`/app/crm/${card.id}`} className="text-sm font-medium hover:underline">
+                        {/* draggable={false}: dragging from the title moves the card, not the link's URL. */}
+                        <Link href={`/app/crm/${card.id}`} draggable={false} className="text-sm font-medium hover:underline">
                           {card.title}
                         </Link>
                         {card.status === "ON_HOLD" ? (
@@ -231,6 +254,7 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
                         ) : null}
                         <button
                           type="button"
+                          data-move={card.id}
                           onClick={() => setMovingId(card.id)}
                           aria-label={t("moveAria", { title: card.title })}
                           title={t("move")}
