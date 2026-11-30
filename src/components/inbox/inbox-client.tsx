@@ -26,6 +26,7 @@ import {
   FolderInput,
   ChevronRight,
   ChevronDown,
+  MoreVertical,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ import { Avatar } from "@/components/app/avatar";
 import { useRealtime } from "@/components/app/realtime-provider";
 import { MessageMedia, MEDIA_TYPES } from "@/components/inbox/message-media";
 import { QuickReplies } from "@/components/inbox/quick-replies";
+import { useModal } from "@/components/ui/use-modal";
 import type { QuickReply } from "@/lib/queries/quick-replies";
 import {
   markConversationRead,
@@ -114,7 +116,7 @@ let tempSeq = 0;
 
 
 const MENU_ITEM =
-  "flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-muted";
+  "flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted max-md:py-3";
 
 function displayName(
   c: Pick<Conversation, "name" | "customName" | "remoteJid" | "contactName" | "isGroup">,
@@ -421,6 +423,19 @@ export function InboxClient({
     setMenu({ x, y, conversationId: id });
   }
 
+  /** The same menu from the row's "⋯" (tap and keyboard; right-click is mouse-only), kept on screen. */
+  function openMenuAt(el: HTMLElement, id: string) {
+    const r = el.getBoundingClientRect();
+    const x = Math.max(8, Math.min(r.right - 240, window.innerWidth - 248));
+    const y = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 360));
+    setMenu({ x, y, conversationId: id });
+  }
+
+  // The menu behaves as a small modal: Escape, focus kept inside and returned.
+  const menuRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  useModal(Boolean(menu && menuConvo), closeMenu, menuRef);
+
   function toggleFolder(id: string) {
     setClosedFolders((s) => {
       const n = new Set(s);
@@ -508,13 +523,16 @@ export function InboxClient({
   /** A single conversation row in the list (called as a function, not a JSX component). */
   function convItem(c: Conversation) {
     return (
+      // The row is a button (open) plus a sibling "⋯" for its menu (a button can't
+      // hold another). The menu used to open only on right-click, which a phone
+      // (iOS) and the keyboard can't do. On desktop the "⋯" shows on hover/focus.
+      <div key={c.id} className="group/conv relative border-b border-border">
       <button
-        key={c.id}
         type="button"
         onClick={() => select(c.id)}
         onContextMenu={(e) => openMenu(e, c.id)}
         className={cn(
-          "flex w-full items-start gap-3 border-b border-border px-4 py-3 text-left transition-colors hover:bg-muted",
+          "flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted max-md:pr-14",
           selectedId === c.id ? "bg-muted" : "",
         )}
       >
@@ -543,6 +561,19 @@ export function InboxClient({
           </div>
         </div>
       </button>
+      <button
+        type="button"
+        onClick={(e) => openMenuAt(e.currentTarget, c.id)}
+        aria-label={t("conversationActions", { name: displayName(c) })}
+        aria-haspopup="dialog"
+        aria-expanded={menu?.conversationId === c.id}
+        // Transparent (not `invisible`) on a computer until hover or focus: a hidden element can't take the
+        // focus back when its menu, or a dialog opened from it, closes.
+        className="absolute right-2 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg bg-card/90 text-muted-foreground transition hover:text-foreground md:size-8 md:opacity-0 md:group-focus-within/conv:opacity-100 md:group-hover/conv:opacity-100 md:aria-expanded:opacity-100"
+      >
+        <MoreVertical className="size-4" />
+      </button>
+      </div>
     );
   }
 
@@ -632,7 +663,7 @@ export function InboxClient({
   }
 
   return (
-    <div className="glass flex h-full overflow-hidden rounded-2xl border border-border shadow-sm">
+    <div data-thread-open={selectedId ? "" : undefined} className="glass flex h-full overflow-hidden rounded-2xl border border-border shadow-sm">
       {/* Conversation list */}
       <aside
         className={cn(
@@ -648,7 +679,7 @@ export function InboxClient({
               onClick={onNewFolder}
               title={t("newFolder")}
               aria-label={t("newFolder")}
-              className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="inline-flex items-center justify-center rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:size-11"
             >
               <FolderPlus className="size-4" />
             </button>
@@ -659,7 +690,7 @@ export function InboxClient({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("search")}
-              className="w-full rounded-lg border border-border bg-card py-1.5 pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none"
+              className="w-full rounded-lg border border-border bg-card py-1.5 pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:py-2.5"
             />
           </div>
         </div>
@@ -690,7 +721,7 @@ export function InboxClient({
                       <button
                         type="button"
                         onClick={() => toggleFolder(f.id)}
-                        className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-muted-foreground"
+                        className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs font-semibold text-muted-foreground max-md:min-h-11"
                       >
                         {isClosed ? (
                           <ChevronRight className="size-3.5 shrink-0" />
@@ -706,7 +737,7 @@ export function InboxClient({
                         onClick={() => void onRenameFolder(f)}
                         title={t("renameFolder")}
                         aria-label={t("renameFolder")}
-                        className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                        className="inline-flex items-center justify-center rounded p-0.5 text-muted-foreground hover:text-foreground max-md:size-11"
                       >
                         <Pencil className="size-3.5" />
                       </button>
@@ -715,7 +746,7 @@ export function InboxClient({
                         onClick={() => void onDeleteFolder(f)}
                         title={t("deleteFolder")}
                         aria-label={t("deleteFolder")}
-                        className="rounded p-0.5 text-muted-foreground hover:text-red-600"
+                        className="inline-flex items-center justify-center rounded p-0.5 text-muted-foreground hover:text-red-600 max-md:size-11"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -744,7 +775,7 @@ export function InboxClient({
                 <button
                   type="button"
                   onClick={() => select(null)}
-                  className="text-muted-foreground hover:text-foreground md:hidden"
+                  className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground md:hidden"
                   aria-label={t("back")}
                 >
                   <ArrowLeft className="size-5" />
@@ -776,7 +807,7 @@ export function InboxClient({
                     title={t("contactInfo")}
                     aria-label={t("contactInfo")}
                     className={cn(
-                      "rounded-lg p-1 transition-colors hover:bg-muted hover:text-foreground",
+                      "inline-flex items-center justify-center rounded-lg p-1 transition-colors hover:bg-muted hover:text-foreground max-md:size-11",
                       showContact ? "text-brand" : "",
                     )}
                   >
@@ -803,8 +834,12 @@ export function InboxClient({
                   return (
                     <div
                       key={m.id}
+                      // Focusable by a tap or click (not by Tab, so a long thread isn't
+                      // hundreds of tab stops), which shows the reply/react bar through
+                      // focus-within below; before, it only appeared on mouse hover.
+                      tabIndex={-1}
                       className={cn(
-                        "group/msg flex max-w-[75%] flex-col gap-1",
+                        "group/msg flex max-w-[75%] flex-col gap-1 rounded-2xl",
                         out ? "items-end self-end" : "items-start self-start",
                       )}
                     >
@@ -863,7 +898,7 @@ export function InboxClient({
                         {/* Emoji reaction picker — appears on hover. */}
                         <div
                           className={cn(
-                            "absolute -top-7 z-10 hidden items-center gap-0.5 rounded-full border border-border bg-card px-1 py-0.5 shadow-md group-hover/msg:flex",
+                            "absolute -top-7 z-10 hidden items-center gap-0.5 rounded-full border border-border bg-card px-1 py-0.5 shadow-md group-focus-within/msg:flex group-hover/msg:flex max-md:-top-11",
                             out ? "right-0" : "left-0",
                           )}
                         >
@@ -875,7 +910,7 @@ export function InboxClient({
                             }}
                             aria-label={t("reply")}
                             title={t("reply")}
-                            className="rounded-full px-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                            className="inline-flex items-center justify-center rounded-full px-0.5 text-muted-foreground transition-colors hover:text-foreground max-md:size-9"
                           >
                             <Reply className="size-4" />
                           </button>
@@ -888,7 +923,7 @@ export function InboxClient({
                                 onClick={() => void react(m.id, e)}
                                 aria-label={e}
                                 className={cn(
-                                  "rounded-full px-0.5 text-base leading-none transition-transform hover:scale-125",
+                                  "inline-flex items-center justify-center rounded-full px-0.5 text-base leading-none transition-transform hover:scale-125 max-md:size-9 max-md:text-lg",
                                   active && "scale-110",
                                 )}
                               >
@@ -930,7 +965,7 @@ export function InboxClient({
                   type="button"
                   onClick={() => setReplyTo(null)}
                   aria-label={t("cancelReply")}
-                  className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground"
+                  className="inline-flex shrink-0 items-center justify-center rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground max-md:size-11"
                 >
                   <X className="size-4" />
                 </button>
@@ -955,7 +990,7 @@ export function InboxClient({
                 disabled={uploading || sending}
                 aria-label={t("attach")}
                 title={t("attach")}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 max-md:size-11"
               >
                 {uploading ? <Spinner className="size-4" /> : <Paperclip className="size-4" />}
               </button>
@@ -972,13 +1007,13 @@ export function InboxClient({
                 }}
                 rows={1}
                 placeholder={t("composerPlaceholder")}
-                className="max-h-32 min-h-10 flex-1 resize-none rounded-lg border border-border bg-card px-3 py-2 text-sm focus-visible:border-brand focus-visible:outline-none"
+                className="max-h-32 min-h-10 flex-1 resize-none max-md:min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-sm focus-visible:border-brand focus-visible:outline-none"
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
                 aria-label={t("send")}
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50 max-md:size-11"
               >
                 {sending ? <Spinner className="size-4" /> : <SendHorizontal className="size-4" />}
               </button>
@@ -1003,7 +1038,8 @@ export function InboxClient({
             <button
               type="button"
               onClick={() => setShowContact(false)}
-              className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
+              aria-label={t("back")}
+              className="inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
             >
               <ArrowLeft className="size-4" />
             </button>
@@ -1087,22 +1123,29 @@ export function InboxClient({
       {menu && menuConvo
         ? createPortal(
             // Portal to <body> so `position: fixed` is anchored to the viewport
-            // (clientX/clientY), immune to any transformed/filtered ancestor.
-            <>
+            // (clientX/clientY), immune to any transformed/filtered ancestor. One
+            // wrapper holds the backdrop and the menu, so useModal's inert spares both.
+            <div className="fixed inset-0 z-50">
           <button
             type="button"
             aria-hidden
             tabIndex={-1}
-            onClick={() => setMenu(null)}
+            onClick={closeMenu}
             onContextMenu={(e) => {
               e.preventDefault();
-              setMenu(null);
+              closeMenu();
             }}
-            className="fixed inset-0 z-40 cursor-default"
+            className="absolute inset-0 cursor-default"
           />
           <div
-            style={{ left: menu.x, top: menu.y }}
-            className="fixed z-50 w-60 overflow-hidden rounded-xl border border-border bg-card py-1 text-sm shadow-xl motion-safe:animate-dialog-in"
+            ref={menuRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("conversationActions", { name: displayName(menuConvo) })}
+            tabIndex={-1}
+            // Never past the bottom of the screen, even if the menu grows: it scrolls instead.
+            style={{ left: menu.x, top: menu.y, maxHeight: `calc(100dvh - ${menu.y + 8}px)` }}
+            className="absolute w-60 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card py-1 text-sm shadow-xl outline-none motion-safe:animate-dialog-in"
           >
             <button type="button" onClick={() => void onPin(menuConvo)} className={MENU_ITEM}>
               {menuConvo.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
@@ -1151,7 +1194,7 @@ export function InboxClient({
               {t("delete")}
             </button>
           </div>
-            </>,
+            </div>,
             document.body,
           )
         : null}
