@@ -378,6 +378,8 @@
       "collapseSidebar": "Collapse menu",
       "expandSidebar": "Expand menu",
       "menu": "Open menu",
+      "menuDialog": "Navigation menu",
+      "skipToContent": "Skip to content",
       "close": "Close menu",
       "back": "Back"
     },

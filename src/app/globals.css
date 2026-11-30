@@ -387,6 +387,17 @@
       background-color: color-mix(in srgb, var(--color-card) 96%, transparent);
     }
   }
+  /* Careful: backdrop-filter makes .glass/.glass-strong the containing block of
+     any position: fixed descendant, so an overlay inside one is clipped to it.
+     Render overlays through <Portal> (components/ui/portal.tsx). */
+
+  /* Full visible height of the app frame. On phones 100dvh excludes the browser's
+     address bar (100vh doesn't, which hid the bottom of the page); 100vh is the
+     fallback for browsers without dvh. */
+  .app-viewport {
+    height: 100vh;
+    height: 100dvh;
+  }
 
   /* Card that lifts and gains shadow on hover — fluid, invites interaction. */
   .hover-lift {

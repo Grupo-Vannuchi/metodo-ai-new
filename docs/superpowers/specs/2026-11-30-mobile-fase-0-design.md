@@ -29,6 +29,11 @@ O `backdrop-filter` também cria um contexto de empilhamento. Assim, a lista do 
 também no cabeçalho do celular) pode ficar atrás do conteúdo da página. E a camada `fixed inset-0` que fecha a
 lista ao tocar fora cobre só o cabeçalho.
 
+Medido antes da correção, no Chrome de automação a 360×780:
+- a camada da gaveta ficou com 360×60 em vez de 360×780, e o menu aparecia atrás dos cartões do painel;
+- a lista do sino ficou atrás do cartão de boas-vindas;
+- as áreas de toque do cabeçalho eram de 20×20 (☰ e Sair) e de 32 a 36 px (os demais).
+
 ## O que muda
 
 1. **`components/ui/portal.tsx` (novo):** `<Portal>` desenha os filhos em `document.body` depois de montar.
@@ -49,12 +54,19 @@ lista ao tocar fora cobre só o cabeçalho.
    - a camada `fixed` que fechava ao tocar fora sai; no lugar, um `pointerdown` no documento fecha quando o toque
      é fora do sino e da lista;
    - Esc fecha;
-   - o botão ganha `aria-expanded` e `aria-haspopup`.
+   - o botão ganha `aria-expanded` e `aria-haspopup`;
+   - no celular, a lista abre presa às bordas da tela (`fixed`, 16 px de cada lado, logo abaixo do cabeçalho), em
+     vez de `absolute` alinhada ao sino. Medido em 360 px: ela começava em x = −80, com 80 px fora da tela;
+   - o texto do aviso "pedido de férias" (`kind.HR_TIMEOFF_REQUEST`, "{actor} solicitou ausência para {name}")
+     aparecia como código, porque o sino não repassava o `name` dos dados da notificação e o next-intl falhava na
+     formatação. Isso vale também no computador e em produção. Os outros tipos de aviso conferem.
 5. **Cabeçalho do celular:** `relative z-30`, para que o que abre a partir dele fique por cima do conteúdo da página.
 6. **Altura:** o contêiner do app passa de `h-screen` (100vh) para a altura visível real, `100dvh`, com 100vh de
    reserva para navegadores antigos (classe `.app-viewport` no `globals.css`).
-7. **Toque:** os botões do cabeçalho do celular (☰, sino, loja, configurações, sair) ganham área mínima de
-   44×44 px. O ícone continua do mesmo tamanho.
+7. **Toque:** os botões do cabeçalho do celular ganham área mínima de 44×44 px, e o ícone continua do mesmo
+   tamanho. Os 7 botões de hoje, a 44 px, não cabem em 360 px: dariam 6 × 44 de ícones, mais o ☰ e o logo,
+   ~408 px. Por isso, no celular, o cabeçalho fica com ☰, logo, busca e sino, e **Loja, Configurações, tema e
+   Sair** passam para o rodapé da gaveta do menu, também com 44 px. O computador não muda.
 8. **Margens do conteúdo:** `p-6 sm:p-8` vira `p-4 sm:p-6 lg:p-8`. No celular sobram 16 px a mais de largura útil
    em todas as telas.
 9. **"Pular para o conteúdo":** um link que só aparece ao receber foco (Tab) e leva ao

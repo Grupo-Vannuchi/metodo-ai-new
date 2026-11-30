@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { getTranslations } from "next-intl/server";
-import { LogOut, Store, Settings } from "lucide-react";
+import { Store, Settings } from "lucide-react";
 import { Logo } from "@/components/layout/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { MobileNav } from "@/components/app/mobile-nav";
@@ -52,7 +52,15 @@ export async function AppShell({
   return (
     <RealtimeProvider>
     <NotificationSound />
-    <div className="relative flex h-screen overflow-hidden bg-muted/40 dark:bg-muted/20">
+    <div className="app-viewport relative flex overflow-hidden bg-muted/40 dark:bg-muted/20">
+      {/* First focusable element of the page, hidden until it gets keyboard focus
+          (WCAG 2.4.1): jumps past the sidebar and the top bar to the content. */}
+      <a
+        href="#conteudo"
+        className="sr-only rounded-lg bg-brand text-sm font-medium text-brand-foreground focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:px-4 focus:py-2"
+      >
+        {t("skipToContent")}
+      </a>
       {/* Decorative, blurred brand backdrop — gives every screen a sense of depth
           behind the frosted surfaces (and something for the glass to frost over,
           so the effect reads on a light canvas too). The blobs drift slowly like
@@ -82,26 +90,17 @@ export async function AppShell({
       />
 
       <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="glass-strong flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
-          <div className="flex items-center gap-3">
-            <MobileNav allowedScreens={navScreens} />
+        {/* Phone top bar. Its own stacking context (relative z-30) keeps what opens
+            from it above the page. Only 44 px targets fit at 360 px: menu, search and
+            bell; Loja, Configurações, theme and Sair live in the drawer's footer. */}
+        <header className="glass-strong relative z-30 flex items-center justify-between border-b border-border px-2 py-2 md:hidden">
+          <div className="flex min-w-0 items-center gap-1">
+            <MobileNav allowedScreens={navScreens} logoutAction={logout.bind(null, locale)} />
             <Logo className="text-lg" />
           </div>
-          <div className="flex items-center gap-1">
-            <SearchTrigger variant="icon" />
-            <NotificationBell />
-            <Link href="/app/loja" aria-label={t("loja")} title={t("loja")} className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-              <Store className="size-5" />
-            </Link>
-            <Link href="/app/settings" aria-label={t("settings")} title={t("settings")} className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-              <Settings className="size-5" />
-            </Link>
-            <ThemeToggle />
-            <form action={logout.bind(null, locale)}>
-              <button type="submit" aria-label={t("signOut")} className="text-muted-foreground">
-                <LogOut className="size-5" />
-              </button>
-            </form>
+          <div className="flex items-center">
+            <SearchTrigger variant="icon" className="inline-flex size-11 items-center justify-center p-0" />
+            <NotificationBell className="inline-flex size-11 items-center justify-center p-0" />
           </div>
         </header>
 
@@ -126,7 +125,7 @@ export async function AppShell({
           <ThemeToggle />
         </header>
 
-        <main className="min-h-0 flex-1 overflow-y-auto p-6 sm:p-8">
+        <main id="conteudo" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto p-4 outline-none sm:p-6 lg:p-8">
           <BackBar />
           <PageTransition>{children}</PageTransition>
         </main>
