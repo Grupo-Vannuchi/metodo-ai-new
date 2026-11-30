@@ -1032,6 +1032,9 @@
       "until": "até {date}"
     },
     "timeOff": {
+      "approveAria": "Aprovar a ausência de {name}",
+      "rejectAria": "Recusar a ausência de {name}",
+      "deleteAria": "Excluir a ausência de {name}",
       "title": "Férias e ausências",
       "new": "Nova solicitação",
       "newTitle": "Nova solicitação de ausência",
@@ -3206,6 +3209,13 @@
     }
   },
   "finance": {
+    "settleAria": "Marcar “{d}” como liquidado",
+    "reopenAria": "Reabrir “{d}”",
+    "editAria": "Editar “{d}”",
+    "deleteAria": "Excluir “{d}”",
+    "clientFilter": "Filtrar por cliente",
+    "prevMonth": "Mês anterior",
+    "nextMonth": "Próximo mês",
     "title": "Financeiro",
     "subtitle": "Lançamentos, fluxo de caixa e DRE",
     "nav": {

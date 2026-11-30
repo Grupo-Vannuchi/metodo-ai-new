@@ -53,21 +53,64 @@ export function EntriesTable({ rows }: { rows: EntryRow[] }) {
 
   const tab = (active: boolean) =>
     cn(
-      "rounded-lg px-3 py-1.5 text-sm transition-colors",
+      "rounded-lg px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
       active ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
     );
+
+  // The row's actions, named after the entry (a list of "Excluir" says nothing to a screen reader).
+  const actions = (r: EntryRow) => (
+    <div className="flex items-center justify-end gap-1">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => onSettle(r)}
+        title={r.status === "SETTLED" ? t("reopen") : t("settle")}
+        aria-label={r.status === "SETTLED" ? t("reopenAria", { d: r.description }) : t("settleAria", { d: r.description })}
+        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+      >
+        {r.status === "SETTLED" ? <Undo2 className="size-4" /> : <Check className="size-4" />}
+      </button>
+      <Link
+        href={`/app/finance/entries/${r.id}`}
+        aria-label={t("editAria", { d: r.description })}
+        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+      >
+        <Pencil className="size-4" />
+      </Link>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => onDelete(r)}
+        aria-label={t("deleteAria", { d: r.description })}
+        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+      >
+        <Trash2 className="size-4" />
+      </button>
+    </div>
+  );
+
+  const statusChip = (r: EntryRow) => (
+    <span
+      className={cn(
+        "inline-flex rounded-full px-2 py-0.5 text-xs",
+        r.status === "SETTLED" ? "bg-green-500/10 text-green-600" : "bg-amber-500/10 text-amber-600",
+      )}
+    >
+      {t(`status.${r.status}.${r.type}`)}
+    </span>
+  );
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1">
-          <button type="button" className={tab(typeTab === "ALL")} onClick={() => setTypeTab("ALL")}>{t("filter.all")}</button>
-          <button type="button" className={tab(typeTab === "INCOME")} onClick={() => setTypeTab("INCOME")}>{t("nav.income")}</button>
-          <button type="button" className={tab(typeTab === "EXPENSE")} onClick={() => setTypeTab("EXPENSE")}>{t("nav.expense")}</button>
-          <span className="mx-1 h-5 w-px bg-border" />
-          <button type="button" className={tab(statusTab === "ALL")} onClick={() => setStatusTab("ALL")}>{t("filter.allStatus")}</button>
-          <button type="button" className={tab(statusTab === "PENDING")} onClick={() => setStatusTab("PENDING")}>{t("filter.pending")}</button>
-          <button type="button" className={tab(statusTab === "SETTLED")} onClick={() => setStatusTab("SETTLED")}>{t("filter.settled")}</button>
+          <button type="button" className={tab(typeTab === "ALL")} aria-pressed={typeTab === "ALL"} onClick={() => setTypeTab("ALL")}>{t("filter.all")}</button>
+          <button type="button" className={tab(typeTab === "INCOME")} aria-pressed={typeTab === "INCOME"} onClick={() => setTypeTab("INCOME")}>{t("nav.income")}</button>
+          <button type="button" className={tab(typeTab === "EXPENSE")} aria-pressed={typeTab === "EXPENSE"} onClick={() => setTypeTab("EXPENSE")}>{t("nav.expense")}</button>
+          <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+          <button type="button" className={tab(statusTab === "ALL")} aria-pressed={statusTab === "ALL"} onClick={() => setStatusTab("ALL")}>{t("filter.allStatus")}</button>
+          <button type="button" className={tab(statusTab === "PENDING")} aria-pressed={statusTab === "PENDING"} onClick={() => setStatusTab("PENDING")}>{t("filter.pending")}</button>
+          <button type="button" className={tab(statusTab === "SETTLED")} aria-pressed={statusTab === "SETTLED"} onClick={() => setStatusTab("SETTLED")}>{t("filter.settled")}</button>
         </div>
         <Link href="/app/finance/entries/new" className={buttonVariants({ size: "sm" })}>
           <Plus className="size-4" />
@@ -99,7 +142,35 @@ export function EntriesTable({ rows }: { rows: EntryRow[] }) {
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        {/* Phone: one card per entry (the table's amount and actions were off screen). */}
+        <ul className="flex flex-col gap-2 md:hidden">
+          {filtered.map((r) => {
+            const income = r.type === "INCOME";
+            const sub = [r.categoryName, r.contactName ?? r.companyName].filter(Boolean).join(" · ");
+            return (
+              <li key={r.id} className="rounded-xl border border-border bg-card p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">{r.description}</p>
+                    {sub ? <p className="text-xs text-muted-foreground">{sub}</p> : null}
+                  </div>
+                  <p className={cn("shrink-0 whitespace-nowrap font-semibold tabular-nums", income ? "text-green-600" : "text-red-600")}>
+                    {income ? "+" : "−"} {formatBRL(r.amount)}
+                  </p>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <span className="tabular-nums">{fmtDate(r.dueDate)}</span>
+                    {statusChip(r)}
+                  </div>
+                  {actions(r)}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="overflow-x-auto rounded-xl border border-border bg-card max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border text-muted-foreground">
               <tr>
@@ -124,48 +195,8 @@ export function EntriesTable({ rows }: { rows: EntryRow[] }) {
                     <td className={cn("whitespace-nowrap px-4 py-3 text-right font-semibold", income ? "text-green-600" : "text-red-600")}>
                       {income ? "+" : "−"} {formatBRL(r.amount)}
                     </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={cn(
-                          "inline-flex rounded-full px-2 py-0.5 text-xs",
-                          r.status === "SETTLED"
-                            ? "bg-green-500/10 text-green-600"
-                            : "bg-amber-500/10 text-amber-600",
-                        )}
-                      >
-                        {t(`status.${r.status}.${r.type}`)}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => onSettle(r)}
-                          title={r.status === "SETTLED" ? t("reopen") : t("settle")}
-                          aria-label={r.status === "SETTLED" ? t("reopen") : t("settle")}
-                          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-                        >
-                          {r.status === "SETTLED" ? <Undo2 className="size-4" /> : <Check className="size-4" />}
-                        </button>
-                        <Link
-                          href={`/app/finance/entries/${r.id}`}
-                          aria-label={t("edit")}
-                          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          <Pencil className="size-4" />
-                        </Link>
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => onDelete(r)}
-                          aria-label={t("delete")}
-                          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
-                        >
-                          <Trash2 className="size-4" />
-                        </button>
-                      </div>
-                    </td>
+                    <td className="px-4 py-3">{statusChip(r)}</td>
+                    <td className="px-4 py-3">{actions(r)}</td>
                   </tr>
                 );
               })}

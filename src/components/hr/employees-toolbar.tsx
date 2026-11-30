@@ -55,7 +55,7 @@ export function EmployeesToolbar({
           defaultValue={q}
           placeholder={t("searchPlaceholder")}
           aria-label={t("searchPlaceholder")}
-          className="h-9 w-56 rounded-lg border border-border bg-card py-1.5 pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none"
+          className="h-9 w-56 rounded-lg border border-border bg-card py-1.5 pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11 max-md:w-full"
         />
       </form>
 

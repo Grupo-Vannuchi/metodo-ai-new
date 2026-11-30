@@ -64,7 +64,41 @@ export default async function EmployeesPage({
           {t("emptyEmployees")}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <>
+        {/* Phone: one card per employee, the whole card a link. */}
+        <ul className="flex flex-col gap-2 md:hidden">
+          {employees.map((e) => (
+            <li key={e.id}>
+              <Link
+                href={`/app/hr/employees/${e.id}`}
+                className="block rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 font-medium">
+                      {e.name}
+                      {e.hasUser ? <UserCheck className="size-3.5 shrink-0 text-brand" aria-label={t("hasUser")} /> : null}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {[e.jobRoleName, e.departmentName].filter(Boolean).join(" · ") || "—"}
+                    </p>
+                  </div>
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", STATUS_STYLE[e.status])}>
+                    {t(`status.${e.status}`)}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">
+                    {t(`contract.${e.contractType}`)} · {fmtDate(e.hiredAt)}
+                  </span>
+                  <span className="font-semibold tabular-nums text-brand">{formatBRL(e.baseSalary)}</span>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+
+        <div className="overflow-x-auto rounded-xl border border-border bg-card max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border text-muted-foreground">
               <tr>
@@ -87,7 +121,10 @@ export default async function EmployeesPage({
                   <td className="px-5 py-3">
                     <div className="flex flex-col">
                       <span className="flex items-center gap-1.5 font-medium">
-                        {e.name}
+                        {/* A real link: the row's click is mouse-only. */}
+                        <Link href={`/app/hr/employees/${e.id}`} className="hover:underline">
+                          {e.name}
+                        </Link>
                         {e.hasUser ? (
                           <UserCheck className="size-3.5 shrink-0 text-brand" aria-label={t("hasUser")} />
                         ) : null}
@@ -118,6 +155,7 @@ export default async function EmployeesPage({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

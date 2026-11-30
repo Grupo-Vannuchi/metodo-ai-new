@@ -113,12 +113,13 @@ export function EntryForm({
           <button
             key={ty}
             type="button"
+            aria-pressed={type === ty}
             onClick={() => {
               setType(ty);
               setCategoryId("");
             }}
             className={cn(
-              "flex-1 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
+              "flex-1 rounded-lg border px-4 py-2 text-sm font-medium transition-colors max-md:min-h-11",
               type === ty
                 ? ty === "INCOME"
                   ? "border-green-500 bg-green-500/10 text-green-600"
@@ -150,7 +151,7 @@ export function EntryForm({
                 key={s.key}
                 type="button"
                 onClick={() => setDueDate(s.make())}
-                className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-brand/50 hover:text-brand"
+                className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-brand/50 hover:text-brand max-md:min-h-11 max-md:px-3.5"
               >
                 {t(`dateShortcut.${s.key}`)}
               </button>
@@ -198,7 +199,7 @@ export function EntryForm({
             <button
               type="button"
               onClick={onNewCategory}
-              className="inline-flex items-center gap-1 text-xs text-brand hover:underline"
+              className="inline-flex items-center gap-1 text-xs text-brand hover:underline max-md:-my-3 max-md:min-h-11"
             >
               <Plus className="size-3" />
               {t("newCategory")}

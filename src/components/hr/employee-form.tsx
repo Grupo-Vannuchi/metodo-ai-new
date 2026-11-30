@@ -247,7 +247,7 @@ export function EmployeeForm({
                 disabled={cepState === "loading"}
                 title={t("form.cepLookup")}
                 aria-label={t("form.cepLookup")}
-                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                className="absolute right-1 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 max-md:right-0 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
               >
                 {cepState === "loading" ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
               </button>

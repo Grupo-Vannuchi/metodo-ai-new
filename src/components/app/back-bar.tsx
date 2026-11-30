@@ -24,7 +24,15 @@ const TOP_LEVEL = new Set([
   "/app/inbox",
   "/app/inbox-oficial",
   "/app/finance",
+  // Finance and HR tabs, like Supplies below: sections of one workspace, no Back control.
+  "/app/finance/entries",
+  "/app/finance/cashflow",
+  "/app/finance/dre",
   "/app/hr",
+  "/app/hr/employees",
+  "/app/hr/payroll",
+  "/app/hr/timeoff",
+  "/app/hr/settings",
   "/app/settings",
   // Supplies is a single workspace: its section roots are tabs, not drill-ins,
   // so they carry no Back control (only new/edit/detail routes below them do).
