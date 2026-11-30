@@ -19,7 +19,7 @@ export function DeleteTemplateButton({ id }: { id: string; name: string }) {
       }}
       aria-label={t("delete")}
       title={t("delete")}
-      className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600"
+      className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
     >
       <Trash2 className="size-4" />
     </button>

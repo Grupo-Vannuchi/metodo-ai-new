@@ -22,7 +22,7 @@ export function ReopenButton({ id }: { id: string }) {
           if (r.ok) router.refresh();
         })
       }
-      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 max-md:min-h-11 max-md:px-3.5"
     >
       <RotateCcw className="size-3.5" />
       {t("reopen")}

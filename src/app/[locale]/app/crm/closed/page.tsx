@@ -73,7 +73,44 @@ export default async function ClosedOpportunitiesPage({
           {t("empty")}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <>
+        {/* Phone: one card per opportunity (the table's value, status and actions were off screen). */}
+        <ul className="flex flex-col gap-2 md:hidden">
+          {opps.map((o) => (
+            <li key={o.id} className="rounded-xl border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  {o.code ? <p className="text-xs tabular-nums text-muted-foreground">{o.code}</p> : null}
+                  <Link href={`/app/crm/${o.id}`} className="font-medium hover:underline">
+                    {o.title}
+                  </Link>
+                  {o.companyName || o.contactName ? (
+                    <p className="text-xs text-muted-foreground">{[o.companyName, o.contactName].filter(Boolean).join(" · ")}</p>
+                  ) : null}
+                  {o.outcomeReason ? (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {to("outcomeReason")}: {o.outcomeReason}
+                    </p>
+                  ) : null}
+                </div>
+                <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", STATUS_STYLE[o.status])}>
+                  {to(`status${o.status}`)}
+                </span>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+                <span className="text-muted-foreground">
+                  <span className="font-semibold tabular-nums text-brand">{formatBRL(o.value)}</span> · {fmtDate(o.closedAt)}
+                </span>
+                <div className="flex items-center gap-1">
+                  <ReopenButton id={o.id} />
+                  <DeleteButton action={deleteOpportunity.bind(null, o.id)} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div className="overflow-x-auto rounded-xl border border-border bg-card max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border text-muted-foreground">
               <tr>
@@ -96,7 +133,10 @@ export default async function ClosedOpportunitiesPage({
                     <div className="flex flex-col">
                       <span className="font-medium">
                         {o.code ? <span className="mr-2 text-xs tabular-nums text-muted-foreground">{o.code}</span> : null}
-                        {o.title}
+                        {/* A real link: the row's click is mouse-only. */}
+                        <Link href={`/app/crm/${o.id}`} className="hover:underline">
+                          {o.title}
+                        </Link>
                       </span>
                       {o.companyName || o.contactName ? (
                         <span className="text-xs text-muted-foreground">
@@ -128,6 +168,7 @@ export default async function ClosedOpportunitiesPage({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

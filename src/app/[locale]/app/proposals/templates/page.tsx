@@ -47,7 +47,27 @@ export default async function ProposalTemplatesPage({
           <p className="mt-3 text-muted-foreground">{t("empty")}</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <>
+        {/* Phone: one card per template (the table's actions were off screen). */}
+        <ul className="flex flex-col gap-2 md:hidden">
+          {templates.map((tpl) => (
+            <li key={tpl.id} className="rounded-xl border border-border bg-card p-4">
+              <Link href={`/app/proposals/templates/${tpl.id}/edit`} className="font-medium hover:underline">
+                {tpl.name}
+              </Link>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t("colSections")}: {tpl.sectionCount} · {t("colItems")}: {tpl.itemCount}
+                {tpl.validityDays != null ? ` · ${t("daysCount", { count: tpl.validityDays })}` : ""}
+              </p>
+              <div className="mt-2 flex items-center justify-end gap-1">
+                <UseTemplateButton id={tpl.id} />
+                <DeleteTemplateButton id={tpl.id} name={tpl.name} />
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div className="overflow-x-auto rounded-xl border border-border bg-card max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border text-muted-foreground">
               <tr>
@@ -67,7 +87,12 @@ export default async function ProposalTemplatesPage({
                   title={t("openHint")}
                   className="border-b border-border align-middle last:border-0 hover:bg-muted/40"
                 >
-                  <td className="px-5 py-3 font-medium">{tpl.name}</td>
+                  <td className="px-5 py-3 font-medium">
+                    {/* A real link: the row's click is mouse-only. */}
+                    <Link href={`/app/proposals/templates/${tpl.id}/edit`} className="hover:underline">
+                      {tpl.name}
+                    </Link>
+                  </td>
                   <td className="px-5 py-3 text-muted-foreground">{tpl.sectionCount}</td>
                   <td className="px-5 py-3 text-muted-foreground">{tpl.itemCount}</td>
                   <td className="px-5 py-3 text-muted-foreground">
@@ -93,6 +118,7 @@ export default async function ProposalTemplatesPage({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

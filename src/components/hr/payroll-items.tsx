@@ -255,7 +255,8 @@ export function PayrollItems({
   const t = useTranslations("hr");
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+    // Scrolls sideways on a phone (a grid of data): focusable and named, so the arrows scroll it.
+    <div tabIndex={0} role="region" aria-label={t("nav.payroll")} className="overflow-x-auto rounded-xl border border-border bg-card">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-border text-muted-foreground">
           <tr>

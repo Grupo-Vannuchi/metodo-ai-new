@@ -24,7 +24,7 @@ export default async function TemplatesPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t("templates")}</h1>
         </div>
@@ -44,15 +44,20 @@ export default async function TemplatesPage({
             <thead className="border-b border-border text-muted-foreground">
               <tr>
                 <th className="px-5 py-3 font-medium">{t("templateName")}</th>
-                <th className="px-5 py-3 font-medium">{t("channel")}</th>
+                <th className="px-5 py-3 font-medium max-md:hidden">{t("channel")}</th>
                 <th className="px-5 py-3" />
               </tr>
             </thead>
             <tbody>
               {templates.map((tpl) => (
                 <tr key={tpl.id} className="border-b border-border last:border-0">
-                  <td className="px-5 py-3 font-medium">{tpl.name}</td>
-                  <td className="px-5 py-3 text-muted-foreground">
+                  <td className="px-5 py-3 font-medium max-md:px-4">
+                    {tpl.name}
+                    <span className="block text-xs font-normal text-muted-foreground md:hidden">
+                      {CHANNEL_META[tpl.channel as ChannelKey]?.label ?? tpl.channel}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3 text-muted-foreground max-md:hidden">
                     {CHANNEL_META[tpl.channel as ChannelKey]?.label ?? tpl.channel}
                   </td>
                   <td className="px-5 py-3">

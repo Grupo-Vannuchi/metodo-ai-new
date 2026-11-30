@@ -265,7 +265,7 @@ function Composer({
               type="button"
               onClick={() => setCategory(c)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors max-md:min-h-11 max-md:px-3.5",
                 active ? "border-brand bg-brand/10 text-brand" : "border-border text-muted-foreground hover:bg-muted",
               )}
             >
@@ -391,7 +391,7 @@ function Composer({
           type="button"
           onClick={onPost}
           disabled={posting || !hasContent}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50 max-md:min-h-11"
         >
           <Send className="size-4" />
           {t("post")}
@@ -719,7 +719,7 @@ function PostCard({
                   onClick={() => void onAddComment()}
                   disabled={!comment.trim() || commenting}
                   aria-label={t("sendComment")}
-                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-brand-foreground transition-opacity hover:opacity-90 disabled:opacity-50 max-md:size-11"
                 >
                   <Send className="size-4" />
                 </button>
@@ -740,7 +740,7 @@ function FilterChip({ active, onClick, children }: { active: boolean; onClick: (
       type="button"
       onClick={onClick}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors max-md:min-h-11 max-md:px-3.5",
         active ? "border-brand bg-brand/10 text-brand" : "border-border text-muted-foreground hover:bg-muted",
       )}
     >
@@ -771,7 +771,7 @@ function ToolToggle({
       aria-label={title}
       aria-pressed={active}
       className={cn(
-        "inline-flex size-9 items-center justify-center rounded-lg border transition-colors disabled:opacity-40",
+        "inline-flex size-9 items-center justify-center rounded-lg border transition-colors disabled:opacity-40 max-md:size-11",
         active ? "border-brand bg-brand/10 text-brand" : "border-border bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >

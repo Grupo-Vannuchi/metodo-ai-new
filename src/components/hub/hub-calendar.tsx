@@ -82,7 +82,7 @@ export function HubCalendar({
             type="button"
             onClick={() => shift(-1)}
             aria-label="‹"
-            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
           >
             <ChevronLeft className="size-4" />
           </button>
@@ -92,7 +92,7 @@ export function HubCalendar({
               setView({ y: today.getFullYear(), m: today.getMonth() });
               onSelectDay(null);
             }}
-            className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground max-md:min-h-11 max-md:px-3"
           >
             {t("today")}
           </button>
@@ -100,7 +100,7 @@ export function HubCalendar({
             type="button"
             onClick={() => shift(1)}
             aria-label="›"
-            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
           >
             <ChevronRight className="size-4" />
           </button>
