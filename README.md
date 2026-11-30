@@ -186,7 +186,7 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | p/ mídia em produção | Supabase Storage (mídia do inbox, bucket `media`, criado sozinho na primeira gravação). Com as duas, têm prioridade sobre o Blob |
 | `BLOB_READ_WRITE_TOKEN` | não | Vercel Blob, alternativa antiga ao Supabase. Sem nenhum dos dois, a mídia vai para o disco local (`.media/`, só desenvolvimento) |
 | `QSTASH_TOKEN`, `QSTASH_URL`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | p/ jobs | fila (prospecção, mídia). Sem eles, degrada. |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | p/ limites em produção | limites de tentativas (login, senha, convite, IA, MCP, teto do disparo). Sem as duas, nenhum limite vale; com elas, uma falha do Redis deixa passar em vez de bloquear. Roteiro no §8 ("Limites de tentativas") |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | p/ limites em produção | limites de tentativas (login, senha, cadastro, convite, troca de e-mail, IA, MCP, teto do disparo). Sem as duas, nenhum limite vale; com elas, uma falha do Redis deixa passar em vez de bloquear. Roteiro no §8 ("Limites de tentativas") |
 | `GOOGLE_CLIENT_ID/SECRET`, `MICROSOFT_*`, `LINKEDIN_*` | não | login OAuth. Na Microsoft, o e-mail só vale para entrar numa conta existente ou criar uma nova quando é de conta pessoal ou quando o app pede o claim opcional `xms_edov` (Entra → Configuração de token → claim opcional do ID token). Sem esse claim, conta corporativa entra só por uma identidade já ligada ("Conectar", no perfil) |
 | `CRON_SECRET` | p/ cron | autentica os endpoints `/api/cron/*` |
 | `MCP_API_KEY` | não | chave do servidor MCP de leitura (`/api/mcp`); sem ela o endpoint responde 404 |
@@ -514,9 +514,19 @@ O que o recurso é e onde está o código: §7 ("Contatos do CRM num grupo do Wh
 
 ### Limites de tentativas: ligar o Redis (Upstash)
 
-Os limites de tentativas (login, reset de senha, confirmação de e-mail, convite, IA por minuto, MCP e o teto
-por empresa do disparo de campanhas) vivem em `src/lib/ratelimit.ts` e só funcionam com o Redis da Upstash:
-sem as duas variáveis, nenhum limite vale. A cota diária da IA não depende dele, porque vem do banco.
+Os limites de tentativas (login, reset de senha, confirmação de e-mail, cadastro, convite, troca de e-mail, IA
+por minuto, MCP e o teto por empresa do disparo de campanhas) vivem em `src/lib/ratelimit.ts` e só funcionam com o
+Redis da Upstash: sem as duas variáveis, nenhum limite vale. A cota diária da IA não depende dele, porque vem do banco.
+
+Os que impedem o nosso domínio de virar remetente de e-mail em massa (desde 30/11/2026):
+- **cadastro:** 10 tentativas por hora por IP do visitante (`signup-ip`; qualquer tentativa conta) e 30 contas
+  criadas por hora no site inteiro (`signup-all`, contado só quando a conta seria criada). O IP é o que a CDN da
+  Hostinger repassa: `X-Real-IP` ou a **última** entrada do `X-Forwarded-For` (`src/lib/client-ip.ts`); o IPv6
+  conta pela rede /64. Quem chama o servidor direto, sem passar pela CDN, consegue inventar esse IP; por isso existe
+  o teto geral, que não depende dele;
+- **convite:** 20 e-mails de convite por hora por empresa, novos e reenvios juntos (`invite`);
+- **troca de e-mail:** 5 tentativas por usuário a cada 10 minutos, contadas antes de conferir a senha
+  (`email-change`), porque cada tentativa testa uma senha e manda um link para um endereço qualquer.
 
 O limitador **deixa passar quando o Redis falha** (token errado, erro, mais de 2 s sem resposta ou
 fora do ar) e registra `[ratelimit] <prefixo>: Redis unavailable, letting the request through (…)` no log, no

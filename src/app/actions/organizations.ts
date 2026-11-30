@@ -34,6 +34,19 @@ function localeFrom(formData: FormData): Locale {
 /** Human role label for the invite email (emails are Portuguese-first). */
 const inviteRoleLabel = (role: string): string => (role === "ADMIN" ? "Administrador" : "Membro");
 
+/**
+ * Invite e-mails per company per hour, new and resent together. The e-mail goes
+ * from our domain to any address, with a company name the inviter chose, so a
+ * self-made account could otherwise use it to mail strangers in bulk. Degrades
+ * to allow when Redis is off.
+ */
+const INVITES_PER_HOUR = 20;
+
+async function inviteLimitReached(organizationId: string): Promise<boolean> {
+  const limiter = makeRateLimiter("invite", INVITES_PER_HOUR, 3600);
+  return limiter !== null && !(await limiter.limit(organizationId)).success;
+}
+
 /** Send the branded invite email with the accept link. Returns whether it was
  * sent (best-effort — the caller still keeps the copyable link as a fallback). */
 async function sendInviteEmail(opts: {
@@ -88,6 +101,7 @@ export type InviteState = {
     | "seat_limit"
     | "already_member"
     | "already_in_team"
+    | "rate_limited"
     | "generic"
     | null;
   token?: string;
@@ -144,6 +158,9 @@ export async function inviteMember(
     };
   }
 
+  // Counted only when an invite would really go out.
+  if (await inviteLimitReached(ctx.organizationId)) return { error: "rate_limited" };
+
   const { token, tokenHash } = generateInvitationToken();
   const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
   try {
@@ -181,7 +198,7 @@ export async function inviteMember(
 
 export type InvitationActionResult =
   | { ok: true; emailSent?: boolean }
-  | { ok: false; error: "forbidden" | "not_found" | "unknown" };
+  | { ok: false; error: "forbidden" | "not_found" | "rate_limited" | "unknown" };
 
 /**
  * Resend a pending invitation (ADMIN+). Rotates the token (the old link stops
@@ -202,6 +219,7 @@ export async function resendInvitation(invitationId: string): Promise<Invitation
     select: { id: true, email: true, role: true },
   });
   if (!invitation) return { ok: false, error: "not_found" };
+  if (await inviteLimitReached(ctx.organizationId)) return { ok: false, error: "rate_limited" };
 
   const { token, tokenHash } = generateInvitationToken();
   const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);

@@ -4,7 +4,8 @@
  * `.env`: the required variables get dummy values here, only to let `env.ts`
  * load. Proves the limiter blocks over the limit and, above all, that a Redis
  * that refuses the token, errors, hangs or is down lets the request through
- * (fail-open) instead of taking login with it. Run with `npm run check:ratelimit`.
+ * (fail-open) instead of taking login with it. Also checks which visitor IP the
+ * per-IP limits key on (src/lib/client-ip.ts). Run with `npm run check:ratelimit`.
  */
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
@@ -151,6 +152,30 @@ async function main() {
     await check("no warning carries the identifier (e-mail) being limited", async () => {
       assert.ok(warnings.length >= 4, `${warnings.length} warnings`);
       for (const w of warnings) assert.ok(!/example\.com/.test(w), `identifier leaked: ${w}`);
+    });
+
+    // The per-IP limits (sign-up) key on what the Hostinger CDN reports.
+    const { clientIpFrom, ipLimitKey } = await import("../src/lib/client-ip");
+    const hdrs = (o: Record<string, string>) => new Headers(o);
+
+    await check("the visitor IP is X-Real-IP, else the LAST X-Forwarded-For entry, and only a valid IP", async () => {
+      assert.equal(clientIpFrom(hdrs({ "x-real-ip": "203.0.113.7", "x-forwarded-for": "1.1.1.1, 203.0.113.9" })), "203.0.113.7");
+      // The first entries are the client's own claim; the CDN appends the real one at the end.
+      assert.equal(clientIpFrom(hdrs({ "x-forwarded-for": "6.6.6.6, 203.0.113.9" })), "203.0.113.9");
+      assert.equal(clientIpFrom(hdrs({ "x-forwarded-for": " 2001:db8::1 " })), "2001:db8::1");
+      assert.equal(clientIpFrom(hdrs({ "x-real-ip": "nao-e-ip", "x-forwarded-for": "203.0.113.9" })), "203.0.113.9");
+      assert.equal(clientIpFrom(hdrs({ "x-forwarded-for": "203.0.113.9, lixo" })), null);
+      assert.equal(clientIpFrom(hdrs({})), null);
+    });
+
+    await check("an IPv6 visitor counts by its /64, and an IPv4-mapped address as the IPv4", async () => {
+      assert.equal(ipLimitKey("203.0.113.7"), "203.0.113.7");
+      assert.equal(ipLimitKey("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+      assert.equal(ipLimitKey("2001:0DB8:0001:0002:ffff:0:0:9"), "2001:db8:1:2::/64");
+      assert.equal(ipLimitKey("2001:db8::"), "2001:db8:0:0::/64");
+      assert.equal(ipLimitKey("::1"), "0:0:0:0::/64");
+      assert.equal(ipLimitKey("::ffff:203.0.113.7"), "203.0.113.7");
+      assert.equal(ipLimitKey("2001:db8:1:2::5"), ipLimitKey("2001:db8:1:2:ffff:ffff:ffff:ffff"), "same /64, same key");
     });
   } finally {
     console.warn = originalWarn;

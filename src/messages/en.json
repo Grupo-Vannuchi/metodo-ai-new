@@ -175,6 +175,7 @@
       "expired": "This invitation has expired.",
       "seat_limit": "The organization has reached its seat limit.",
       "rate_limited": "Too many attempts. Wait a minute and try again.",
+      "signup_limited": "Too many sign-ups from this connection. Try again in an hour.",
       "already_in_team": "You already belong to a team. Leave it (in Settings) before accepting this invite.",
       "wrong_password": "Wrong password.",
       "set_password_first": "This account signs in only with Google or Microsoft. Create a password at \"Forgot password\" and open the invite again.",
@@ -466,6 +467,7 @@
       "inviteActionError": {
         "forbidden": "Not allowed.",
         "not_found": "Invitation not found.",
+        "rate_limited": "Too many invitations sent in the last hour. Try again later.",
         "unknown": "Something went wrong."
       },
       "colName": "Name",
@@ -498,6 +500,7 @@
         "seat_limit": "Seat limit reached.",
         "already_member": "That email is already a member of the organization.",
         "already_in_team": "That user already belongs to another team. They must leave it before accepting the invite.",
+        "rate_limited": "Too many invitations sent in the last hour. Try again later.",
         "generic": "Something went wrong. Please try again."
       }
     }
@@ -3156,6 +3159,7 @@
         "taken": "This email is already used by another account.",
         "wrong_password": "Current password is incorrect.",
         "set_password_first": "Create a password before changing the e-mail.",
+        "rate_limited": "Too many attempts. Wait a few minutes and try again.",
         "unauthorized": "Session expired. Please sign in again.",
         "unknown": "Couldn't complete. Please try again."
       }
