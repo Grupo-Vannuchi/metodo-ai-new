@@ -13,6 +13,7 @@ import { pipelineOptions } from "@/lib/queries/pipelines";
 import { listSavedViews } from "@/lib/queries/saved-views";
 import { Board } from "@/components/crm/board";
 import { BoardToolbar } from "@/components/crm/board-toolbar";
+import { BoardMoreMenu } from "@/components/crm/board-more-menu";
 import { SavedViews } from "@/components/crm/saved-views";
 import { OpportunityList, type OpportunityRow } from "@/components/crm/opportunity-list";
 import { buttonVariants } from "@/components/ui/button";
@@ -101,25 +102,28 @@ export default async function CrmPage({
   })();
 
   return (
-    // Fixed-height page so the board fills the viewport and its horizontal
-    // scrollbar stays pinned at the bottom (instead of being pushed off-screen
-    // when columns grow). Offset ≈ the app shell's padding (+ mobile header).
-    <div className="flex h-[calc(100dvh-7rem)] flex-col gap-6 md:h-[calc(100dvh-4.5rem)]">
+    // Desktop: fixed-height page so the board fills the viewport and its horizontal
+    // scrollbar stays pinned at the bottom (instead of being pushed off-screen when
+    // columns grow); offset ≈ the app shell's padding. Phone: the page scrolls and
+    // the board gets its own height (board.tsx), since the header and filters
+    // would leave it only the leftover bottom of the screen.
+    <div className="flex flex-col gap-4 md:h-[calc(100dvh-4.5rem)] md:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
           <p className="mt-1 text-muted-foreground">{board.pipelineName}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/app/crm/closed" className={buttonVariants({ variant: "outline" })}>
+          {/* On a phone these three live in the "⋯" menu (BoardMoreMenu). */}
+          <Link href="/app/crm/closed" className={buttonVariants({ variant: "outline", className: "max-md:hidden" })}>
             <Archive className="size-4" />
             {t("closedLink")}
           </Link>
-          <Link href="/app/crm/products" className={buttonVariants({ variant: "outline" })}>
+          <Link href="/app/crm/products" className={buttonVariants({ variant: "outline", className: "max-md:hidden" })}>
             <Package className="size-4" />
             {t("productsLink")}
           </Link>
-          <Link href="/app/crm/pipelines" className={buttonVariants({ variant: "outline" })}>
+          <Link href="/app/crm/pipelines" className={buttonVariants({ variant: "outline", className: "max-md:hidden" })}>
             <Settings2 className="size-4" />
             {t("managePipelines")}
           </Link>
@@ -127,16 +131,15 @@ export default async function CrmPage({
             <Plus className="size-4" />
             {t("newOpportunity")}
           </Link>
+          <BoardMoreMenu />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <BoardToolbar
-          pipelines={pipelines}
-          current={{ pipelineId: board.pipelineId, owner: mine ? "me" : "all", status, from: fromStr, to: toStr, view, search }}
-        />
-        <SavedViews current={currentQuery} views={savedViews} />
-      </div>
+      <BoardToolbar
+        pipelines={pipelines}
+        current={{ pipelineId: board.pipelineId, owner: mine ? "me" : "all", status, from: fromStr, to: toStr, view, search }}
+        extra={<SavedViews current={currentQuery} views={savedViews} />}
+      />
 
       {stageFilter ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">

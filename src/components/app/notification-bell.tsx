@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { clearNotifications, markNotificationRead } from "@/app/actions/notifications";
 import { useRealtime } from "@/components/app/realtime-provider";
 import { SOUND_MUTED_KEY } from "@/components/app/notification-sound";
+import { useDismiss } from "@/components/ui/use-dismiss";
 
 type Item = {
   id: string;
@@ -60,27 +61,10 @@ export function NotificationBell({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
-  // Close on a tap/click outside the bell and its list, or on Escape. A document
-  // listener instead of a fixed backdrop: inside the glass phone header a fixed
-  // backdrop is clipped to the header, so tapping the page wouldn't close it.
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(e: PointerEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  // Close on a tap/click outside the bell and its list, or on Escape (useDismiss:
+  // inside the glass phone header a fixed backdrop would be clipped to the header).
+  const closeList = useCallback(() => setOpen(false), []);
+  useDismiss(open, closeList, rootRef, buttonRef);
   // Sound mute toggle (only rendered inside the open dropdown, so reading
   // localStorage in the lazy initializer can't cause a hydration mismatch).
   const [muted, setMuted] = useState(() => typeof window !== "undefined" && localStorage.getItem(SOUND_MUTED_KEY) === "1");

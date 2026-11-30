@@ -15,8 +15,9 @@ const variants: Record<Variant, string> = {
   danger: "bg-red-600 text-white hover:bg-red-700",
 };
 
+// `sm` grows to 44 px on phones (max-md): the minimum comfortable touch target.
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-4 text-sm",
+  sm: "h-9 px-4 text-sm max-md:h-11",
   md: "h-11 px-6 text-sm",
   lg: "h-13 px-8 text-base",
 };

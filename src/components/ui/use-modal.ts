@@ -55,6 +55,8 @@ function sync() {
   if (!top) return;
   for (const child of document.body.children) {
     if (child === top.root || child.hasAttribute("inert") || child.tagName === "SCRIPT") continue;
+    // Live regions (route announcer, toasts) keep speaking while a modal is open.
+    if (child.tagName === "NEXT-ROUTE-ANNOUNCER" || child.matches("[aria-live]")) continue;
     child.setAttribute("inert", "");
     inertByUs.add(child);
   }
@@ -62,7 +64,9 @@ function sync() {
 
 function onKeyDown(e: KeyboardEvent) {
   const top = stack[stack.length - 1];
-  if (!top) return;
+  // A popover inside the modal (useDismiss) already handled this Escape; and a
+  // key that is part of an IME composition isn't ours.
+  if (!top || e.defaultPrevented || e.isComposing) return;
   if (e.key === "Escape") {
     e.preventDefault();
     top.close.current();

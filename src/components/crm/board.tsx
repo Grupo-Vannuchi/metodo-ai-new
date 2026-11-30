@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
+import { ArrowRightLeft } from "lucide-react";
+import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { MoveStageDialog } from "@/components/crm/move-stage-dialog";
 import { moveOpportunity } from "@/app/actions/opportunities";
 import { updateStage } from "@/app/actions/pipelines";
 import { StartChatButton } from "@/components/inbox/start-chat-button";
@@ -25,6 +27,9 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
   // Stage being renamed inline (double-click on its name) + the draft value.
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  // Card whose "Mover" dialog is open (the tap/keyboard alternative to dragging).
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const closeMove = useCallback(() => setMovingId(null), []);
   const [, start] = useTransition();
 
   // Adopt fresh server data when the prop changes (after router.refresh
@@ -53,8 +58,11 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
     setOverCol(null);
     const id = dragId;
     setDragId(null);
-    if (!id) return;
+    if (id) moveCard(id, toColumnId);
+  }
 
+  /** Move a card to another stage: optimistic locally, then the server, then reconcile. */
+  function moveCard(id: string, toColumnId: string) {
     const found = findCard(id);
     if (!found || found.fromColumnId === toColumnId) return;
 
@@ -93,19 +101,34 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
   }
 
   const lastIndex = cols.length - 1;
+  const moving = movingId ? findCard(movingId) : null;
 
   return (
     // Horizontal timeline: a single row of fixed-width stages that scrolls
     // sideways. A numbered rail across the top connects the stages; each stage
     // is a column whose card area scrolls vertically on its own — so the board
     // fills the viewport height and the horizontal scrollbar stays pinned at
-    // the bottom (`flex-1 min-h-0` against the page's fixed height).
-    <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
+    // the bottom (`flex-1 min-h-0` against the page's fixed height). On a phone
+    // the page scrolls, so the board takes 70% of the screen, and each swipe
+    // snaps to one stage with the next one peeking at the edge.
+    <div className="min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden max-md:h-[70dvh] max-md:flex-none md:snap-none">
+      {moving ? (
+        <MoveStageDialog
+          title={moving.card.title}
+          stages={cols.map((c) => ({ id: c.id, name: c.name }))}
+          currentStageId={moving.fromColumnId}
+          onClose={closeMove}
+          onMove={(stageId) => {
+            setMovingId(null);
+            moveCard(moving.card.id, stageId);
+          }}
+        />
+      ) : null}
       <div className="flex h-full min-w-max">
         {cols.map((col, i) => {
           const total = col.cards.reduce((sum, c) => sum + c.value, 0);
           return (
-            <div key={col.id} className="flex h-full w-72 shrink-0 flex-col">
+            <div key={col.id} className="flex h-full w-72 shrink-0 snap-start flex-col">
               {/* Timeline rail + node (flush between columns = continuous line) */}
               <div className="flex items-center">
                 <div className={cn("h-0.5 flex-1 bg-border", i === 0 && "opacity-0")} />
@@ -187,7 +210,10 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
                         {card.code ? (
                           <p className="text-[11px] font-medium tabular-nums text-muted-foreground">{card.code}</p>
                         ) : null}
-                        <p className="text-sm font-medium">{card.title}</p>
+                        {/* A real link, so the cards are reachable from the keyboard. */}
+                        <Link href={`/app/crm/${card.id}`} className="text-sm font-medium hover:underline">
+                          {card.title}
+                        </Link>
                         {card.status === "ON_HOLD" ? (
                           <span className="mt-1 inline-flex rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
                             {t("onHold")}
@@ -203,6 +229,15 @@ export function Board({ columns }: { columns: BoardColumn[] }) {
                             iconOnly
                           />
                         ) : null}
+                        <button
+                          type="button"
+                          onClick={() => setMovingId(card.id)}
+                          aria-label={t("moveAria", { title: card.title })}
+                          title={t("move")}
+                          className="inline-flex items-center justify-center rounded-lg px-1.5 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:size-11"
+                        >
+                          <ArrowRightLeft className="size-4" />
+                        </button>
                       </div>
                     </div>
                     {card.companyName ? (
