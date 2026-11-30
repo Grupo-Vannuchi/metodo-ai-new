@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { LogOut, Menu, Settings, Store, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
@@ -37,6 +37,18 @@ export function MobileNav({
   const panelId = useId();
   useModal(open, close, panelRef);
 
+  // The drawer is md:hidden: a tablet turned to landscape (≥ 768 px) would hide
+  // it while it still holds the focus, so it closes instead.
+  useEffect(() => {
+    if (!open) return;
+    const wide = window.matchMedia("(min-width: 768px)");
+    const onChange = () => {
+      if (wide.matches) close();
+    };
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, [open, close]);
+
   return (
     <>
       <button
@@ -70,9 +82,16 @@ export function MobileNav({
                   <X className="size-5" />
                 </button>
               </div>
-              {/* Tapping any link navigates and closes the drawer. Only the list
-                  scrolls, so the footer below stays in reach. */}
-              <div onClick={close} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+              {/* Tapping a link navigates and closes the drawer; the group headers
+                  (buttons that fold a group) don't. Only the list scrolls, so the
+                  footer below stays in reach; overscroll-contain stops iOS's bounce
+                  from dragging the page. */}
+              <div
+                onClick={(e) => {
+                  if ((e.target as Element).closest("a")) close();
+                }}
+                className="-mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1"
+              >
                 <AppNav allowedScreens={allowedScreens} />
               </div>
               <div className="flex shrink-0 items-center gap-1 border-t border-border pt-3">
