@@ -1,52 +1,102 @@
 "use client";
 
-import { useState } from "react";
-import { Menu, X } from "lucide-react";
+import { useCallback, useId, useRef, useState } from "react";
+import { LogOut, Menu, Settings, Store, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Link, usePathname } from "@/i18n/navigation";
 import { Logo } from "@/components/layout/logo";
 import { AppNav } from "@/components/app/app-nav";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Portal } from "@/components/ui/portal";
+import { useModal } from "@/components/ui/use-modal";
 
-/** Hamburger + slide-in drawer with the app navigation, for small screens. */
-export function MobileNav({ allowedScreens }: { allowedScreens: string[] }) {
+const iconButton =
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+
+/**
+ * Hamburger + slide-in drawer with the app navigation, for small screens. The
+ * drawer is portaled to <body>: inside the glass header (backdrop-filter) a
+ * fixed overlay would be clipped to the header's 60 px. On a phone the header
+ * only has room for 44 px targets for menu, search and bell, so Loja,
+ * Configurações, theme and Sair live in the drawer's footer.
+ */
+export function MobileNav({
+  allowedScreens,
+  logoutAction,
+}: {
+  allowedScreens: string[];
+  logoutAction: (formData: FormData) => void | Promise<void>;
+}) {
   const t = useTranslations("app.nav");
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  // Open for the page it was opened on, so navigating closes it (no effect needed).
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const close = useCallback(() => setOpenOn(null), []);
+  const panelRef = useRef<HTMLElement>(null);
+  const panelId = useId();
+  useModal(open, close, panelRef);
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpenOn(pathname)}
         aria-label={t("menu")}
-        className="text-muted-foreground transition-colors hover:text-foreground"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        className={iconButton}
       >
         <Menu className="size-5" />
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-50 md:hidden">
-          <div
-            className="absolute inset-0 bg-black/40 animate-fade-in"
-            onClick={() => setOpen(false)}
-            aria-hidden
-          />
-          <aside className="sidebar-brand absolute left-0 top-0 flex h-full w-64 flex-col gap-4 border-r border-border bg-card p-4 shadow-xl">
-            <div className="flex items-center justify-between px-1">
-              <Logo onDark />
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label={t("close")}
-                className="text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-            {/* Tapping any link navigates and closes the drawer. */}
-            <div onClick={() => setOpen(false)}>
-              <AppNav allowedScreens={allowedScreens} />
-            </div>
-          </aside>
-        </div>
+        <Portal>
+          <div className="fixed inset-0 z-50 md:hidden">
+            <div className="absolute inset-0 bg-black/40 animate-fade-in" onClick={close} aria-hidden />
+            <aside
+              id={panelId}
+              ref={panelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={t("menuDialog")}
+              tabIndex={-1}
+              className="sidebar-brand absolute left-0 top-0 flex h-full w-72 max-w-[85vw] flex-col gap-4 border-r border-border bg-card p-4 shadow-xl outline-none"
+            >
+              <div className="flex items-center justify-between pl-1">
+                <Logo onDark />
+                <button type="button" onClick={close} aria-label={t("close")} className={iconButton}>
+                  <X className="size-5" />
+                </button>
+              </div>
+              {/* Tapping any link navigates and closes the drawer. Only the list
+                  scrolls, so the footer below stays in reach. */}
+              <div onClick={close} className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+                <AppNav allowedScreens={allowedScreens} />
+              </div>
+              <div className="flex shrink-0 items-center gap-1 border-t border-border pt-3">
+                <Link
+                  href="/app/loja"
+                  onClick={close}
+                  className="inline-flex h-11 flex-1 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <Store className="size-5" />
+                  {t("loja")}
+                </Link>
+                <Link href="/app/settings" onClick={close} aria-label={t("settings")} title={t("settings")} className={iconButton}>
+                  <Settings className="size-5" />
+                </Link>
+                <ThemeToggle className="size-11" />
+                <form action={logoutAction}>
+                  <button type="submit" aria-label={t("signOut")} title={t("signOut")} className={iconButton}>
+                    <LogOut className="size-5" />
+                  </button>
+                </form>
+              </div>
+            </aside>
+          </div>
+        </Portal>
       ) : null}
     </>
   );

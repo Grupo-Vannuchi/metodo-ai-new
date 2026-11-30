@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Clock, CheckSquare, AlertTriangle, Wallet, MessageCircle, UserPlus, Paperclip, Megaphone, AtSign, Smile, Volume2, VolumeX, AlarmClock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -12,7 +12,7 @@ import { SOUND_MUTED_KEY } from "@/components/app/notification-sound";
 type Item = {
   id: string;
   type: string;
-  data: { count?: number; actor?: string; title?: string; attachmentType?: string; emoji?: string } | null;
+  data: { count?: number; actor?: string; name?: string; title?: string; attachmentType?: string; emoji?: string } | null;
   link: string | null;
   createdAt: string;
 };
@@ -56,6 +56,30 @@ export function NotificationBell({
   const t = useTranslations("notifications");
   const [a, setA] = useState<Payload | null>(null);
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // Close on a tap/click outside the bell and its list, or on Escape. A document
+  // listener instead of a fixed backdrop: inside the glass phone header a fixed
+  // backdrop is clipped to the header, so tapping the page wouldn't close it.
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: PointerEvent) {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
   // Sound mute toggle (only rendered inside the open dropdown, so reading
   // localStorage in the lazy initializer can't cause a hydration mismatch).
   const [muted, setMuted] = useState(() => typeof window !== "undefined" && localStorage.getItem(SOUND_MUTED_KEY) === "1");
@@ -114,11 +138,16 @@ export function NotificationBell({
   }
 
   return (
-    <div className="relative">
+    // Static on phones, so the list anchors to the header (relative z-30) and spans
+    // its width instead of hanging off the bell and past the screen's left edge.
+    <div ref={rootRef} className="relative max-md:static">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-label={t("title")}
+        aria-haspopup="true"
+        aria-expanded={open}
         className={cn("relative rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}
       >
         <Bell className="size-5" />
@@ -131,11 +160,12 @@ export function NotificationBell({
 
       {open ? (
         <>
-          <button type="button" aria-hidden tabIndex={-1} onClick={() => setOpen(false)} className="fixed inset-0 z-40 cursor-default" />
           <div
             className={cn(
               "glass-strong absolute z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border shadow-2xl motion-safe:animate-dialog-in",
-              align === "left" ? "left-0" : "right-0",
+              // Opaque on phones: over the page's hero the frosted list let the text behind show through.
+              "max-md:inset-x-2 max-md:top-full max-md:mt-1 max-md:w-auto max-md:max-w-none max-md:bg-card",
+              align === "left" ? "md:left-0" : "md:right-0",
             )}
           >
             <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
@@ -167,6 +197,8 @@ export function NotificationBell({
                   const label = t(`kind.${item.type}`, {
                     count: item.data?.count ?? 0,
                     actor: item.data?.actor ?? "",
+                    // HR_TIMEOFF_REQUEST: "{actor} solicitou ausência para {name}".
+                    name: item.data?.name ?? "",
                     entity: item.data?.attachmentType ? t(`entity.${item.data.attachmentType}`) : "",
                     emoji: item.data?.emoji ?? "",
                   });

@@ -378,6 +378,8 @@
       "collapseSidebar": "Recolher menu",
       "expandSidebar": "Expandir menu",
       "menu": "Abrir menu",
+      "menuDialog": "Menu de navegação",
+      "skipToContent": "Pular para o conteúdo",
       "close": "Fechar menu",
       "back": "Voltar"
     },
