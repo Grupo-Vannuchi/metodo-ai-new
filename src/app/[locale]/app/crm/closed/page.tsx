@@ -32,6 +32,7 @@ export default async function ClosedOpportunitiesPage({
   const ctx = await requireOrgContext(locale);
   const t = await getTranslations("crm.closed");
   const to = await getTranslations("crm.opportunity");
+  const tc = await getTranslations("crm.common");
 
   const raw = (await searchParams)?.status;
   const status = (FILTERS.includes(raw as ClosedStatusFilter) ? raw : "ALL") as ClosedStatusFilter;
@@ -102,8 +103,8 @@ export default async function ClosedOpportunitiesPage({
                   <span className="font-semibold tabular-nums text-brand">{formatBRL(o.value)}</span> · {fmtDate(o.closedAt)}
                 </span>
                 <div className="flex items-center gap-1">
-                  <ReopenButton id={o.id} />
-                  <DeleteButton action={deleteOpportunity.bind(null, o.id)} />
+                  <ReopenButton id={o.id} label={tc("reopenNamed", { name: o.title })} />
+                  <DeleteButton action={deleteOpportunity.bind(null, o.id)} label={tc("deleteNamed", { name: o.title })} />
                 </div>
               </div>
             </li>
@@ -159,8 +160,8 @@ export default async function ClosedOpportunitiesPage({
                   <td className="px-5 py-3 text-muted-foreground">{fmtDate(o.closedAt)}</td>
                   <td className="px-5 py-3">
                     <div className="flex items-center justify-end gap-2">
-                      <ReopenButton id={o.id} />
-                      <DeleteButton action={deleteOpportunity.bind(null, o.id)} />
+                      <ReopenButton id={o.id} label={tc("reopenNamed", { name: o.title })} />
+                      <DeleteButton action={deleteOpportunity.bind(null, o.id)} label={tc("deleteNamed", { name: o.title })} />
                     </div>
                   </td>
                 </OpenRow>

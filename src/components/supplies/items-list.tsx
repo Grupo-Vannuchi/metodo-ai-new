@@ -29,7 +29,7 @@ export function ItemsList({ items }: { items: SupplyItemRow[] }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t("searchPlaceholder")}
-            className="h-9 w-56 rounded-lg border border-border bg-card pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none"
+            className="h-9 w-56 rounded-lg border border-border bg-card pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11 max-md:w-full"
           />
         </div>
         <Link href="/app/supplies/items/new" className={buttonVariants({ size: "sm" })}>

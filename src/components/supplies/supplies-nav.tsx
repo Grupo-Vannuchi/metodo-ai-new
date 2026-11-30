@@ -70,8 +70,9 @@ export function SuppliesNav() {
           <Link
             key={tab.key}
             href={tab.href}
+            aria-current={tab.active ? "page" : undefined}
             className={cn(
-              "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm transition-colors",
+              "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm transition-colors max-md:py-3",
               tab.active
                 ? "border-brand font-medium text-brand"
                 : "border-transparent text-muted-foreground hover:text-foreground",
@@ -87,8 +88,9 @@ export function SuppliesNav() {
             <Link
               key={i}
               href={s.href}
+              aria-current={s.active ? "page" : undefined}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-sm transition-colors",
+                "rounded-lg px-3 py-1.5 text-sm transition-colors max-md:inline-flex max-md:min-h-11 max-md:items-center",
                 s.active ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
               )}
             >

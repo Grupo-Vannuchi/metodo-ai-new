@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FileText, Download, Loader2, ImageOff, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { AudioPlayer } from "@/components/inbox/audio-player";
+import { useModal } from "@/components/ui/use-modal";
 
 export type MessageMediaData = {
   type: string;
@@ -30,6 +31,10 @@ function aspectStyle(w: number | null | undefined, h: number | null | undefined,
 export function MessageMedia({ m, out }: { m: MessageMediaData; out: boolean }) {
   const t = useTranslations("inbox");
   const [zoom, setZoom] = useState(false);
+  // The zoomed image is a modal (useModal): Escape closes, the focus stays inside and goes back.
+  const zoomRef = useRef<HTMLDivElement>(null);
+  const closeZoom = useCallback(() => setZoom(false), []);
+  useModal(zoom, closeZoom, zoomRef);
 
   // Not yet stored: show a sized placeholder (PENDING) or a failure note.
   if (!m.mediaUrl) {
@@ -114,13 +119,18 @@ export function MessageMedia({ m, out }: { m: MessageMediaData; out: boolean }) 
       {zoom && typeof document !== "undefined"
         ? createPortal(
             <div
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
-              onClick={() => setZoom(false)}
+              ref={zoomRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={m.mediaName ?? t("imageZoomed")}
+              tabIndex={-1}
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4 outline-none"
+              onClick={closeZoom}
             >
               <button
                 type="button"
-                className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"
-                aria-label="Close"
+                className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20 max-md:p-3"
+                aria-label={t("closeImage")}
               >
                 <X className="size-5" />
               </button>

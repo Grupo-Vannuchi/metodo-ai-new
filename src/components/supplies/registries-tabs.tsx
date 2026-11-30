@@ -47,7 +47,7 @@ export function RegistriesTabs({ data, activeKind }: { data: Data; activeKind?: 
               type="button"
               onClick={() => setTab(x.kind)}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-sm transition-colors",
+                "rounded-lg px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
                 tab === x.kind ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
               )}
             >
@@ -165,7 +165,7 @@ function RegistryManager({ kind, rows, hasExtra }: { kind: Kind; rows: RegistryR
                     setFormKey((k) => k + 1);
                   }}
                   aria-label={t("edit")}
-                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                 >
                   <Pencil className="size-4" />
                 </button>
@@ -174,7 +174,7 @@ function RegistryManager({ kind, rows, hasExtra }: { kind: Kind; rows: RegistryR
                   onClick={() => onDelete(r)}
                   disabled={pending}
                   aria-label={t("delete")}
-                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
+                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                 >
                   <Trash2 className="size-4" />
                 </button>

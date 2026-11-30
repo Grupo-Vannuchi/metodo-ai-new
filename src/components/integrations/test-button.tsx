@@ -21,7 +21,7 @@ export function TestButton({ id }: { id: string }) {
           router.refresh();
         })
       }
-      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 max-md:min-h-11"
     >
       <Plug className="size-4" />
       {pending ? t("testing") : t("test")}

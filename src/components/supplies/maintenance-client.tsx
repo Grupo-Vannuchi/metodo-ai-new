@@ -62,7 +62,7 @@ export function MaintenanceClient({
                 type="button"
                 onClick={() => setStatusF(skey)}
                 className={cn(
-                  "rounded-lg px-3 py-1.5 text-sm transition-colors",
+                  "rounded-lg px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
                   statusF === skey ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
                 )}
               >
@@ -77,7 +77,7 @@ export function MaintenanceClient({
                 type="button"
                 onClick={() => setTypeF(tk)}
                 className={cn(
-                  "rounded-lg px-2.5 py-1 text-xs transition-colors",
+                  "rounded-lg px-2.5 py-1 text-xs transition-colors max-md:min-h-11 max-md:px-3",
                   typeF === tk ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
                 )}
               >
@@ -193,7 +193,7 @@ function EventRow({ e, df, brl }: { e: MaintenanceEventRow; df: Intl.DateTimeFor
               disabled={pending}
               aria-label={t("complete")}
               title={t("complete")}
-              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-emerald-600 disabled:opacity-50"
+              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-emerald-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
             >
               <Check className="size-4" />
             </button>
@@ -203,7 +203,7 @@ function EventRow({ e, df, brl }: { e: MaintenanceEventRow; df: Intl.DateTimeFor
               disabled={pending}
               aria-label={t("cancelEvent")}
               title={t("cancelEvent")}
-              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-amber-600 disabled:opacity-50"
+              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-amber-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
             >
               <Ban className="size-4" />
             </button>
@@ -215,7 +215,7 @@ function EventRow({ e, df, brl }: { e: MaintenanceEventRow; df: Intl.DateTimeFor
             disabled={pending}
             aria-label={t("delete")}
             title={t("delete")}
-            className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
+            className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
           >
             <Trash2 className="size-4" />
           </button>

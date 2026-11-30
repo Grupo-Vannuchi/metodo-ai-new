@@ -89,7 +89,7 @@ export function StockClient({
               type="button"
               onClick={() => setTab(x)}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-sm transition-colors",
+                "rounded-lg px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
                 tab === x ? "bg-brand/10 font-medium text-brand" : "text-muted-foreground hover:bg-muted",
               )}
             >
@@ -160,7 +160,7 @@ function Balances({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t("searchPlaceholder")}
-          className="h-9 w-56 rounded-lg border border-border bg-card pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none"
+          className="h-9 w-56 rounded-lg border border-border bg-card pl-8 pr-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11 max-md:w-full"
         />
       </div>
 
@@ -224,7 +224,7 @@ function Balances({
                   onClick={() => onMove(r.itemId)}
                   title={t("moveItem")}
                   aria-label={t("moveItem")}
-                  className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-brand"
+                  className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-brand max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                 >
                   <ArrowLeftRight className="size-4" />
                 </button>
@@ -301,7 +301,7 @@ function Movements({ rows, nf, locale }: { rows: StockMovementRow[]; nf: Intl.Nu
               onClick={() => onReverse(m)}
               disabled={pending}
               aria-label={t("reverse")}
-              className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
+              className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
             >
               <RotateCcw className="size-4" />
             </button>
@@ -373,7 +373,7 @@ function MovementForm({
             type="button"
             onClick={() => setKind(k.kind)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors",
+              "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors max-md:min-h-11",
               kind === k.kind
                 ? "border-brand bg-brand/10 font-medium text-brand"
                 : "border-border text-muted-foreground hover:bg-muted",
@@ -576,7 +576,7 @@ function Reservations({ rows, nf, locale }: { rows: ReservationRow[]; nf: Intl.N
                   disabled={pending}
                   aria-label={t("consume")}
                   title={t("consume")}
-                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-emerald-600 disabled:opacity-50"
+                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-emerald-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                 >
                   <PackageCheck className="size-4" />
                 </button>
@@ -586,7 +586,7 @@ function Reservations({ rows, nf, locale }: { rows: ReservationRow[]; nf: Intl.N
                   disabled={pending}
                   aria-label={t("release")}
                   title={t("release")}
-                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50"
+                  className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
                 >
                   <BookmarkX className="size-4" />
                 </button>

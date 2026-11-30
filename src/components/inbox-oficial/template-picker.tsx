@@ -92,6 +92,7 @@ export function TemplatePicker({
             <Label htmlFor="tpl">{t("choose")}</Label>
             <select
               id="tpl"
+              data-autofocus
               value={templateId}
               onChange={(e) => choose(e.target.value)}
               className="w-full rounded-lg border border-border bg-card px-4 py-2.5 text-sm focus-visible:border-brand focus-visible:outline-none"

@@ -515,6 +515,8 @@
     "toggle": "Alternar tema claro/escuro"
   },
   "inbox": {
+    "imageZoomed": "Imagem ampliada",
+    "closeImage": "Fechar imagem",
     "title": "Conversas",
     "export": {
       "button": "Exportar",
@@ -1265,6 +1267,8 @@
   },
   "crm": {
     "common": {
+      "deleteNamed": "Excluir “{name}”",
+      "reopenNamed": "Reabrir “{name}”",
       "edit": "Editar",
       "delete": "Excluir",
       "confirmDelete": "Tem certeza que deseja excluir?",

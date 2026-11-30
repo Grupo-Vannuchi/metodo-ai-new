@@ -18,6 +18,8 @@ import {
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { Portal } from "@/components/ui/portal";
+import { useModal } from "@/components/ui/use-modal";
 import type { SearchResult, SearchType } from "@/lib/queries/search";
 
 const ICON: Record<SearchType, typeof User> = {
@@ -67,9 +69,6 @@ export function CommandPalette({ allowedScreens = [] }: { allowedScreens?: strin
         e.preventDefault();
         setOpen((o) => !o);
         reset();
-      } else if (e.key === "Escape") {
-        setOpen(false);
-        reset();
       }
     };
     const onOpen = () => {
@@ -84,10 +83,14 @@ export function CommandPalette({ allowedScreens = [] }: { allowedScreens?: strin
     };
   }, [reset]);
 
-  // Focus only — no setState — so the effect can't cascade.
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
+  // A modal (useModal): Escape closes, the focus starts in the search field (its first
+  // focusable), stays inside and goes back to where it was.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    reset();
+  }, [reset]);
+  useModal(open, close, panelRef);
 
   // All state updates happen inside the (async) timeout, never synchronously
   // in the effect body.
@@ -153,9 +156,17 @@ export function CommandPalette({ allowedScreens = [] }: { allowedScreens?: strin
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[14vh]" role="dialog" aria-modal="true">
-      <button type="button" aria-hidden tabIndex={-1} onClick={() => { setOpen(false); reset(); }} className="absolute inset-0 bg-black/50 backdrop-blur-sm motion-safe:animate-overlay-in" />
-      <div className="glass-strong relative w-full max-w-lg overflow-hidden rounded-2xl border border-white/15 shadow-2xl motion-safe:animate-dialog-in">
+    <Portal>
+    <div className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-[14vh]">
+      <button type="button" aria-hidden tabIndex={-1} onClick={close} className="absolute inset-0 bg-black/50 backdrop-blur-sm motion-safe:animate-overlay-in" />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("placeholder")}
+        tabIndex={-1}
+        className="glass-strong relative w-full max-w-lg overflow-hidden rounded-2xl border border-white/15 shadow-2xl outline-none motion-safe:animate-dialog-in"
+      >
         <div className="flex items-center gap-2 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
@@ -164,6 +175,7 @@ export function CommandPalette({ allowedScreens = [] }: { allowedScreens?: strin
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onInputKey}
             placeholder={t("placeholder")}
+            aria-label={t("placeholder")}
             className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
         </div>
@@ -239,5 +251,6 @@ export function CommandPalette({ allowedScreens = [] }: { allowedScreens?: strin
         </div>
       </div>
     </div>
+    </Portal>
   );
 }

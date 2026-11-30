@@ -231,7 +231,7 @@ export function MembersAdmin({
                   <button
                     type="button"
                     onClick={() => toggle(m.membershipId)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground max-md:min-h-11"
                     aria-expanded={isOpen}
                   >
                     {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
