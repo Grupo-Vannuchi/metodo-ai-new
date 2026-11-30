@@ -95,10 +95,11 @@ function onKeyDown(e: KeyboardEvent) {
 /**
  * Accessible modal behavior for an open overlay whose panel is `ref` (render
  * the overlay through <Portal>): Escape closes; Tab and Shift+Tab cycle inside
- * the panel; on open the focus moves to the first focusable element (or the
- * panel), and on close it returns to whatever had it before, or to the page's
- * content if that element is gone; while open, the page doesn't scroll and
- * the rest of <body> is inert. Stacks: only the topmost modal reacts.
+ * the panel; on open the focus moves to the element marked `data-autofocus`,
+ * else the first focusable one (or the panel), and on close it returns to
+ * whatever had it before, or to the page's content if that element is gone;
+ * while open, the page doesn't scroll and the rest of <body> is inert.
+ * Stacks: only the topmost modal reacts.
  */
 export function useModal(open: boolean, onClose: () => void, ref: RefObject<HTMLElement | null>) {
   // Latest onClose without re-running the effect (which would steal the focus back).
@@ -122,7 +123,8 @@ export function useModal(open: boolean, onClose: () => void, ref: RefObject<HTML
     if (stack.length === 0) document.addEventListener("keydown", onKeyDown);
     stack.push(entry);
     sync();
-    (focusables(panel)[0] ?? panel).focus();
+    // `data-autofocus` picks the starting element (e.g. a confirm's main button); else the first focusable.
+    (panel.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(panel)[0] ?? panel).focus();
 
     return () => {
       const wasTop = stack[stack.length - 1] === entry;
@@ -130,8 +132,10 @@ export function useModal(open: boolean, onClose: () => void, ref: RefObject<HTML
       if (stack.length === 0) document.removeEventListener("keydown", onKeyDown);
       sync();
       if (!wasTop) return;
-      const back = entry.previous?.isConnected ? entry.previous : document.getElementById("conteudo");
+      const back = entry.previous?.isConnected ? entry.previous : null;
       back?.focus();
+      // Gone, or no longer focusable (hidden meanwhile): the page's content, never <body>.
+      if (!back || document.activeElement !== back) document.getElementById("conteudo")?.focus();
     };
   }, [open, ref]);
 }

@@ -566,7 +566,10 @@ export function InboxClient({
         onClick={(e) => openMenuAt(e.currentTarget, c.id)}
         aria-label={t("conversationActions", { name: displayName(c) })}
         aria-haspopup="dialog"
-        className="absolute right-2 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg bg-card/90 text-muted-foreground transition-colors hover:text-foreground md:invisible md:size-8 md:group-focus-within/conv:visible md:group-hover/conv:visible"
+        aria-expanded={menu?.conversationId === c.id}
+        // Transparent (not `invisible`) on a computer until hover or focus: a hidden element can't take the
+        // focus back when its menu, or a dialog opened from it, closes.
+        className="absolute right-2 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg bg-card/90 text-muted-foreground transition hover:text-foreground md:size-8 md:opacity-0 md:group-focus-within/conv:opacity-100 md:group-hover/conv:opacity-100 md:aria-expanded:opacity-100"
       >
         <MoreVertical className="size-4" />
       </button>
@@ -831,9 +834,10 @@ export function InboxClient({
                   return (
                     <div
                       key={m.id}
-                      // Focusable, so a tap (or Tab) shows the reply/react bar, which
-                      // otherwise only appeared on mouse hover (focus-within below).
-                      tabIndex={0}
+                      // Focusable by a tap or click (not by Tab, so a long thread isn't
+                      // hundreds of tab stops), which shows the reply/react bar through
+                      // focus-within below; before, it only appeared on mouse hover.
+                      tabIndex={-1}
                       className={cn(
                         "group/msg flex max-w-[75%] flex-col gap-1 rounded-2xl",
                         out ? "items-end self-end" : "items-start self-start",
@@ -1139,8 +1143,9 @@ export function InboxClient({
             aria-modal="true"
             aria-label={t("conversationActions", { name: displayName(menuConvo) })}
             tabIndex={-1}
-            style={{ left: menu.x, top: menu.y }}
-            className="absolute w-60 overflow-hidden rounded-xl border border-border bg-card py-1 text-sm shadow-xl outline-none motion-safe:animate-dialog-in"
+            // Never past the bottom of the screen, even if the menu grows: it scrolls instead.
+            style={{ left: menu.x, top: menu.y, maxHeight: `calc(100dvh - ${menu.y + 8}px)` }}
+            className="absolute w-60 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card py-1 text-sm shadow-xl outline-none motion-safe:animate-dialog-in"
           >
             <button type="button" onClick={() => void onPin(menuConvo)} className={MENU_ITEM}>
               {menuConvo.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
