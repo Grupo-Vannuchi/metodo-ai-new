@@ -25,7 +25,7 @@ export function DeleteButton({
       type="button"
       aria-label={label ?? t("delete")}
       onClick={(e) => deleteWithUndo({ action, rowFrom: e.currentTarget })}
-      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-red-600"
+      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 max-md:size-11 max-md:shrink-0 max-md:justify-center"
     >
       <Trash2 className="size-4" />
     </button>

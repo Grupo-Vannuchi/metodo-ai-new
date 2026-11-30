@@ -122,6 +122,7 @@ export function TimeOffList({ rows }: { rows: TimeOffListItem[] }) {
       <ul className="flex flex-col gap-2 md:hidden">
         {rows.map((r) => {
           const Icon = TYPE_ICON[r.type] ?? CalendarOff;
+          const rowActions = actions(r);
           return (
             <li key={r.id} className="rounded-xl border border-border bg-card p-4">
               <div className="flex items-start justify-between gap-3">
@@ -143,7 +144,7 @@ export function TimeOffList({ rows }: { rows: TimeOffListItem[] }) {
                 </span>
                 <span className="tabular-nums">{t("timeOff.dayCount", { count: r.days })}</span>
               </p>
-              {actions(r) ? <div className="mt-2">{actions(r)}</div> : null}
+              {rowActions ? <div className="mt-2">{rowActions}</div> : null}
             </li>
           );
         })}

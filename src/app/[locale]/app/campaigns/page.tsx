@@ -34,12 +34,12 @@ export default async function CampaignsPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t("title")}</h1>
           <p className="mt-1 text-muted-foreground">{t("subtitle")}</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href="/app/campaigns/templates" className={buttonVariants({ variant: "outline" })}>
             <FileText className="size-4" />
             {t("templates")}
@@ -56,7 +56,30 @@ export default async function CampaignsPage({
           {t("empty")}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <>
+        {/* Phone: one card per campaign (the table's status and delete were off screen). */}
+        <ul className="flex flex-col gap-2 md:hidden">
+          {campaigns.map((c) => (
+            <li key={c.id} className="rounded-xl border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <Link href={`/app/campaigns/${c.id}`} className="min-w-0 font-medium hover:underline">
+                  {c.name}
+                </Link>
+                <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", statusStyles[c.status])}>
+                  {t(`statusLabel.${c.status}`)}
+                </span>
+              </div>
+              <div className="mt-1 flex items-center justify-between gap-2 text-sm text-muted-foreground">
+                <span>
+                  {CHANNEL_META[c.channel as ChannelKey]?.label ?? c.channel} · {t("recipients")}: {c._count.recipients}
+                </span>
+                <DeleteButton action={deleteCampaign.bind(null, c.id)} />
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <div className="overflow-x-auto rounded-xl border border-border bg-card max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border text-muted-foreground">
               <tr>
@@ -92,6 +115,7 @@ export default async function CampaignsPage({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

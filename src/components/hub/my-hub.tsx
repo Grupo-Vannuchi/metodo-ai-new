@@ -122,7 +122,7 @@ export function MyHub({
               selectDay(stats.overdue > 0 ? null : todayKey);
               setTab(stats.overdue > 0 ? "tasks" : "agenda");
             }}
-            className="shrink-0 font-medium underline underline-offset-2"
+            className="shrink-0 font-medium underline underline-offset-2 max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:items-center"
           >
             {t("alertReview")}
           </button>

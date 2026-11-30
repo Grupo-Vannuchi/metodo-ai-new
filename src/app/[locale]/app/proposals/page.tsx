@@ -71,7 +71,34 @@ export default async function ProposalsPage({
           {t("empty")}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <>
+        {/* Phone: one card per proposal, the whole card a link (the table's columns were off screen). */}
+        <ul className="flex flex-col gap-2 md:hidden">
+          {proposals.map((p) => (
+            <li key={p.id}>
+              <Link href={`/app/proposals/${p.id}`} className="block rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    {p.code ? <p className="text-xs tabular-nums text-muted-foreground">{p.code}</p> : null}
+                    <p className="font-medium">{p.title}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {[p.clientCompany, p.clientName].filter(Boolean).join(" · ") || "—"}
+                    </p>
+                  </div>
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", STATUS_STYLE[p.status])}>
+                    {t(`status.${p.status}`)}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+                  <span className="text-muted-foreground">{fmtDate(p.createdAt)}</span>
+                  <span className="font-semibold tabular-nums text-brand">{formatBRL(p.total)}</span>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+
+        <div className="overflow-x-auto rounded-xl border border-border bg-card max-md:hidden">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-border text-muted-foreground">
               <tr>
@@ -94,7 +121,10 @@ export default async function ProposalsPage({
                     <div className="flex flex-col">
                       <span className="font-medium">
                         {p.code ? <span className="mr-2 text-xs tabular-nums text-muted-foreground">{p.code}</span> : null}
-                        {p.title}
+                        {/* A real link: the row's click is mouse-only. */}
+                        <Link href={`/app/proposals/${p.id}`} className="hover:underline">
+                          {p.title}
+                        </Link>
                       </span>
                     </div>
                   </td>
@@ -118,6 +148,7 @@ export default async function ProposalsPage({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );
