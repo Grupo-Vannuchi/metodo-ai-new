@@ -175,7 +175,7 @@
       "expired": "Este convite expirou.",
       "seat_limit": "A organização atingiu o limite de assentos.",
       "rate_limited": "Muitas tentativas. Aguarde um minuto e tente de novo.",
-      "signup_limited": "Muitos cadastros a partir desta conexão. Tente de novo daqui a uma hora.",
+      "signup_limited": "Muitos cadastros agora. Tente de novo daqui a uma hora.",
       "already_in_team": "Você já faz parte de uma equipe. Saia dela (em Configurações) antes de aceitar este convite.",
       "wrong_password": "Senha incorreta.",
       "set_password_first": "Esta conta entra só com Google ou Microsoft. Crie uma senha em \"Esqueci a senha\" e abra o convite de novo.",

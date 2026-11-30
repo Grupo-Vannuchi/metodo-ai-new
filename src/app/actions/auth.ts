@@ -9,7 +9,7 @@ import { slugify } from "@/lib/slug";
 import { createDefaultPipeline } from "@/lib/default-pipeline";
 import { coreProfileData } from "@/lib/profile";
 import { makeRateLimiter } from "@/lib/ratelimit";
-import { clientIp, ipLimitKey } from "@/lib/client-ip";
+import { clientIpForLimit, ipLimitKey } from "@/lib/client-ip";
 import { findUserIdByEmail, isEmailTaken } from "@/lib/user-email";
 import { sendVerificationEmail } from "@/lib/auth-email";
 import { loginSchema, signupSchema } from "@/lib/validations/auth";
@@ -128,7 +128,7 @@ export async function signup(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const ip = await clientIp();
+  const ip = await clientIpForLimit("signup");
   const perIp = makeRateLimiter("signup-ip", SIGNUP_PER_IP, HOUR);
   if (perIp && ip && !(await perIp.limit(ipLimitKey(ip))).success) {
     return { error: "signup_limited" };

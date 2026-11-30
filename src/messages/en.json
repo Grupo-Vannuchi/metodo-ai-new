@@ -175,7 +175,7 @@
       "expired": "This invitation has expired.",
       "seat_limit": "The organization has reached its seat limit.",
       "rate_limited": "Too many attempts. Wait a minute and try again.",
-      "signup_limited": "Too many sign-ups from this connection. Try again in an hour.",
+      "signup_limited": "Too many sign-ups right now. Try again in an hour.",
       "already_in_team": "You already belong to a team. Leave it (in Settings) before accepting this invite.",
       "wrong_password": "Wrong password.",
       "set_password_first": "This account signs in only with Google or Microsoft. Create a password at \"Forgot password\" and open the invite again.",

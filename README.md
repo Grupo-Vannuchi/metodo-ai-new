@@ -523,7 +523,8 @@ Os que impedem o nosso domínio de virar remetente de e-mail em massa (desde 30/
   criadas por hora no site inteiro (`signup-all`, contado só quando a conta seria criada). O IP é o que a CDN da
   Hostinger repassa: `X-Real-IP` ou a **última** entrada do `X-Forwarded-For` (`src/lib/client-ip.ts`); o IPv6
   conta pela rede /64. Quem chama o servidor direto, sem passar pela CDN, consegue inventar esse IP; por isso existe
-  o teto geral, que não depende dele;
+  o teto geral, que não depende dele. Se o log mostrar `[client-ip] signup: no visitor IP…` (no máximo uma vez por
+  minuto), a CDN deixou de mandar os dois cabeçalhos e o limite por IP está desligado: só o teto geral vale;
 - **convite:** 20 e-mails de convite por hora por empresa, novos e reenvios juntos (`invite`);
 - **troca de e-mail:** 5 tentativas por usuário a cada 10 minutos, contadas antes de conferir a senha
   (`email-change`), porque cada tentativa testa uma senha e manda um link para um endereço qualquer.

@@ -26,6 +26,22 @@ export async function clientIp(): Promise<string | null> {
   return clientIpFrom(await headers());
 }
 
+let lastNoIpWarn = 0;
+
+/**
+ * `clientIp()` for a per-IP limit. Without an IP that limit is off, which would
+ * otherwise go unnoticed (say, the CDN stops sending the headers), so it says so
+ * in the log at most once a minute, never with the header values.
+ */
+export async function clientIpForLimit(scope: string): Promise<string | null> {
+  const ip = await clientIp();
+  if (!ip && Date.now() - lastNoIpWarn > 60_000) {
+    lastNoIpWarn = Date.now();
+    console.warn(`[client-ip] ${scope}: no visitor IP in X-Real-IP / X-Forwarded-For, the per-IP limit is off`);
+  }
+  return ip;
+}
+
 /**
  * The key a per-IP limit counts under. IPv4 as is. IPv6 by its /64 network,
  * because one connection usually gets a whole /64 and could rotate addresses
