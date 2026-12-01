@@ -1,4 +1,5 @@
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { getContactRows, getGroupRows } from "@/lib/whatsapp/export";
 import { exportResponse, parseFormat, type ExportTable } from "@/lib/export/table";
 
@@ -11,6 +12,7 @@ const HEADERS = ["Nome", "Número"];
 export async function GET(req: Request) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
+  if (!canUseScreen(ctx, "inbox")) return new Response("Forbidden", { status: 403 });
 
   const url = new URL(req.url);
   const type = url.searchParams.get("type") === "group" ? "group" : "contacts";

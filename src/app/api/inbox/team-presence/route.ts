@@ -1,4 +1,5 @@
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -19,6 +20,7 @@ const TYPING_MS = 6_000;
 export async function POST(req: Request) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
+  if (!canUseScreen(ctx, "inbox")) return new Response("Forbidden", { status: 403 });
 
   let chatId: string | null = null;
   let typing = false;
