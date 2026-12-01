@@ -318,6 +318,16 @@ continuam como vieram); a recusa de upload pelo tamanho declarado
 ([src/lib/storage/local-path.ts](../../src/lib/storage/local-path.ts)): outra empresa é 403, e `..`, `.`, pedaço vazio
 ou com barra não saem da pasta da empresa. Rode sempre que mexer nesses arquivos.
 
+`npm run check:private-files` cobre os cabeçalhos e a leitura de endereço antigo dos arquivos privados
+([src/lib/storage/file-headers.ts](../../src/lib/storage/file-headers.ts), em
+[scripts/check-private-files.ts](../../scripts/check-private-files.ts)), funções puras, sem banco, rede nem `.env`.
+`inline` só para PDF e os quatro tipos de imagem, e só quando a rota pede; tipo que o navegador abriria como página
+vira download; `nosniff`, `no-store`, `no-referrer`; `default-src 'none'; sandbox` em tudo, menos no PDF aberto na
+aba, que leva só `frame-ancestors 'self'`; nome com acento e aspas no `Content-Disposition`. E a leitura do caminho
+de uma URL pública antiga para o comando de mudança: só a origem exata do próprio projeto Supabase e o
+`/api/media/`, nunca outro projeto com o mesmo formato, e nunca com `%`, `?`, `#`, `\`, `..`, `.` ou pedaço vazio.
+Rode sempre que mexer nesse arquivo ou em [src/lib/storage/serve.ts](../../src/lib/storage/serve.ts).
+
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))
 contra um Redis falso da Upstash em 127.0.0.1 (o protocolo REST, inclusive o `/pipeline` que o cliente usa
 sozinho). Dentro do limite passa, acima bloqueia, cada identificador tem a própria contagem, e o Redis só vê o

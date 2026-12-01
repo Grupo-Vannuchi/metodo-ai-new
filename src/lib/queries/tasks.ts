@@ -190,7 +190,7 @@ export async function getTask(organizationId: string, id: string) {
       checklist: { orderBy: [{ order: "asc" }, { createdAt: "asc" }], select: { id: true, text: true, done: true } },
       attachments: {
         orderBy: { createdAt: "desc" },
-        select: { id: true, name: true, mime: true, size: true, url: true, createdAt: true },
+        select: { id: true, name: true, mime: true, size: true, createdAt: true },
       },
     },
   });

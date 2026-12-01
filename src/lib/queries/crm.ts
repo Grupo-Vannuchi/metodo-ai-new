@@ -369,6 +369,6 @@ export async function listOpportunityAttachments(organizationId: string, opportu
   return db.opportunityAttachment.findMany({
     where: { opportunityId },
     orderBy: { createdAt: "desc" },
-    select: { id: true, name: true, mime: true, size: true, url: true, createdAt: true },
+    select: { id: true, name: true, mime: true, size: true, createdAt: true },
   });
 }

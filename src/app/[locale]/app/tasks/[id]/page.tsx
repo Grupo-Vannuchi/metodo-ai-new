@@ -110,7 +110,7 @@ export default async function TaskViewPage({
         status={task.status as "TODO" | "IN_PROGRESS" | "DONE"}
         progress={task.progress}
         checklist={task.checklist}
-        attachments={task.attachments.map((a) => ({ id: a.id, name: a.name, mime: a.mime, size: a.size, url: a.url }))}
+        attachments={task.attachments.map((a) => ({ id: a.id, name: a.name, mime: a.mime, size: a.size }))}
       />
     </div>
   );

@@ -2,7 +2,8 @@ import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
-import { putMedia } from "@/lib/storage/blob";
+import { putPrivate } from "@/lib/storage/blob";
+import { canUseScreen } from "@/lib/access";
 import { declaredTooLarge } from "@/lib/http/upload-size";
 
 export const runtime = "nodejs";
@@ -29,12 +30,13 @@ const ALLOWED = new Set([
 ]);
 
 /**
- * Upload a file attachment to a proposal. Bytes go straight to object storage
- * (Supabase/local) — never Postgres; only the metadata + URL is stored.
+ * Upload a file attachment to a proposal. Bytes go to PRIVATE storage (putPrivate)
+ * and the row keeps a `private:` reference, served only by the `[attachmentId]` route, which checks the screen.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
+  if (!canUseScreen(ctx, "proposals")) return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
 
   const { id } = await params;
   const db = tenantDb(ctx.organizationId);
@@ -65,7 +67,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const key = `proposals/${id}/${randomUUID()}-${safeName}`;
 
   try {
-    const stored = await putMedia(key, buffer, mime);
+    const stored = await putPrivate(key, buffer, mime);
     const attachment = await db.proposalAttachment.create({
       data: {
         organizationId: ctx.organizationId,
@@ -73,10 +75,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         name: (file.name || safeName).slice(0, 200),
         mime,
         size: stored.size,
-        url: stored.url,
+        url: stored.ref,
         uploadedById: ctx.userId,
       },
-      select: { id: true, name: true, mime: true, size: true, url: true, createdAt: true },
+      select: { id: true, name: true, mime: true, size: true, createdAt: true },
     });
     revalidatePath(`/app/proposals/${id}`);
     return Response.json({ ok: true, attachment });

@@ -6,7 +6,7 @@ import { LIMITS } from "@/config/limits";
 import { monthStart } from "@/lib/queries/email-broadcasts";
 import { composeEmail } from "./compose";
 import { formatFrom } from "./render";
-import { readMedia } from "@/lib/storage/blob";
+import { readMedia, readPrivateBytes } from "@/lib/storage/blob";
 import { platformResendKey } from "./platform";
 import { isSenderAllowed } from "./sender-domain";
 import { MAX_ATTACHMENTS_BYTES, attachmentContentType, checkAttachments, parseAttachments } from "./attachments";
@@ -23,6 +23,18 @@ import {
 import { microsoftAdapter } from "./microsoft/adapter";
 import { googleAdapter } from "./google/adapter";
 import { smtpAdapter } from "./smtp/adapter";
+
+/**
+ * A send's attachment bytes. From private storage; a file that is not there (uploaded before 01/12/2026 and not
+ * moved yet by /api/cron/private-attachments) from the public bucket. An ERROR from private storage is not "not
+ * there": it throws, and the send pauses as attachment_unavailable instead of quietly reading the public copy.
+ * The key was already checked against the send's company (checkAttachments).
+ */
+async function readAttachmentBytes(key: string): Promise<Buffer> {
+  const stored = await readPrivateBytes(`private:${key}`);
+  if (stored) return stored;
+  return readMedia(key);
+}
 
 /**
  * Mass e-mail dispatcher. Runs as SYSTEM (raw Prisma, organizationId explicit
@@ -212,7 +224,7 @@ export async function runEmailBroadcast(
     for (const a of attachments) {
       let data: Buffer;
       try {
-        data = await readMedia(a.key);
+        data = await readAttachmentBytes(a.key);
       } catch (e) {
         console.error("[email] attachment read failed", a.key, e);
         await pause("attachment_unavailable", a.filename);

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
@@ -438,7 +439,7 @@ export async function deleteChecklistItem(itemId: string): Promise<TaskResult> {
 /** Remove a task attachment (row + stored bytes). Upload is the API route. */
 export async function deleteTaskAttachment(attachmentId: string): Promise<TaskResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "tasks")) return { ok: false, error: "unauthorized" };
   try {
     const db = tenantDb(ctx.organizationId);
     const att = await db.taskAttachment.findFirst({ where: { id: attachmentId }, select: { url: true } });

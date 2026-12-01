@@ -880,6 +880,7 @@
       "delete": "Excluir",
       "hint": "Documentos e imagens, até 10 MB. Máximo de 20 arquivos.",
       "error": {
+        "forbidden": "Você não tem permissão para anexar arquivos aqui.",
         "size": "Arquivo acima de 10 MB.",
         "type": "Tipo de arquivo não permitido.",
         "count": "Limite de 20 arquivos atingido.",
@@ -1997,6 +1998,7 @@
       "delete": "Excluir",
       "hint": "Documentos e imagens, até 10 MB. Máximo de 20 arquivos.",
       "error": {
+        "forbidden": "Você não tem permissão para anexar arquivos aqui.",
         "size": "Arquivo acima de 10 MB.",
         "type": "Tipo de arquivo não permitido.",
         "count": "Limite de 20 arquivos atingido.",
