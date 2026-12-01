@@ -33,8 +33,8 @@ sai por uma rota que confere login, empresa e a permissão da tela.
   fotos de perfil (`avatars/…`) continuam públicas: quem recebe o e-mail ou a proposta precisa abri-las.
 - As mídias das conversas do WhatsApp (`whatsapp/…`, `inbox/…`, `team/…`): é outro projeto, porque cada
   mensagem renderiza a mídia direto na tela.
-- As outras actions de oportunidade, proposta e tarefa que conferem só a sessão: o reforço geral de permissão
-  por tela segue como pendência do README §10 ("Gating cross-módulo server-side").
+- As outras actions de oportunidade, proposta e tarefa que conferem só a sessão: ficam para o **PR seguinte**,
+  próprio, no padrão do #298 (`canUseScreen` em cada action), combinado com o auditor em 01/12/2026.
 
 ## Desenho
 
@@ -51,7 +51,9 @@ sai por uma rota que confere login, empresa e a permissão da tela.
 Duas partes:
 
 - `src/lib/storage/file-headers.ts` (novo, puro): `privateFileHeaders({ name, mime, inline })` monta os cabeçalhos,
-  e `legacyMediaPathname(url, supabaseUrl)` tira o caminho de uma URL pública antiga (ou devolve `null`);
+  e `legacyMediaPathname(url, supabaseUrl)` tira o caminho de uma URL pública antiga (ou devolve `null`). Ela aceita
+  só o prefixo público do **próprio** projeto (`<SUPABASE_URL>/storage/v1/object/public/media/`, com a origem
+  comparada exatamente) e o `/api/media/` local; depois de decodificar, recusa `..`, `.`, pedaço vazio e `\`;
 - `src/lib/storage/serve.ts` (novo, servidor): `privateFileResponse(ref, { name, mime, inline })` chama o
   `readPrivate` e devolve 404 quando ele dá `null`, ou 200 com os cabeçalhos acima.
 
@@ -64,9 +66,10 @@ Os cabeçalhos:
   `image/webp`, e só quando o chamador pede `inline`; o resto é `attachment`, com o nome original (o mesmo
   `contentDisposition` do RH, que passa a morar aqui);
 - `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store` e `Referrer-Policy: no-referrer`;
-- `Content-Security-Policy: default-src 'none'; sandbox` no `attachment` e nas imagens. O PDF em `inline` vai sem
-  `sandbox`, porque o leitor de PDF do Chrome não abre dentro de um documento em sandbox; ele não roda script na
-  nossa origem.
+- `Content-Security-Policy: default-src 'none'; sandbox` no `attachment` e nas imagens. O PDF em `inline` leva só
+  `frame-ancestors 'self'`: com `default-src` ou `sandbox`, algumas versões do Chrome mostram o leitor de PDF
+  bloqueado. Os leitores de PDF (PDFium, PDFKit, pdf.js) não dão ao script do PDF acesso à nossa origem, e o
+  `application/pdf` com `nosniff` nunca vira HTML. O `frame-ancestors` impede outro site de emoldurar o arquivo.
 
 A rota do RH (`/api/hr/documents/[id]`) passa a usar o mesmo ajudante, sempre como `attachment`, como hoje.
 
@@ -78,7 +81,8 @@ A rota do RH (`/api/hr/documents/[id]`) passa a usar o mesmo ajudante, sempre co
 | `GET /api/proposals/[id]/attachments/[attachmentId]` | `proposals` | `proposalAttachment` com `{ id: attachmentId, proposalId: id }` |
 | `GET /api/tasks/[id]/attachments/[attachmentId]` | `tasks` | `taskAttachment` com `{ id: attachmentId, taskId: id }` |
 
-Cada rota: 401 sem sessão; 403 sem `canUseScreen(ctx, tela)`; a linha pelo `tenantDb` (outra empresa dá 404);
+Cada rota: 401 sem sessão; 403 sem `canUseScreen(ctx, tela)`, **antes** de procurar a linha (para não confirmar
+a existência do id a quem não tem a tela); a linha pelo `tenantDb` (outra empresa dá 404);
 `privateFileResponse(linha.url, { name, mime, inline: true })`. Sem referência `private:`, 404: a rota nunca
 redireciona para a URL guardada (regra do guia 05).
 
@@ -103,9 +107,14 @@ redireciona para a URL guardada (regra do guia 05).
 `dispatch.ts` lê cada anexo com `readAttachmentBytes(key)`, uma função do próprio despachante (o
 `attachments.ts` é puro e também é usado pela tela, então não importa o storage):
 
+0. a checagem de hoje continua antes de tudo: a chave precisa começar com `email-attachments/<org>/` da empresa do
+   envio (`checkAttachments`, `attachments.ts`);
 1. `readPrivateBytes("private:" + key)`;
-2. se `null`, `readMedia(key)` no bucket público, que é o caminho dos 5 antigos enquanto o comando não roda;
-3. se os dois falham, o mesmo `attachment_unavailable` de hoje.
+2. só se ele disser que o arquivo **não existe** (404 do Supabase ou arquivo ausente no disco), `readMedia(key)` no
+   bucket público, que é o caminho dos 5 antigos enquanto o comando não roda. Um **erro** do privado (Supabase fora,
+   tempo esgotado) não cai no público: vira `attachment_unavailable`, para uma falha passageira não esconder que o
+   comando ainda não rodou. Por isso o `readPrivateBytes` distingue "não existe" (`null`) de erro (exceção);
+3. se o público também falha, o mesmo `attachment_unavailable` de hoje.
 
 O passo 2 sai num PR pequeno, depois que o comando responder 0 restantes em produção.
 
@@ -115,7 +124,9 @@ Protegido por `isCronAuthorized` (401 sem o `CRON_SECRET`), como os outros crons
 
 - `GET`: só conta e não grava nada. Responde
   `{ opportunity, proposal, task, email }`, cada um com `{ pending }`.
-- `POST`: move. Responde, por tipo, `{ pending, moved, failed }`.
+- `POST?confirm=1`: move. Responde, por tipo, `{ pending, moved, failed }`. Sem `confirm=1`, 400, para um `curl`
+  sem querer não mover nada.
+- Não é agendado: no guia 05 e no README, a linha dele diz "manual, uma vez só, sai no PR seguinte".
 
 Para cada linha de oportunidade, proposta e tarefa cuja `url` não começa com `private:`:
 
@@ -146,7 +157,7 @@ No README (crons), com o comando pronto:
 
 ```bash
 curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://metodotia.com/api/cron/private-attachments
-curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://metodotia.com/api/cron/private-attachments
+curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "https://metodotia.com/api/cron/private-attachments?confirm=1"
 ```
 
 Primeiro o `GET`. Se os números baterem com a consulta de 01/12 (2 e 5), o `POST`. Depois, a mesma consulta no SQL
@@ -172,8 +183,12 @@ No servidor local (`npm run dev`), com dados só no Postgres local, apagados no 
 6. o despachante lê um anexo privado e um antigo (o fallback).
 
 Além disso, as cinco checagens do `CLAUDE.md` e um `npm run check:private-files` puro (sem banco, rede nem `.env`)
-para `privateFileHeaders` (inline só nos cinco tipos, nome com acento e aspas, tipo perigoso vira download) e para
-`legacyMediaPathname` (URL do Supabase, `/api/media/`, outro host, `..`).
+para `privateFileHeaders` (inline só nos cinco tipos, nome com acento e aspas, tipo perigoso vira download, PDF
+inline só com `frame-ancestors`) e para `legacyMediaPathname` (URL do próprio projeto, `/api/media/`, URL de
+**outro** projeto Supabase com o mesmo formato dá `null`, `..` e `\` codificados dão `null`).
+
+O PDF inline é conferido num navegador de verdade (Chrome de automação, com a autorização do Eduardo), não só
+pelo status 200.
 
 ## Documentação
 
