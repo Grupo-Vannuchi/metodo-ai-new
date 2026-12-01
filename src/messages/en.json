@@ -362,6 +362,7 @@
       "supplyClientEquipment": "Client equipment",
       "supplyRegistries": "Registries",
       "suppliers": "Suppliers",
+      "obras": "Construction",
       "loja": "Store",
       "connections": "Connections",
       "settings": "Settings",
@@ -372,6 +373,7 @@
         "finance": "Finance",
         "hr": "People",
         "supplies": "Supplies",
+        "obras": "Construction",
         "system": "System"
       },
       "signOut": "Sign out",

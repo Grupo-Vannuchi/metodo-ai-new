@@ -362,6 +362,7 @@
       "supplyClientEquipment": "Equip. de clientes",
       "supplyRegistries": "Cadastros",
       "suppliers": "Fornecedores",
+      "obras": "Obras",
       "loja": "Loja",
       "connections": "Conexões",
       "settings": "Configurações",
@@ -372,6 +373,7 @@
         "finance": "Financeiro",
         "hr": "Pessoas",
         "supplies": "Suprimentos",
+        "obras": "Obras",
         "system": "Sistema"
       },
       "signOut": "Sair",

@@ -70,16 +70,21 @@ em **todas** as empresas da conta que o tinham instalado.
 
 Não existe um terceiro lugar gateando alguma coisa. É sempre um destes três arquivos (mais a liberação temporária do WhatsApp oficial, descrita em "Como o gating se compõe"):
 
-- **[src/config/modules.ts](../../src/config/modules.ts)** — o registro dos módulos. Hoje **9**:
-  `crm`, `finance`, `hr`, `supplies`, `marketing`, `inbox`, `ia`, `tasks`, `downloader`
+- **[src/config/modules.ts](../../src/config/modules.ts)** — o registro dos módulos. Hoje **10**:
+  `crm`, `finance`, `hr`, `supplies`, `obras`, `marketing`, `inbox`, `ia`, `tasks`, `downloader`
   (`ModuleId`, linha 25). Cada `ModuleDef` carrega as telas que o módulo libera (`screens`), as
   features que desbloqueia (`unlocks`) e dependências obrigatórias (`dependsOn`). As funções
   exportadas — `hasModule`, `hasFeatureByModules`, `assertFeatureByModules`, `availableScreens`
   — são a única forma correta de perguntar "esta empresa tem X".
+  **Módulo em prévia.** `preview: true` tira o módulo do site, das boas-vindas, da Loja e dos pacotes (o
+  "Completo" soma só os módulos prontos), e `installModule`/`applyPreset`/`completeOnboarding` recusam instalar,
+  exceto nas empresas de `PREVIEW_MODULES_ORG_IDS` (leitor único: [src/lib/modules/preview.ts](../../src/lib/modules/preview.ts);
+  a pergunta pura é `isModuleOffered`). Hoje só Obras. Quando o módulo ficar pronto, tire a flag. Uma empresa que já
+  instalou continua usando se sair da lista: a trava é da vitrine e da instalação, não da tela.
 - **[src/config/screens.ts](../../src/config/screens.ts)** — as telas *gateáveis por template de
-  acesso*: `GATEABLE_SCREENS`, **17** hoje (`feed`, `crm`, `proposals`, `tasks`, `prospecting`,
+  acesso*: `GATEABLE_SCREENS`, **18** hoje (`feed`, `crm`, `proposals`, `tasks`, `prospecting`,
   `campaigns`, `email`, `emailInbox`, `inbox`, `inboxOficial`, `companies`, `contacts`, `connections`, `finance`,
-  `hr`, `supplies`, `downloader`). `dashboard` e `settings` não estão nessa lista porque são `ALWAYS_ALLOWED` —
+  `hr`, `supplies`, `obras`, `downloader`). `dashboard` e `settings` não estão nessa lista porque são `ALWAYS_ALLOWED` —
   nenhum template restringe o *acesso à tela*, todo membro autenticado chega lá. Isso não é o
   mesmo que "sem restrição nenhuma": o comentário-fonte em
   [src/config/screens.ts:5-7](../../src/config/screens.ts#L5-L7) registra que `settings` é

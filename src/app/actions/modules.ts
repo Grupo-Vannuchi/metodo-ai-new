@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getOrgContext, assertRole } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
-import { MODULE_BY_ID, MODULES, MODULE_PRESETS, type ModuleId } from "@/config/modules";
+import { MODULE_BY_ID, MODULES, MODULE_PRESETS, isModuleOffered, type ModuleId } from "@/config/modules";
+import { canUsePreviewModules } from "@/lib/modules/preview";
 
 /** Upsert a set of modules to ACTIVE in a company (install/preset/onboarding). */
 async function activateModules(db: ReturnType<typeof tenantDb>, organizationId: string, ids: string[]): Promise<void> {
@@ -48,6 +49,8 @@ export async function installModule(moduleId: string): Promise<ModuleActionResul
   if (!ctx.accountOwnerId) return { ok: false, error: "unknown" };
   const mod = MODULE_BY_ID[moduleId as ModuleId];
   if (!mod) return { ok: false, error: "invalid" };
+  // A module still being built is installed only by the companies in the preview list.
+  if (!isModuleOffered(mod, canUsePreviewModules(ctx.organizationId))) return { ok: false, error: "invalid" };
 
   try {
     const ids = [...new Set<string>([mod.id, ...mod.dependsOn])];
@@ -114,10 +117,14 @@ export async function applyPreset(presetId: string): Promise<ModuleActionResult>
   const preset = MODULE_PRESETS.find((p) => p.id === presetId);
   if (!preset) return { ok: false, error: "invalid" };
 
+  // Defense in depth: a preview module is never bought or installed through a package outside the preview list.
+  const previewAllowed = canUsePreviewModules(ctx.organizationId);
+  const ids = preset.modules.filter((id) => isModuleOffered(MODULE_BY_ID[id], previewAllowed));
+
   try {
-    await buyModules(ctx.accountOwnerId, preset.modules);
+    await buyModules(ctx.accountOwnerId, ids);
     const db = tenantDb(ctx.organizationId);
-    await activateModules(db, ctx.organizationId, preset.modules);
+    await activateModules(db, ctx.organizationId, ids);
     revalidatePath("/app/loja");
     revalidatePath("/app/settings/billing");
     revalidatePath("/app", "layout");
@@ -138,7 +145,11 @@ export async function completeOnboarding(moduleIds: string[]): Promise<ModuleAct
   } catch {
     return { ok: false, error: "forbidden" };
   }
-  const valid = [...new Set(moduleIds)].filter((id) => MODULE_BY_ID[id as ModuleId]);
+  const previewAllowed = canUsePreviewModules(ctx.organizationId);
+  const valid = [...new Set(moduleIds)].filter((id) => {
+    const m = MODULE_BY_ID[id as ModuleId];
+    return Boolean(m) && isModuleOffered(m, previewAllowed);
+  });
   try {
     if (valid.length > 0 && ctx.accountOwnerId) await buyModules(ctx.accountOwnerId, valid);
     const db = tenantDb(ctx.organizationId);

@@ -20,6 +20,7 @@ import {
   Workflow,
   Target,
   Boxes,
+  HardHat,
   Download,
   ChevronDown,
   ChevronRight,
@@ -57,11 +58,12 @@ type NavKey =
   | "supplyClientEquipment"
   | "supplyRegistries"
   | "suppliers"
+  | "obras"
   | "downloader"
   | "loja"
   | "settings";
 type Item = { href: string; key: NavKey; icon: typeof LayoutDashboard };
-type GroupKey = "general" | "crm" | "comms" | "finance" | "hr" | "supplies" | "system";
+type GroupKey = "general" | "crm" | "comms" | "finance" | "hr" | "supplies" | "obras" | "system";
 type Group = { key: GroupKey; items: Item[] };
 
 /** Nav items grouped into collapsible sections. */
@@ -109,6 +111,10 @@ const GROUPS: Group[] = [
     // The Supplies module is a single workspace: one entry, tabs inside it.
     key: "supplies",
     items: [{ href: "/app/supplies", key: "supplies", icon: Boxes }],
+  },
+  {
+    key: "obras",
+    items: [{ href: "/app/obras", key: "obras", icon: HardHat }],
   },
 ];
 

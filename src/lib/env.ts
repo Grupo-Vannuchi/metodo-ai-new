@@ -111,6 +111,10 @@ const serverSchema = z.object({
   // Organization ids, comma-separated, with NO limit of connected WhatsApp numbers (the Vannuchi group). Every other
   // company keeps LIMITS.whatsappNumbersLimit. Unset or empty = nobody. Reader: src/lib/whatsapp/numbers-limit.ts.
   WHATSAPP_UNLIMITED_NUMBERS_ORG_IDS: z.string().optional(),
+  // Organization ids, comma-separated, that see and may install the modules still being built (`preview: true` in
+  // src/config/modules.ts; today, Obras): the group's own companies. Unset or empty = nobody. Reader:
+  // src/lib/modules/preview.ts.
+  PREVIEW_MODULES_ORG_IDS: z.string().optional(),
   // Platform Google Places key (prospecting) — a single shared key so tenants
   // don't have to bring their own. Falls back to a per-tenant key when unset.
   GOOGLE_PLACES_API_KEY: z.string().optional(),

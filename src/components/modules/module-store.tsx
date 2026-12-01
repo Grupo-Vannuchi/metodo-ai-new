@@ -11,6 +11,7 @@ import {
   Sparkles,
   CheckSquare,
   Download,
+  HardHat,
   Boxes,
   Check,
   Plus,
@@ -35,6 +36,7 @@ import {
   MODULE_BY_ID,
   MODULE_DETAILS,
   monthlyTotal,
+  isModuleOffered,
   type ModuleDef,
   type ModuleId,
 } from "@/config/modules";
@@ -50,6 +52,7 @@ const ICONS: Record<string, LucideIcon> = {
   Sparkles,
   CheckSquare,
   Download,
+  HardHat,
 };
 
 /** Per-module visual identity for the featured banner. A real photo can replace
@@ -64,6 +67,7 @@ const THEME: Record<string, string> = {
   ia: "from-fuchsia-500 to-violet-600",
   tasks: "from-slate-500 to-slate-700",
   downloader: "from-red-500 to-rose-600",
+  obras: "from-yellow-500 to-amber-600",
 };
 
 type Tab = "modules" | "packages";
@@ -78,12 +82,15 @@ export function ModuleStore({
   installed,
   owned,
   canManage,
+  previewAllowed,
 }: {
   /** Modules ACTIVE in the CURRENT company. */
   installed: string[];
   /** Modules the ACCOUNT has purchased (billed once; installable in any company). */
   owned: string[];
   canManage: boolean;
+  /** Companies in PREVIEW_MODULES_ORG_IDS also see the modules still being built (installModule checks again). */
+  previewAllowed: boolean;
 }) {
   const t = useTranslations("loja");
   const router = useRouter();
@@ -200,7 +207,7 @@ export function ModuleStore({
 
       {tab === "modules" ? (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {MODULES.map((m) => (
+          {MODULES.filter((m) => isModuleOffered(m, previewAllowed)).map((m) => (
             <ModuleCard
               key={m.id}
               module={m}

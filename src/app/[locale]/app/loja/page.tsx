@@ -3,6 +3,7 @@ import { accountOwnedModuleIds } from "@/lib/queries/accounts";
 import { resolveLocale } from "@/i18n/routing";
 import { BackgroundImage } from "@/components/layout/background-image";
 import { ModuleStore } from "@/components/modules/module-store";
+import { canUsePreviewModules } from "@/lib/modules/preview";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,12 @@ export default async function LojaPage({ params }: { params: Promise<{ locale: s
     <>
       {/* Store backdrop: blurred corporate slideshow, like the login screen. */}
       <BackgroundImage className="opacity-60" />
-      <ModuleStore installed={ctx.modules} owned={owned} canManage={canManage} />
+      <ModuleStore
+        installed={ctx.modules}
+        owned={owned}
+        canManage={canManage}
+        previewAllowed={canUsePreviewModules(ctx.organizationId)}
+      />
     </>
   );
 }

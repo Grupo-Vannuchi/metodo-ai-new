@@ -11,6 +11,7 @@ import {
   Sparkles,
   CheckSquare,
   Download,
+  HardHat,
   Boxes,
   Plus,
   Loader2,
@@ -37,6 +38,7 @@ const ICONS: Record<string, LucideIcon> = {
   Sparkles,
   CheckSquare,
   Download,
+  HardHat,
 };
 
 /** Per-module gradient (mirrors the store banner) for a consistent identity. */
@@ -50,6 +52,7 @@ const THEME: Record<string, string> = {
   ia: "from-fuchsia-500 to-violet-600",
   tasks: "from-slate-500 to-slate-700",
   downloader: "from-red-500 to-rose-600",
+  obras: "from-yellow-500 to-amber-600",
 };
 
 export type BillingModule = {

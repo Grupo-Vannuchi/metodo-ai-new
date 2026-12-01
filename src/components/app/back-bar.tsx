@@ -37,6 +37,7 @@ const TOP_LEVEL = new Set([
   // Supplies is a single workspace: its section roots are tabs, not drill-ins,
   // so they carry no Back control (only new/edit/detail routes below them do).
   "/app/supplies",
+  "/app/obras",
   "/app/supplies/items",
   "/app/supplies/purchases",
   "/app/supplies/stock",
