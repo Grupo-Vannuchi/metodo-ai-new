@@ -10,6 +10,7 @@ import { uploadMedia } from "@/lib/whatsapp-cloud/meta-api";
 import { categorizeMetaError } from "@/lib/whatsapp-cloud/errors";
 import { mediaPayload } from "@/lib/whatsapp-cloud/payloads";
 import { callSend, recordOutbound } from "@/lib/whatsapp-cloud/send";
+import { declaredTooLarge } from "@/lib/http/upload-size";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,8 +21,6 @@ const TYPE_FOR: Record<OutboundKind, WhatsappCloudMessageType> = {
   audio: "AUDIO",
   document: "DOCUMENT",
 };
-
-const MULTIPART_OVERHEAD = 1024 * 1024;
 
 const fail = (status: number, error: string, detail?: string) =>
   Response.json({ ok: false, error, ...(detail ? { detail } : {}) }, { status });
@@ -38,8 +37,7 @@ export async function POST(req: Request) {
 
   // Recusa antes de ler o corpo: sem isso, um upload gigante seria todo
   // carregado na memória só para ser recusado depois (1 MB = folga do multipart).
-  const declared = Number(req.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD) return fail(400, "too_large");
+  if (declaredTooLarge(req, MAX_UPLOAD_BYTES)) return fail(400, "too_large");
 
   let file: File | null = null;
   let conversationId = "";

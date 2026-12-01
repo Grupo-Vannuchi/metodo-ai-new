@@ -4,6 +4,7 @@ import { getOrgContext } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
 import { putPrivate } from "@/lib/storage/blob";
 import { canUseScreen } from "@/lib/access";
+import { declaredTooLarge } from "@/lib/http/upload-size";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const count = await db.employeeDocument.count({ where: { employeeId: id } });
   if (count >= MAX_COUNT) return Response.json({ ok: false, error: "count" }, { status: 400 });
 
+  // Refused by the declared size before the body is read into memory (src/lib/http/upload-size.ts).
+  if (declaredTooLarge(req, MAX_SIZE)) return Response.json({ ok: false, error: "size" }, { status: 400 });
   let file: File | null = null;
   let expiresAt: string | null = null;
   try {

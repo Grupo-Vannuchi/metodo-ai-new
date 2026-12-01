@@ -3,6 +3,7 @@ import { put, del } from "@vercel/blob";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { env } from "@/lib/env";
+import { servedContentType } from "@/lib/storage/content-type";
 
 /**
  * Object storage for chat media. Three interchangeable backends, picked by env:
@@ -82,12 +83,17 @@ async function sbDelete(publicUrl: string): Promise<void> {
 }
 
 // ── Public API ──────────────────────────────────────────────────────────────
-/** Upload media bytes and return its URL + byte size. */
+/**
+ * Upload media bytes and return its URL + byte size. A type the browser would
+ * render as a page (HTML, SVG, XML, script) is stored as a download
+ * (src/lib/storage/content-type.ts): many callers pass what a sender declared.
+ */
 export async function putMedia(
   pathname: string,
   body: Buffer,
-  contentType: string,
+  declaredType: string,
 ): Promise<StoredMedia> {
+  const contentType = servedContentType(declaredType);
   if (supabaseEnabled()) {
     return { url: await sbUpload(pathname, body, contentType), size: body.byteLength };
   }

@@ -6,6 +6,7 @@ import { putMedia } from "@/lib/storage/blob";
 import { decryptCredentials } from "@/lib/integrations/crypto";
 import { resolveEvoCreds } from "@/lib/integrations/evolution-creds";
 import { getChannelAdapter } from "@/lib/integrations/channels";
+import { declaredTooLarge } from "@/lib/http/upload-size";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -77,6 +78,8 @@ export async function POST(req: Request) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
 
+  // Refused by the declared size before the body is read into memory (src/lib/http/upload-size.ts).
+  if (declaredTooLarge(req, MAX_SIZE)) return refuse("size", 400, "declared");
   let file: File | null = null;
   let conversationId = "";
   let caption = "";
