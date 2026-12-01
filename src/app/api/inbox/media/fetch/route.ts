@@ -1,4 +1,5 @@
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { processMessageMedia } from "@/lib/whatsapp/media";
 import { canAccessMessage } from "@/lib/queries/inbox";
 
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
+  if (!canUseScreen(ctx, "inbox")) return new Response("Forbidden", { status: 403 });
 
   let messageId = "";
   try {

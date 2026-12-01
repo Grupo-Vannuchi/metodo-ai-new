@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { putMedia } from "@/lib/storage/blob";
 import { decryptCredentials } from "@/lib/integrations/crypto";
@@ -77,6 +78,7 @@ function refuse(error: string, status: number, note: string): Response {
 export async function POST(req: Request) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
+  if (!canUseScreen(ctx, "inbox")) return new Response("Forbidden", { status: 403 });
 
   // Refused by the declared size before the body is read into memory (src/lib/http/upload-size.ts).
   if (declaredTooLarge(req, MAX_SIZE)) return refuse("size", 400, "declared");

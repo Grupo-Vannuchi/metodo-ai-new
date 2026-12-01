@@ -1,10 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
 import { requireScreen } from "@/lib/access";
+import { attachKindsFor } from "@/lib/team-chat/attach-access";
 import { hasModule } from "@/config/modules";
 import { tenantDb } from "@/lib/tenant-db";
 import { listFeed } from "@/lib/queries/feed";
-import { listTeamMembers, type AttachKind } from "@/lib/queries/team-chat";
+import { listTeamMembers } from "@/lib/queries/team-chat";
 import { getMyProfile } from "@/lib/queries/profile";
 import { FeedClient } from "@/components/feed/feed-client";
 import { FeedHero } from "@/components/feed/feed-hero";
@@ -27,7 +28,6 @@ export default async function FeedPage({
   // stats and the attach picker only expose entities from modules the org has.
   const hasTasks = hasModule(ctx.modules, "tasks");
   const hasCrm = hasModule(ctx.modules, "crm");
-  const hasMarketing = hasModule(ctx.modules, "marketing");
 
   const [posts, members, profile, taskCount, oppCount] = await Promise.all([
     listFeed(ctx.organizationId, ctx.userId),
@@ -37,10 +37,8 @@ export default async function FeedPage({
     hasCrm ? db.opportunity.count({ where: { ownerId: ctx.userId, status: "OPEN" } }) : Promise.resolve(0),
   ]);
 
-  const attachKinds: AttachKind[] = [];
-  if (hasTasks) attachKinds.push("TASK");
-  if (hasCrm) attachKinds.push("OPP", "CONTACT", "COMPANY");
-  if (hasMarketing) attachKinds.push("LEAD");
+  // Each kind needs the screen of its entity; /api/team-chat/attach checks the same list.
+  const attachKinds = attachKindsFor(ctx);
 
   const canPost = ctx.role === "OWNER" || ctx.role === "ADMIN";
   const location = [profile?.addressCity, profile?.addressState].filter(Boolean).join(", ") || null;

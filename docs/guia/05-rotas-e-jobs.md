@@ -140,6 +140,13 @@ que faz o proxy do vídeo, pedem `canUseScreen(ctx, "downloader")` desde 01/12/2
 módulo, e um membro fora da tela baixava pela URL da rota.
 No mesmo dia, a imagem dos modelos de proposta (`/api/proposals/template-image`, tela `proposals`) e a lista do
 mural (`/api/feed`, tela `feed`) passaram a conferir a tela, como as páginas e as actions delas.
+Também as 15 rotas de `/api/inbox/*` (conversas, mensagens, mídias, pastas, contador de não lidas e o chat da
+Equipe) pedem a tela `inbox`. O conteúdo das conversas já era só do dono do número; faltava a tela. A busca do
+seletor de anexos ([src/app/api/team-chat/attach/route.ts](../../src/app/api/team-chat/attach/route.ts)), usada no
+chat da Equipe e no mural, pede `inbox` ou `feed` e, para cada tipo, a tela da entidade (tarefa → `tasks`,
+oportunidade → `crm`, contato → `contacts`, empresa → `companies`, lead → `prospecting`). As duas páginas oferecem
+os tipos pela mesma função, `attachKindsFor` ([src/lib/team-chat/attach-access.ts](../../src/lib/team-chat/attach-access.ts)).
+Antes, as páginas olhavam só o módulo, e a rota aceitava qualquer tipo, até para quem não tinha a tela.
 
 Se a rota lê ou grava tabela de negócio, autenticar a sessão é só metade do trabalho — o
 isolamento entre organizações é assunto do [guia 03](03-multi-tenancy.md), não deste.
