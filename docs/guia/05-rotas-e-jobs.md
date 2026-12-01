@@ -138,6 +138,8 @@ A rota e a action de uma mesma tela pedem **a mesma checagem**: quando uma muda,
 é o exemplo. A action `resolveDownload` e a rota [src/app/api/downloader/fetch/route.ts](../../src/app/api/downloader/fetch/route.ts),
 que faz o proxy do vídeo, pedem `canUseScreen(ctx, "downloader")` desde 01/12/2026. Antes, as duas olhavam só o
 módulo, e um membro fora da tela baixava pela URL da rota.
+No mesmo dia, a imagem dos modelos de proposta (`/api/proposals/template-image`, tela `proposals`) e a lista do
+mural (`/api/feed`, tela `feed`) passaram a conferir a tela, como as páginas e as actions delas.
 
 Se a rota lê ou grava tabela de negócio, autenticar a sessão é só metade do trabalho — o
 isolamento entre organizações é assunto do [guia 03](03-multi-tenancy.md), não deste.
@@ -168,7 +170,9 @@ Arquivo novo que não pode ser aberto só com o link vai para `putPrivate`, não
 bucket público. O upload confere a mesma tela que a rota de download (403 `forbidden`), e a exclusão também.
 
 **Rota que devolve uma página HTML inteira** (hoje, o documento da proposta e o holerite): ela roda na
-origem do app, com a sessão de quem abre. Por isso, três regras:
+origem do app, com a sessão de quem abre. Antes de tudo, confira a tela de quem abre, como a página que leva até
+ela: o documento da proposta tem valores e dados do cliente, e pede `canUseScreen(ctx, "proposals")` desde
+01/12/2026 (antes, só a sessão); o holerite pede a tela `hr`. Depois, três regras:
 - responda com `documentHtmlHeaders()` de [src/lib/print-document.ts](../../src/lib/print-document.ts),
   que põe a `Content-Security-Policy` dos documentos: nenhum script além do de impressão, liberado pelo
   hash;

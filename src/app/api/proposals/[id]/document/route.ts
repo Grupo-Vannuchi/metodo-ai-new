@@ -1,4 +1,5 @@
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { getProposal } from "@/lib/queries/proposals";
 import { renderProposalDocument, renderProposalBuilderDocument } from "@/lib/proposals/document";
 import { buildProposalVars } from "@/lib/proposals/variables";
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
+  // The proposal document carries prices and the client's data: the Proposals screen, like the page that opens it.
+  if (!canUseScreen(ctx, "proposals")) return new Response("Forbidden", { status: 403 });
 
   const { id } = await params;
   const proposal = await getProposal(ctx.organizationId, id);
