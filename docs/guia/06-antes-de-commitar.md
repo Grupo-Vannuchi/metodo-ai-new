@@ -326,7 +326,7 @@ vira download; `nosniff`, `no-store`, `no-referrer`; `default-src 'none'; sandbo
 aba, que leva só `frame-ancestors 'self'`; nome com acento e aspas no `Content-Disposition`. E a leitura do caminho
 de uma URL pública antiga para o comando de mudança: só a origem exata do próprio projeto Supabase e o
 `/api/media/`, nunca outro projeto com o mesmo formato, e nunca com `%`, `?`, `#`, `\`, `..`, `.` ou pedaço vazio.
-Rode sempre que mexer nesse arquivo ou em [src/lib/storage/serve.ts](../../src/lib/storage/serve.ts).
+E quais respostas do Supabase Storage contam como "o arquivo não existe" (`isMissingObjectAnswer`): só o objeto ausente; um bucket ausente ou renomeado, ou qualquer outra resposta, é erro, para o envio de e-mail não cair em silêncio na cópia pública. Rode sempre que mexer nesse arquivo ou em [src/lib/storage/serve.ts](../../src/lib/storage/serve.ts).
 
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))
 contra um Redis falso da Upstash em 127.0.0.1 (o protocolo REST, inclusive o `/pipeline` que o cliente usa

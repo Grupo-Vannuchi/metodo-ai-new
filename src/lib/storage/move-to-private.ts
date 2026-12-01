@@ -9,8 +9,8 @@ import { attachmentContentType } from "@/lib/email-broadcast/attachments";
  * The one-off move of attachments uploaded before 01/12/2026 from the public `media` bucket to `private`
  * (spec 2026-12-01-anexos-privados). System context, run by hand through /api/cron/private-attachments: raw
  * Prisma over every company, touching only the `url` column of the three attachment tables (guide 03).
- * Per file: read, copy to private, swap the row's URL only if it is still the old one, and only then delete the
- * original. One failure never stops the others, and running it again is safe. Logs carry ids or the folder,
+ * Per file: read, copy to private, confirm the copy, swap the row's URL only if it is still the old one, and
+ * only then delete the original. One failure never stops the others, and running it again is safe. Logs carry ids or the folder,
  * never a file name.
  */
 export type Kind = "opportunity" | "proposal" | "task" | "email";
@@ -74,7 +74,13 @@ async function moveRow(kind: Exclude<Kind, "email">, row: Row): Promise<boolean>
   }
   try {
     const bytes = await readMedia(pathname);
-    const { ref } = await putPrivate(pathname, bytes, row.mime || "application/octet-stream");
+    const { ref } = await putPrivate(pathname, bytes, row.mime || "application/octet-stream", { upsert: true });
+    // The original is gone for good once deleted: confirm the copy first, as for the e-mail files.
+    const copy = await readPrivateBytes(ref);
+    if (!copy || copy.byteLength !== bytes.byteLength) {
+      console.error("[private-attachments] copy not confirmed", kind, row.id);
+      return false;
+    }
     const swapped = await TABLES[kind].swap(row.id, row.url, ref);
     if (swapped !== 1) {
       console.error("[private-attachments] row changed meanwhile", kind, row.id);
@@ -92,7 +98,7 @@ async function moveEmailFile(pathname: string): Promise<boolean> {
   try {
     const bytes = await readMedia(pathname);
     const type = attachmentContentType(pathname.split("/").pop() ?? "") ?? "application/octet-stream";
-    await putPrivate(pathname, bytes, type);
+    await putPrivate(pathname, bytes, type, { upsert: true });
     const copy = await readPrivateBytes(`private:${pathname}`);
     if (!copy || copy.byteLength !== bytes.byteLength) {
       console.error("[private-attachments] copy not confirmed", "email", emailFolderOf(pathname));

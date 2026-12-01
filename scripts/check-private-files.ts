@@ -3,12 +3,13 @@
  * Covers: inline only for PDF and the four image types, and only when asked; a type the browser would render as a
  * page becomes a download; the PDF inline carries only `frame-ancestors`; names with accents and quotes; the legacy
  * pathname is read only from this project's public media URL or `/api/media/`, never from another Supabase project,
- * and never with "..", ".", "%" or "\".
+ * and never with "..", ".", "%" or "\"; and which Storage answers mean "the object does not exist" (a missing bucket
+ * does not).
  *
  * Run: npm run check:private-files
  */
 import assert from "node:assert/strict";
-import { contentDisposition, legacyMediaPathname, privateFileHeaders } from "../src/lib/storage/file-headers";
+import { contentDisposition, isMissingObjectAnswer, legacyMediaPathname, privateFileHeaders } from "../src/lib/storage/file-headers";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -87,6 +88,18 @@ check("legacy pathname refuses another project, another bucket, queries and clim
     assert.equal(legacyMediaPathname(url, PROJECT), null, url);
   }
   assert.equal(legacyMediaPathname(`${PUBLIC}opportunities/o1/u-a.pdf`, undefined), null, "no project configured");
+});
+
+check("storage: only a missing OBJECT reads as missing; a missing bucket or any other answer does not", () => {
+  assert.equal(isMissingObjectAnswer(404, { statusCode: "404", code: "NoSuchKey", error: "not_found", message: "Object not found" }), true);
+  assert.equal(isMissingObjectAnswer(400, { statusCode: "404", error: "not_found", message: "Object not found" }), true, "older Storage");
+  assert.equal(isMissingObjectAnswer(400, { statusCode: "404", error: "Object not found" }), true);
+  assert.equal(isMissingObjectAnswer(400, { statusCode: "404", error: "Bucket not found", message: "Bucket not found" }), false);
+  assert.equal(isMissingObjectAnswer(404, { statusCode: "404", code: "NoSuchBucket", message: "Bucket not found" }), false);
+  assert.equal(isMissingObjectAnswer(400, { statusCode: "400", error: "Invalid key" }), false);
+  assert.equal(isMissingObjectAnswer(400, { statusCode: "403", error: "Unauthorized", message: "Object not found" }), false);
+  assert.equal(isMissingObjectAnswer(500, { statusCode: "404", message: "Object not found" }), false);
+  assert.equal(isMissingObjectAnswer(404, null), false, "no body");
 });
 
 console.log(`\nOK: ${passed} checks passed`);

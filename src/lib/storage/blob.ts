@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { env } from "@/lib/env";
 import { servedContentType } from "@/lib/storage/content-type";
+import { isMissingObjectAnswer } from "@/lib/storage/file-headers";
 
 /**
  * Object storage for chat media. Three interchangeable backends, picked by env:
@@ -218,15 +219,17 @@ export async function putPrivate(
   pathname: string,
   body: Buffer,
   contentType: string,
+  opts: { upsert?: boolean } = {},
 ): Promise<{ ref: string; size: number }> {
   const ref = `${PRIVATE_REF}${pathname}`;
   if (!privatePathname(ref)) throw new Error("Invalid private file path");
   if (supabaseEnabled()) {
     await ensurePrivateBucket();
-    // x-upsert: the one-off move (move-to-private.ts) may copy the same file again when a run was cut short.
+    // Uploads never overwrite (`upsert` off): only the one-off move (move-to-private.ts) copies the same file
+    // again, when a run was cut short.
     const res = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${PRIVATE_BUCKET}/${pathname}`, {
       method: "POST",
-      headers: { ...sbHeaders(), "Content-Type": contentType, "x-upsert": "true" },
+      headers: { ...sbHeaders(), "Content-Type": contentType, ...(opts.upsert ? { "x-upsert": "true" } : {}) },
       body: new Uint8Array(body),
     });
     if (!res.ok) throw new Error(`Supabase private upload failed: ${res.status}`);
@@ -279,12 +282,9 @@ export async function readPrivateBytes(ref: string): Promise<Buffer | null> {
       { headers: sbHeaders(), signal: AbortSignal.timeout(30_000) },
     );
     if (res.ok) return Buffer.from(await res.arrayBuffer());
-    if (res.status === 404) return null;
-    // Older Storage versions answer a missing object with 400 and {"statusCode":"404"}.
-    if (res.status === 400) {
-      const body = (await res.json().catch(() => null)) as { statusCode?: string; error?: string } | null;
-      if (body?.statusCode === "404" || /not.?found/i.test(body?.error ?? "")) return null;
-    }
+    // Only "this object does not exist" is null; a missing bucket or any other answer throws.
+    const body = (await res.json().catch(() => null)) as Parameters<typeof isMissingObjectAnswer>[1];
+    if (isMissingObjectAnswer(res.status, body)) return null;
     throw new Error(`Supabase private read failed: ${res.status}`);
   }
   if (blobEnabled()) throw new Error("Private files need Supabase Storage (or local disk in development)");

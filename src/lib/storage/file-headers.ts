@@ -35,6 +35,21 @@ export function privateFileHeaders(file: { name: string; mime: string; inline: b
   };
 }
 
+/**
+ * Whether a Supabase Storage error answer means "this object does not exist" (vs. anything else, a missing
+ * BUCKET included). Newer versions answer 404 with `code: "NoSuchKey"`; older ones 400 with
+ * `statusCode: "404"` and "Object not found". A missing or renamed bucket says "Bucket not found" with the same
+ * statusCode, and must NOT read as a missing file: the e-mail sender would fall back to the public copy in silence.
+ */
+export function isMissingObjectAnswer(
+  status: number,
+  body: { statusCode?: string; code?: string; error?: string; message?: string } | null,
+): boolean {
+  if (!body || (status !== 404 && !(status === 400 && body.statusCode === "404"))) return false;
+  if (/bucket/i.test(`${body.code ?? ""} ${body.error ?? ""} ${body.message ?? ""}`)) return false;
+  return body.code === "NoSuchKey" || /^object not found$/i.test(body.message ?? "") || /^object not found$/i.test(body.error ?? "");
+}
+
 const PUBLIC_MEDIA_PATH = "/storage/v1/object/public/media/";
 const LOCAL_MEDIA_PREFIX = "/api/media/";
 
