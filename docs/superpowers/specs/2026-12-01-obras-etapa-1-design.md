@@ -50,8 +50,9 @@ da §7.
   `unlocks: []`. Sem `Feature` nova: o gating usa `requireModule`/`hasModule` e `canUseScreen`, como o Baixador
   (uma `Feature` que ninguém lê seria código morto).
 - **Prévia:** o merge de cada PR publica em produção, e o grupo usa primeiro ("uso interno primeiro", decisão do
-  Eduardo em 01/12/2026). O módulo nasce com `preview: true`: fica fora do site, das boas-vindas e da Loja, e
-  `installModule`/`completeOnboarding` recusam instalar, exceto nas empresas de `PREVIEW_MODULES_ORG_IDS` (hPanel;
+  Eduardo em 01/12/2026). O módulo nasce com `preview: true`: fica fora do site, das boas-vindas, da Loja e dos
+  pacotes (o "Completo" soma só os módulos prontos), e `installModule`/`applyPreset`/`completeOnboarding` recusam
+  instalar, exceto nas empresas de `PREVIEW_MODULES_ORG_IDS` (hPanel;
   leitor único `src/lib/modules/preview.ts`). Quando a etapa estiver pronta para clientes, tira-se a flag.
 - `src/config/screens.ts`: tela gateável `obras`. Menu: grupo novo "Obras" com `/app/obras`.
 - Layout `/app/obras`: `requireScreen(ctx, "obras")` + `requireModule(ctx, "obras")`. Toda action e rota repete
