@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { productServiceSchema, type ProductServiceInput } from "@/lib/validations/opportunity";
 
@@ -32,7 +33,7 @@ function itemData(input: ProductServiceInput) {
 
 export async function createProductService(formData: FormData): Promise<ProductServiceResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
 
   const parsed = parse(formData);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -52,7 +53,7 @@ export async function createProductService(formData: FormData): Promise<ProductS
 
 export async function updateProductService(id: string, formData: FormData): Promise<ProductServiceResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
 
   const parsed = parse(formData);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -72,7 +73,7 @@ export async function updateProductService(id: string, formData: FormData): Prom
 
 export async function deleteProductService(id: string): Promise<ProductServiceResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   try {
     await tenantDb(ctx.organizationId).productService.deleteMany({ where: { id } });
     revalidatePath("/app/crm/products");

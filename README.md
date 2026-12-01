@@ -833,9 +833,9 @@ Diferente da lista de produto abaixo, estes têm próximo passo conhecido e escr
      `listMediaFiles`/`mediaUrlFor` em `blob.ts` e o recuo para o bucket público em `readAttachmentBytes`
      (`src/lib/email-broadcast/dispatch.ts`).
    - A checagem de tela nas outras actions do CRM, das Propostas e da Prospecção entrou em 01/12/2026 (guia 04), e a
-     dos Contatos e das Empresas e a das Campanhas e Conversas (inclusive o WhatsApp oficial, pela `cloudGuard(tela)`)
-     logo em seguida. Falta a mesma varredura no resto (`feed.ts`, `goals.ts`, `product-services.ts`, `connections.ts`,
-     `evolution.ts`).
+     dos Contatos e das Empresas, a das Campanhas e Conversas (inclusive o WhatsApp oficial, pela `cloudGuard(tela)`)
+     e a do resto (mural, metas, catálogo, Conexões, Evolution, automações e Baixador) logo em seguida. A varredura está completa; o guia 04
+     lista as actions que ficam sem tela de propósito.
      Ficou de propósito só com a sessão a lista de tarefas (`createTask`, `updateTask`, `toggleTask`, `deleteTask`),
      que aparece em várias telas; o guia 04 explica.
 

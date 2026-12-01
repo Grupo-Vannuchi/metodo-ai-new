@@ -199,7 +199,18 @@ as Empresas (`companies.ts`, `company-folders.ts`, `mergeCompanies`, `importComp
 visões salvas do funil (`saved-views.ts`, tela `crm`). As ações em lote dos Contatos (`bulk.ts`) já conferiam.
 E as Campanhas (`campaigns.ts`, tela `campaigns`), as Conversas (`inbox.ts`, tela `inbox`; "Adicionar aos contatos"
 pede também `contacts`, e o menu só aparece com ela) e o chat da Equipe, que mora dentro das Conversas
-(`team-chat.ts` e `team-folders.ts`, tela `inbox`).
+(`team-chat.ts` e `team-folders.ts`, tela `inbox`). Por fim, o mural (`feed.ts`, tela `feed`; fixar continua só
+para gestores), as metas e o catálogo (`goals.ts` e `product-services.ts`, tela `crm`, porque as duas páginas vivem
+no CRM), as Conexões (`connections.ts`, tela `connections`, além do `canManageConnection`) e o WhatsApp pela
+Evolution (`evolution.ts`, telas `inbox` ou `connections`, porque se conecta nas duas, além do `ownsConnection`), as
+automações (`automations.ts`, tela `crm`, como a página) e o Baixador (`downloader.ts`, tela `downloader`; antes,
+só o módulo).
+
+**Ficam sem tela, de propósito**, as actions do próprio usuário ou públicas: `account`, `address`, `auth`,
+`auth-recovery`, `email-change`, `email-unsubscribe`, `unsubscribe`, `profile`, `notifications` e `hub`; o
+`assistant`, que confere a tela de cada ferramenta antes de usá-la; e as da configuração, que conferem o papel
+(`access.ts`, modelos de acesso, e `organizations.ts`, convites e membros: ADMIN ou OWNER) e ficam em
+`/app/settings`, sempre liberada.
 
 **Ação usada em mais de uma tela aceita qualquer uma delas, e diz por quê ao lado da guarda.** Criar contato
 aceita `contacts` ou `crm` (o formulário de nova oportunidade cria o contato ali mesmo); criar empresa,
@@ -211,8 +222,8 @@ oportunidade e pedem `crm`.
 conversa no WhatsApp (`StartChatButton`) aparece no CRM, nos Contatos e nas Empresas, e abre as Conversas: sem a
 tela `inbox`, ele não aparece. Ele lê as telas liberadas de `useCanOpenScreen`
 ([src/components/app/screen-access.tsx](../../src/components/app/screen-access.tsx)), que o `app-shell.tsx`
-preenche com a mesma lista do menu (`navScreens`, resolvida no servidor). É só o que aparece: a action confere de
-novo.
+preenche com a mesma lista do menu (`navScreens`, resolvida no servidor). O `useCanOpenScreen` serve **só para
+mostrar ou esconder**: nenhuma action pode confiar nele, e toda action confere a tela de novo no servidor.
 
 **Exceção de propósito: a lista de tarefas.** `createTask`, `updateTask`, `toggleTask` e `deleteTask`
 (`tasks.ts`) conferem só a sessão e a empresa, porque a lista de tarefas (`TasksManager`) aparece dentro da

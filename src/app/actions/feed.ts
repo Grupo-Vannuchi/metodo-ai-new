@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { TeamChatAttachmentType, FeedCategory } from "@prisma/client";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { prisma } from "@/lib/prisma";
 import { resolveAttachment } from "@/lib/attachables";
@@ -44,7 +45,7 @@ const isManager = (role: string) => role === "OWNER" || role === "ADMIN";
  * builds a poll (2+ options), sets pin/expiry, and notifies the team. */
 export async function createFeedPost(input: unknown): Promise<FeedResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "feed")) return { ok: false, error: "unauthorized" };
   if (!isManager(ctx.role)) return { ok: false, error: "forbidden" };
 
   const parsed = postSchema.safeParse(input);
@@ -150,7 +151,7 @@ export async function togglePin(postId: string): Promise<Ok> {
 /** Add a comment to a post — any member. Notifies the post author. */
 export async function addFeedComment(input: unknown): Promise<FeedResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "feed")) return { ok: false, error: "unauthorized" };
   const parsed = commentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
 
@@ -187,7 +188,7 @@ export async function addFeedComment(input: unknown): Promise<FeedResult> {
 /** Delete a comment — its author or any manager. */
 export async function deleteFeedComment(commentId: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "feed")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const comment = await db.feedComment.findFirst({ where: { id: commentId }, select: { authorId: true } });
@@ -205,7 +206,7 @@ export async function deleteFeedComment(commentId: string): Promise<Ok> {
 /** Cast/switch/undo a single-choice poll vote — any member. */
 export async function voteFeedPoll(postId: string, optionId: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "feed")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     // The option must belong to this post (ownership/tenant boundary).
@@ -237,7 +238,7 @@ export async function voteFeedPoll(postId: string, optionId: string): Promise<Ok
  * the author when a reaction is added. */
 export async function toggleReaction(postId: string, emoji: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "feed")) return { ok: false };
   if (!FEED_EMOJIS.includes(emoji as (typeof FEED_EMOJIS)[number])) return { ok: false };
 
   try {
@@ -278,7 +279,7 @@ export async function toggleReaction(postId: string, emoji: string): Promise<Ok>
 /** Delete a post — its author or any manager. */
 export async function deleteFeedPost(postId: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "feed")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const post = await db.feedPost.findFirst({ where: { id: postId }, select: { authorId: true } });

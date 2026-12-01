@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { decryptCredentials, encryptCredentials } from "@/lib/integrations/crypto";
 import { resolveEvoCreds } from "@/lib/integrations/evolution-creds";
@@ -78,7 +79,8 @@ export type ProvisionResult =
  */
 export async function connectWhatsapp(): Promise<ProvisionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  // Connecting WhatsApp happens in Conversas (quick connect) and in Conexões: either screen.
+  if (!ctx || !(canUseScreen(ctx, "inbox") || canUseScreen(ctx, "connections"))) return { ok: false, error: "unauthorized" };
   if (!(env.EVOLUTION_API_URL && env.EVOLUTION_API_KEY)) return { ok: false, error: "platform_not_configured" };
 
   const db = tenantDb(ctx.organizationId);
@@ -123,7 +125,8 @@ export async function connectEvolution(
   id: string,
 ): Promise<EvolutionConnectResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  // Conversas or Conexões, as above.
+  if (!ctx || !(canUseScreen(ctx, "inbox") || canUseScreen(ctx, "connections"))) return { ok: false, error: "unauthorized" };
   // Only the number's owner asks for its QR, whatever the role (connection-access.ts).
   if (!(await ownsConnection(tenantDb(ctx.organizationId), ctx.userId, id))) return { ok: false, error: "not_found" };
 
@@ -151,7 +154,8 @@ export type EvolutionStatusResult = { ok: boolean; state: EvoState };
 /** Poll the connection state; mark the connection ACTIVE once it's open. */
 export async function evolutionStatus(id: string): Promise<EvolutionStatusResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, state: "unknown" };
+  // Conversas or Conexões, as above.
+  if (!ctx || !(canUseScreen(ctx, "inbox") || canUseScreen(ctx, "connections"))) return { ok: false, state: "unknown" };
   if (!(await canManageConnection(tenantDb(ctx.organizationId), ctx, id))) return { ok: false, state: "unknown" };
 
   const creds = await loadEvoCreds(ctx.organizationId, id);
@@ -174,7 +178,8 @@ export async function evolutionStatus(id: string): Promise<EvolutionStatusResult
 
 export async function disconnectEvolution(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  // Conversas or Conexões, as above.
+  if (!ctx || !(canUseScreen(ctx, "inbox") || canUseScreen(ctx, "connections"))) return { ok: false };
   // The owner, or an ADMIN/OWNER (e.g. a number someone left behind); never another member.
   if (!(await canManageConnection(tenantDb(ctx.organizationId), ctx, id))) return { ok: false };
 
