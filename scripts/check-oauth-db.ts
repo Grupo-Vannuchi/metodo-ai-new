@@ -20,13 +20,14 @@
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { assertLocalDatabase } from "./lib/local-db";
+import { assertLocalDatabase, assertLocalRedis } from "./lib/local-db";
 import { resolveOAuthSession } from "@/lib/oauth/session";
 import { microsoftEmailVerified } from "@/lib/oauth/providers";
 import { findUserIdByEmail, isEmailTaken, normalizeEmail } from "@/lib/user-email";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:oauth:db", connectionString);
+assertLocalRedis("check:oauth:db");
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 const stamp = Date.now();
@@ -151,7 +152,7 @@ check("lookup by e-mail: case ignored, the lower-case address wins a legacy dupl
   assert.equal(normalizeEmail("  Fulano@Exemplo.COM "), "fulano@exemplo.com");
 });
 
-check("a new verified address creates a user and a company", async () => {
+check("a new verified address creates a user and a company the user owns", async () => {
   const r = await resolveOAuthSession("google", {
     sub: `g-new-${stamp}`,
     email: mail("new"),
@@ -162,6 +163,9 @@ check("a new verified address creates a user and a company", async () => {
   const u = await prisma.user.findUniqueOrThrow({ where: { email: mail("new") } });
   assert.equal(r.ok && r.session.userId, u.id);
   assert.equal(u.passwordHash, null);
+  // The company is the new user's account (the Loja and the per-account company limit read Organization.ownerId).
+  const org = await prisma.organization.findUniqueOrThrow({ where: { id: r.ok ? r.session.organizationId : "" } });
+  assert.equal(org.ownerId, u.id);
 });
 
 async function main() {

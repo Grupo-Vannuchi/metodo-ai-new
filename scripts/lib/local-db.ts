@@ -7,6 +7,23 @@
  */
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]", "::1"];
 
+/**
+ * The same guard for the Redis of the limiters (src/lib/ratelimit.ts): a check that runs app code which
+ * counts a limit (the sign-up brakes, the platform e-mail) would write its test keys to the Redis in
+ * UPSTASH_REDIS_REST_URL. No Redis (fail-open, nothing written) or a local one are fine; any other host is
+ * refused. Reads only the host of the URL (the token is a separate variable).
+ */
+export function assertLocalRedis(script: string): void {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  if (!url) return;
+  const host = new URL(url).hostname;
+  if (!LOCAL_HOSTS.includes(host)) {
+    throw new Error(
+      `${script} counts rate limits: it only runs without Redis or against a local one (UPSTASH_REDIS_REST_URL points at ${host}).`,
+    );
+  }
+}
+
 export function assertLocalDatabase(
   script: string,
   connectionString: string | undefined,

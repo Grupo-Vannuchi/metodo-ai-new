@@ -122,12 +122,14 @@ export async function resolveOAuthSession(
   if (!(await signupIpAllowed(ip)) || !(await signupSlotAllowed())) return { ok: false, error: "signup_limited" };
   const slug = await uniqueOrgSlug(profile.name);
   const session = await prisma.$transaction(async (tx) => {
-    const org = await tx.organization.create({
-      data: { name: profile.name, slug },
-    });
     const user = await tx.user.create({
       // No passwordHash — this account signs in through the provider only.
       data: { name: profile.name, email: normalizeEmail(profile.email), emailVerified: new Date() },
+    });
+    // The new user owns the account of this first company, as on the sign-up form: without ownerId the
+    // Loja can't install anything (getOrgContext's accountOwnerId) and the per-account company limit skips it.
+    const org = await tx.organization.create({
+      data: { name: profile.name, slug, ownerId: user.id },
     });
     await tx.account.create({
       data: { userId: user.id, provider, providerAccountId: profile.sub },
