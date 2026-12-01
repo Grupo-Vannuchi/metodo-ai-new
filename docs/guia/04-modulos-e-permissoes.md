@@ -97,7 +97,10 @@ Não existe um terceiro lugar gateando alguma coisa. É sempre um destes três a
   redefinição de senha, código de 2FA e e-mail pessoal do dono da caixa, então MEMBER **sem**
   modelo de acesso **não** a recebe — só OWNER/ADMIN e membros cujo modelo marque a tela.
 - **[src/config/limits.ts](../../src/config/limits.ts)** — limites globais de uso, os mesmos para
-  toda organização: `seatLimit` (25), `whatsappNumbersLimit` (10),
+  toda organização: `seatLimit` (25), `whatsappNumbersLimit` (10; as empresas de `WHATSAPP_UNLIMITED_NUMBERS_ORG_IDS`,
+  as do Grupo Vannuchi, não têm limite, e por isso ele é lido só por `whatsappNumbersLimitFor`, de
+  [src/lib/whatsapp/numbers-limit.ts](../../src/lib/whatsapp/numbers-limit.ts), nas três entradas de número: a conexão
+  rápida das Conversas, as Conexões e o número oficial),
   `dispatchQuotaPerMonth` (50.000), `emailBroadcastQuotaPerMonth` (50.000), `prospectingQuotaPerMonth` (10.000),
   `extractionsPerMonth` (500), `assistantDailyLimit` (750), `whatsappAgentDailyLimit` (2.000),
   `companiesPerAccount` (5), `taskBoardColumnsMax` (20), `tenantEmailPerHour` (50) e `tenantEmailPerDay` (300)

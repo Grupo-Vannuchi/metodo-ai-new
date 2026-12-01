@@ -175,6 +175,7 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 | `META_WEBHOOK_VERIFY_TOKEN` | p/ WhatsApp oficial | responde ao GET de verificação do webhook |
 | `META_GRAPH_VERSION` | não | versão da Graph API (padrão `v26.0`) |
 | `WHATSAPP_CLOUD_ORG_IDS` | não | empresas liberadas para a tela oficial (ids separados por vírgula); vazio = ninguém |
+| `WHATSAPP_UNLIMITED_NUMBERS_ORG_IDS` | não | empresas (ids separados por vírgula) **sem limite** de números de WhatsApp conectados: as do Grupo Vannuchi. As outras seguem `LIMITS.whatsappNumbersLimit` (10). Vazia = todas com o limite. Mudou, reinicie o app. Leitor único: `src/lib/whatsapp/numbers-limit.ts` |
 | `WHATSAPP_DEV_ALLOWED_NUMBERS` | só fora de produção | números (ou JIDs de grupo), separados por vírgula, que podem receber WhatsApp em desenvolvimento; vazia = nada sai. Ignorada em produção. Trava em `src/lib/whatsapp/dev-guard.ts` |
 | `WHATSAPP_GROUP_ADD_ORG_IDS` | p/ grupos do WhatsApp | empresas (ids separados por vírgula) que veem o "Adicionar a grupo do WhatsApp" durante o piloto; **vazia = ninguém**. Chave em `src/lib/whatsapp/group-add/pilot.ts` |
 | `ANTHROPIC_API_KEY` | p/ IA | copiloto + agente WhatsApp |
