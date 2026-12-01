@@ -70,6 +70,8 @@ const TENANT_MODELS = new Set<string>([
   "JobRole",
   "Employee",
   "EmployeeDocument",
+  "Obra",
+  "ObraFile",
   "PayrollRun",
   "PayrollItem",
   "PayrollLine",
