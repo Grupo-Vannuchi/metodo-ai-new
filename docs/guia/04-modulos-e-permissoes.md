@@ -154,7 +154,9 @@ durante o piloto só aparece para empresas listadas em `WHATSAPP_CLOUD_ORG_IDS`.
 lê essa variável é `isWhatsappCloudEnabled`, em
 [src/lib/whatsapp-cloud/rollout.ts](../../src/lib/whatsapp-cloud/rollout.ts): o menu
 (`app-shell.tsx`) e a página de modelos de acesso passam a lista de telas por
-`filterRolloutScreens`, e a página, as rotas e as actions da tela checam a mesma função. É um
+`filterRolloutScreens`, e a página, as rotas e as actions da tela checam a mesma função, pela `cloudGuard(tela)`
+([src/lib/whatsapp-cloud/guard.ts](../../src/lib/whatsapp-cloud/guard.ts)), que desde 01/12/2026 confere também a
+tela de quem chama (`inboxOficial` nas conversas e no número, `campaigns` nas campanhas oficiais). É um
 filtro temporário por cima da interseção acima, não um quarto eixo de gating — quando a migração
 terminar, a variável e o filtro saem.
 
@@ -195,12 +197,22 @@ qualquer coisa, e a página só carrega os funis, que mostram o botão, para que
 Também os Contatos (`contacts.ts`, `contact-folders.ts`, `mergeContacts`, `importContactsCsv`, tela `contacts`),
 as Empresas (`companies.ts`, `company-folders.ts`, `mergeCompanies`, `importCompaniesCsv`, tela `companies`) e as
 visões salvas do funil (`saved-views.ts`, tela `crm`). As ações em lote dos Contatos (`bulk.ts`) já conferiam.
+E as Campanhas (`campaigns.ts`, tela `campaigns`), as Conversas (`inbox.ts`, tela `inbox`; "Adicionar aos contatos"
+pede também `contacts`, e o menu só aparece com ela) e o chat da Equipe, que mora dentro das Conversas
+(`team-chat.ts` e `team-folders.ts`, tela `inbox`).
 
 **Ação usada em mais de uma tela aceita qualquer uma delas, e diz por quê ao lado da guarda.** Criar contato
 aceita `contacts` ou `crm` (o formulário de nova oportunidade cria o contato ali mesmo); criar empresa,
 `companies` ou `crm`; a consulta de CNPJ, `companies`, `crm` ou `supplies` (o cadastro de fornecedor também a
 usa). As buscas de duplicado (`checkContactMatches`, `checkCompanyMatches`) só existem no formulário de nova
 oportunidade e pedem `crm`.
+
+**Componente que aparece em várias telas e leva a outra se esconde sem a tela de destino.** O botão de iniciar
+conversa no WhatsApp (`StartChatButton`) aparece no CRM, nos Contatos e nas Empresas, e abre as Conversas: sem a
+tela `inbox`, ele não aparece. Ele lê as telas liberadas de `useCanOpenScreen`
+([src/components/app/screen-access.tsx](../../src/components/app/screen-access.tsx)), que o `app-shell.tsx`
+preenche com a mesma lista do menu (`navScreens`, resolvida no servidor). É só o que aparece: a action confere de
+novo.
 
 **Exceção de propósito: a lista de tarefas.** `createTask`, `updateTask`, `toggleTask` e `deleteTask`
 (`tasks.ts`) conferem só a sessão e a empresa, porque a lista de tarefas (`TasksManager`) aparece dentro da

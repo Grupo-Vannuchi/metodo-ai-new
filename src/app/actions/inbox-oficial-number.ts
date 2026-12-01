@@ -43,7 +43,7 @@ export async function connectCloudNumber(input: {
   accessToken: string;
   pin?: string;
 }): Promise<NumberActionResult> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   const parsed = connectSchema.safeParse(input);
@@ -122,7 +122,7 @@ export async function connectCloudNumber(input: {
 
 /** Troca o token (procedimento de rotação). Revalida na Meta antes de gravar. */
 export async function updateCloudNumberToken(accessToken: string): Promise<NumberActionResult> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   const parsed = token.safeParse(accessToken);
@@ -159,7 +159,7 @@ export async function updateCloudNumberToken(accessToken: string): Promise<Numbe
 
 /** Relê os dados do número e refaz a inscrição do app na WABA. */
 export async function refreshCloudNumber(): Promise<NumberActionResult> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   try {
@@ -199,7 +199,7 @@ export async function refreshCloudNumber(): Promise<NumberActionResult> {
 
 /** Desconecta: para de enviar e de receber, mas mantém as conversas. */
 export async function disconnectCloudNumber(): Promise<NumberActionResult> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   try {
@@ -219,7 +219,7 @@ export async function disconnectCloudNumber(): Promise<NumberActionResult> {
 
 /** Remove o número: apaga conversas, mensagens (cascade) e as mídias guardadas (LGPD). */
 export async function removeCloudNumber(): Promise<NumberActionResult> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   try {
@@ -239,7 +239,7 @@ export async function removeCloudNumber(): Promise<NumberActionResult> {
 
 /** Sincroniza os modelos da WABA do número do usuário. */
 export async function syncCloudTemplates(): Promise<NumberActionResult> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   try {

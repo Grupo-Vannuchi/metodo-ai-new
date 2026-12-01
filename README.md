@@ -833,9 +833,9 @@ Diferente da lista de produto abaixo, estes têm próximo passo conhecido e escr
      `listMediaFiles`/`mediaUrlFor` em `blob.ts` e o recuo para o bucket público em `readAttachmentBytes`
      (`src/lib/email-broadcast/dispatch.ts`).
    - A checagem de tela nas outras actions do CRM, das Propostas e da Prospecção entrou em 01/12/2026 (guia 04), e a
-     dos Contatos e das Empresas logo em seguida. Falta a mesma varredura em campanhas e conversas (`campaigns.ts`,
-     `whatsapp-cloud-campaigns.ts`, `inbox.ts`, `inbox-oficial*.ts`, `team-chat.ts`, `team-folders.ts`) e no resto
-     (`feed.ts`, `goals.ts`, `product-services.ts`, `connections.ts`, `evolution.ts`).
+     dos Contatos e das Empresas e a das Campanhas e Conversas (inclusive o WhatsApp oficial, pela `cloudGuard(tela)`)
+     logo em seguida. Falta a mesma varredura no resto (`feed.ts`, `goals.ts`, `product-services.ts`, `connections.ts`,
+     `evolution.ts`).
      Ficou de propósito só com a sessão a lista de tarefas (`createTask`, `updateTask`, `toggleTask`, `deleteTask`),
      que aparece em várias telas; o guia 04 explica.
 

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { TeamChatAttachmentType } from "@prisma/client";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { prisma } from "@/lib/prisma";
 import { getOrCreateDirectChat, isChatParticipant } from "@/lib/queries/team-chat";
@@ -32,7 +33,7 @@ const sendSchema = z
 
 export async function sendTeamMessage(input: unknown): Promise<TeamChatResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false, error: "unauthorized" };
 
   const parsed = sendSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -148,7 +149,7 @@ export async function sendTeamMessage(input: unknown): Promise<TeamChatResult> {
 
 export async function markTeamChatRead(chatId: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     // Scoped to the caller's own participant row (org-injected by tenantDb).
@@ -167,7 +168,7 @@ export async function markTeamChatRead(chatId: string): Promise<{ ok: boolean }>
 /** Toggle the caller's emoji reaction on a team message. */
 export async function reactToTeamMessage(messageId: string, emoji: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const msg = await db.teamChatMessage.findFirst({
@@ -196,7 +197,7 @@ export async function reactToTeamMessage(messageId: string, emoji: string): Prom
 /** Pin/unpin a message to the top of the chat (any participant). */
 export async function pinTeamMessage(messageId: string, pin: boolean): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const msg = await db.teamChatMessage.findFirst({
@@ -217,7 +218,7 @@ export async function pinTeamMessage(messageId: string, pin: boolean): Promise<{
 /** Edit your own team message (marks it edited). */
 export async function editTeamMessage(messageId: string, body: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   const text = body.trim();
   if (!text || text.length > 4000) return { ok: false };
   try {
@@ -243,7 +244,7 @@ const createChannelSchema = z.object({
 /** Create a group channel with the caller + the picked members. */
 export async function createChannel(input: unknown): Promise<TeamChatResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false, error: "unauthorized" };
   const parsed = createChannelSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   const { name, memberIds } = parsed.data;
@@ -291,7 +292,7 @@ export async function createChannel(input: unknown): Promise<TeamChatResult> {
 /** Rename a channel (any participant). */
 export async function renameChannel(chatId: string, name: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   const clean = name.trim().slice(0, 80);
   if (!clean) return { ok: false };
   try {
@@ -309,7 +310,7 @@ export async function renameChannel(chatId: string, name: string): Promise<{ ok:
 /** Add members to a channel (any participant). */
 export async function addChannelMembers(chatId: string, memberIds: string[]): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     if (!(await isChatParticipant(ctx.organizationId, chatId, ctx.userId))) return { ok: false };
     const chat = await prisma.teamChat.findFirst({ where: { id: chatId, isGroup: true }, select: { id: true, name: true } });
@@ -336,7 +337,7 @@ export async function addChannelMembers(chatId: string, memberIds: string[]): Pr
 /** Leave a channel (removes the caller's participation). */
 export async function leaveChannel(chatId: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     await db.teamChatParticipant.deleteMany({ where: { chatId, userId: ctx.userId } });
@@ -351,7 +352,7 @@ export async function leaveChannel(chatId: string): Promise<{ ok: boolean }> {
 /** Soft-delete your own team message (clears content + attachments). */
 export async function deleteTeamMessage(messageId: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const msg = await db.teamChatMessage.findFirst({

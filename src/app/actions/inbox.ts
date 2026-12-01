@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { decryptCredentials } from "@/lib/integrations/crypto";
 import { resolveEvoCreds } from "@/lib/integrations/evolution-creds";
@@ -27,7 +28,7 @@ function ownsConversation(ctx: { organizationId: string; userId: string; role: s
 /** Reset a conversation's unread counter (called when it's opened). */
 export async function markConversationRead(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   if (!(await ownsConversation(ctx, id))) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
@@ -70,7 +71,7 @@ export async function sendMessage(
   replyToMessageId?: string,
 ): Promise<SendResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false, error: "unauthorized" };
 
   const body = text.trim();
   if (!body) return { ok: false, error: "empty" };
@@ -175,7 +176,7 @@ export async function startConversation(input: {
   contactId?: string;
 }): Promise<StartChatResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false, error: "unauthorized" };
 
   const digits = normalizeWhatsappNumber(input.phone);
   if (digits.length < 11) return { ok: false, error: "invalid" };
@@ -223,7 +224,7 @@ type Ok = { ok: boolean };
  * Sends to WhatsApp via Evolution and mirrors it locally. Per-user scoped. */
 export async function reactToMessage(messageId: string, emoji: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const msg = await db.message.findFirst({
@@ -276,7 +277,7 @@ export async function reactToMessage(messageId: string, emoji: string): Promise<
 /** Pin / unpin a conversation (sorts to the top of its list). */
 export async function pinConversation(id: string, pinned: boolean): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   if (!(await ownsConversation(ctx, id))) return { ok: false };
   try {
     await tenantDb(ctx.organizationId).conversation.updateMany({ where: { id }, data: { pinned } });
@@ -291,7 +292,7 @@ export async function pinConversation(id: string, pinned: boolean): Promise<Ok> 
 /** Set a custom display name (empty string clears it, reverting to push name). */
 export async function renameConversation(id: string, name: string | null): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   if (!(await ownsConversation(ctx, id))) return { ok: false };
   const customName = name && name.trim() ? name.trim().slice(0, 80) : null;
   try {
@@ -307,7 +308,7 @@ export async function renameConversation(id: string, name: string | null): Promi
 /** Permanently delete a conversation and its messages (FK cascade). */
 export async function deleteConversation(id: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     // Only a conversation on the caller's own number (not just the org's): deleting purges its media.
@@ -326,7 +327,7 @@ export async function deleteConversation(id: string): Promise<Ok> {
 /** Move a conversation into a folder (null = no folder). Validates ownership. */
 export async function moveConversation(id: string, folderId: string | null): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   if (!(await ownsConversation(ctx, id))) return { ok: false };
   const db = tenantDb(ctx.organizationId);
   try {
@@ -348,7 +349,7 @@ type FolderResult = { ok: true; id?: string } | { ok: false };
 /** Create an inbox folder. Returns its id. */
 export async function createConversationFolder(name: string): Promise<FolderResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   const clean = name.trim().slice(0, 60);
   if (!clean) return { ok: false };
   try {
@@ -367,7 +368,7 @@ export async function createConversationFolder(name: string): Promise<FolderResu
 /** Rename an inbox folder. */
 export async function renameConversationFolder(id: string, name: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   const clean = name.trim().slice(0, 60);
   if (!clean) return { ok: false };
   try {
@@ -383,7 +384,7 @@ export async function renameConversationFolder(id: string, name: string): Promis
 /** Delete an inbox folder. Its conversations fall back to "no folder" (FK SetNull). */
 export async function deleteConversationFolder(id: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "inbox")) return { ok: false };
   try {
     await tenantDb(ctx.organizationId).conversationFolder.deleteMany({ where: { id } });
     revalidatePath("/app/inbox");
@@ -481,7 +482,8 @@ export async function importWhatsappContactsToCrm(target: {
   groupIds: string[];
 }): Promise<ImportContactsResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  // Writes CRM contacts: the Contacts screen too (the page shows the menu only with it).
+  if (!ctx || !canUseScreen(ctx, "inbox") || !canUseScreen(ctx, "contacts")) return { ok: false, error: "unauthorized" };
   const parsed = importTargetSchema.safeParse(target);
   if (!parsed.success) return { ok: false, error: "invalid" };
   const groupIds = [...new Set(parsed.data.groupIds)];

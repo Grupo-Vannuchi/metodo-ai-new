@@ -52,7 +52,7 @@ function toFilter(d: z.infer<typeof filterSchema>): AudienceFilter {
 
 /** Cria a Campaign (canal WHATSAPP_CLOUD) + destinatários + vínculo com o modelo da Meta. */
 export async function createCloudCampaign(input: z.input<typeof cloudCampaignSchema>): Promise<CloudCampaignResult> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("campaigns");
   if (!g.ok) return { ok: false, error: g.error === "unauthorized" ? "unauthorized" : "forbidden" };
   const { ctx } = g;
   try {
@@ -128,7 +128,7 @@ export async function createCloudCampaign(input: z.input<typeof cloudCampaignSch
 
 /** Um contato real do público para a prévia do modelo. */
 export async function sampleCloudAudience(filter: AudienceFilter): Promise<ParamContext | null> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("campaigns");
   if (!g.ok) return null;
   const parsed = filterSchema.safeParse(filter);
   if (!parsed.success) return null;
@@ -142,7 +142,7 @@ export async function sampleCloudAudience(filter: AudienceFilter): Promise<Param
 
 /** Campanha oficial só troca o nome (para outro modelo, cria-se outra campanha). */
 export async function renameCloudCampaign(id: string, name: string): Promise<{ ok: boolean }> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("campaigns");
   if (!g.ok) return { ok: false };
   const clean = name.trim().slice(0, 120);
   if (!clean) return { ok: false };
