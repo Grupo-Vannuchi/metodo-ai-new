@@ -1,5 +1,5 @@
 import { getOrgContext } from "@/lib/tenant";
-import { hasModule } from "@/config/modules";
+import { canUseScreen } from "@/lib/access";
 import { isAllowedMediaHost } from "@/lib/downloader";
 import { safeFetch } from "@/lib/net/safe-fetch";
 
@@ -20,7 +20,8 @@ const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
  */
 export async function GET(req: Request): Promise<Response> {
   const ctx = await getOrgContext();
-  if (!ctx || !hasModule(ctx.modules, "downloader")) return new Response("Forbidden", { status: 403 });
+  // The Downloader screen and its module (canUseScreen covers both), like the page and resolveDownload.
+  if (!ctx || !canUseScreen(ctx, "downloader")) return new Response("Forbidden", { status: 403 });
 
   const { searchParams } = new URL(req.url);
   const u = searchParams.get("u");

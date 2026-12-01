@@ -127,7 +127,7 @@ export async function createFeedPost(input: unknown): Promise<FeedResult> {
  * permanent so it never expires out from under the pin. */
 export async function togglePin(postId: string): Promise<Ok> {
   const ctx = await getOrgContext();
-  if (!ctx || !isManager(ctx.role)) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "feed") || !isManager(ctx.role)) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const post = await db.feedPost.findFirst({ where: { id: postId }, select: { pinnedAt: true } });
