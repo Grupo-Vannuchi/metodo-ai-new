@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
-import { LIMITS } from "@/config/limits";
+import { whatsappNumbersLimitFor } from "@/lib/whatsapp/numbers-limit";
 import { audit } from "@/lib/audit";
 import { countWhatsappConnections } from "@/lib/queries/connections";
 import { cloudGuard } from "@/lib/whatsapp-cloud/guard";
@@ -57,10 +57,11 @@ export async function connectCloudNumber(input: {
       select: { id: true, phoneNumberId: true },
     });
     if (mine && mine.phoneNumberId !== phoneNumberId) return { ok: false, error: "number_exists" };
+    const numbersLimit = whatsappNumbersLimitFor(ctx.organizationId);
     if (
       !mine &&
-      LIMITS.whatsappNumbersLimit !== null &&
-      (await countWhatsappConnections(ctx.organizationId)) >= LIMITS.whatsappNumbersLimit
+      numbersLimit !== null &&
+      (await countWhatsappConnections(ctx.organizationId)) >= numbersLimit
     ) {
       return { ok: false, error: "limit" };
     }

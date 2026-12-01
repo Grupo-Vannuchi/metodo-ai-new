@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { getOrgContext } from "@/lib/tenant";
+import { whatsappNumbersLimitFor } from "@/lib/whatsapp/numbers-limit";
+import { countWhatsappConnections } from "@/lib/queries/connections";
 import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { decryptCredentials, encryptCredentials } from "@/lib/integrations/crypto";
@@ -93,6 +95,12 @@ export async function connectWhatsapp(): Promise<ProvisionResult> {
   });
 
   if (!conn) {
+    // A new number for the company: the same per-company limit as Conexões and the official number (until 01/12/2026
+    // the quick connect skipped it). Checked before anything is created or sent to the Evolution.
+    const numbersLimit = whatsappNumbersLimitFor(ctx.organizationId);
+    if (numbersLimit !== null && (await countWhatsappConnections(ctx.organizationId)) >= numbersLimit) {
+      return { ok: false, error: "limit" };
+    }
     const instance = `metodoai_${randomBytes(9).toString("hex")}`;
     conn = await db.integrationConnection.create({
       data: {

@@ -2238,6 +2238,7 @@
       "quickConnected": "Seu WhatsApp está conectado. As conversas aparecem em Conversas.",
       "openInbox": "Abrir conversas",
       "notConfigured": "A conexão de WhatsApp da plataforma ainda não foi configurada pelo administrador.",
+      "limit": "Esta empresa já tem o máximo de números de WhatsApp conectados.",
       "genericError": "Não foi possível conectar agora. Tente novamente.",
       "connect": "Conectar WhatsApp",
       "scanHint": "Abra o WhatsApp > Aparelhos conectados > Conectar e escaneie:",

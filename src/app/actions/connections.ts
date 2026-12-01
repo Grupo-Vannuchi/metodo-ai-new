@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import { getOrgContext } from "@/lib/tenant";
+import { whatsappNumbersLimitFor } from "@/lib/whatsapp/numbers-limit";
 import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { encryptCredentials, decryptCredentials } from "@/lib/integrations/crypto";
@@ -54,9 +55,10 @@ export async function createConnection(
   if (isWhatsapp) {
     const mine = await countUserWhatsappConnections(ctx.organizationId, ctx.userId);
     if (mine >= 1) return { ok: false, error: "number_exists" };
-    if (LIMITS.whatsappNumbersLimit !== null) {
+    const numbersLimit = whatsappNumbersLimitFor(ctx.organizationId);
+    if (numbersLimit !== null) {
       const orgWa = await countWhatsappConnections(ctx.organizationId);
-      if (orgWa >= LIMITS.whatsappNumbersLimit) return { ok: false, error: "limit" };
+      if (orgWa >= numbersLimit) return { ok: false, error: "limit" };
     }
     ownerId = ctx.userId;
   } else if (LIMITS.connectionsLimit !== null) {

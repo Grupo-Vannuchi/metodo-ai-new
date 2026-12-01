@@ -2238,6 +2238,7 @@
       "quickConnected": "Your WhatsApp is connected. Conversations show up in Inbox.",
       "openInbox": "Open conversations",
       "notConfigured": "The platform WhatsApp connection hasn't been set up by the admin yet.",
+      "limit": "This company already has the maximum number of connected WhatsApp numbers.",
       "genericError": "Couldn't connect right now. Please try again.",
       "connect": "Connect WhatsApp",
       "scanHint": "Open WhatsApp > Linked devices > Link a device and scan:",

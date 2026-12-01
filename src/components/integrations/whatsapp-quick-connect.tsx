@@ -50,7 +50,9 @@ export function WhatsappQuickConnect({ initialActive }: { initialActive: boolean
     const r = await connectWhatsapp();
     setBusy(false);
     if (!r.ok) {
-      setError(r.error === "platform_not_configured" ? t("notConfigured") : t("genericError"));
+      setError(
+        r.error === "platform_not_configured" ? t("notConfigured") : r.error === "limit" ? t("limit") : t("genericError"),
+      );
       setPhase("idle");
       return;
     }

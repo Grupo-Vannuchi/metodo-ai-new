@@ -9,7 +9,9 @@ export const LIMITS: {
   seatLimit: number;
   /** Non-WhatsApp integration connections per org. `null` = unlimited. */
   connectionsLimit: number | null;
-  /** Connected WhatsApp numbers per org (one per user). `null` = unlimited. */
+  /** Connected WhatsApp numbers per org (one per user). `null` = unlimited. The companies in
+   * WHATSAPP_UNLIMITED_NUMBERS_ORG_IDS have none: read it through whatsappNumbersLimitFor
+   * (src/lib/whatsapp/numbers-limit.ts), never this field directly. */
   whatsappNumbersLimit: number | null;
   /** Campaign dispatches per month. */
   dispatchQuotaPerMonth: number;
