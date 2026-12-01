@@ -179,8 +179,9 @@ export function isPrivateRef(value: string): boolean {
   return value.startsWith(PRIVATE_REF);
 }
 
-/** The pathname inside a reference, or null when it could leave its folder. */
+/** The pathname inside a reference, or null when it isn't one or could leave its folder. */
 function privatePathname(ref: string): string | null {
+  if (!isPrivateRef(ref)) return null;
   const pathname = ref.slice(PRIVATE_REF.length);
   if (!pathname || pathname.startsWith("/") || pathname.includes("\\")) return null;
   if (pathname.split("/").some((part) => part === "" || part === "." || part === "..")) return null;

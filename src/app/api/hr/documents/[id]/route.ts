@@ -1,7 +1,7 @@
 import { getOrgContext } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
 import { canUseScreen } from "@/lib/access";
-import { isPrivateRef, readPrivate } from "@/lib/storage/blob";
+import { readPrivate } from "@/lib/storage/blob";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,8 +15,9 @@ function contentDisposition(name: string): string {
 /**
  * Download of an employee document. The HR screen links here, never to the file itself. Same gate as the
  * HR pages (session, the "hr" screen and the HR module), and the document must be of the caller's company
- * (tenantDb). A private file is sent from storage, so no link to it reaches the browser. A document
- * uploaded before files went private still has a public URL; it is redirected there until it is moved.
+ * (tenantDb). The file is sent from private storage, so no link to it reaches the browser. Every HR
+ * document is private (`private:` reference): production had none left on the public bucket on 01/12/2026,
+ * so a row with anything else is 404, never a redirect.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await getOrgContext();
@@ -32,17 +33,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   });
   if (!doc) return new Response("Not found", { status: 404 });
 
-  if (!isPrivateRef(doc.url)) {
-    // Only a URL this app wrote: https object storage or the local media route.
-    if (!doc.url.startsWith("https://") && !doc.url.startsWith("/api/media/")) {
-      return new Response("Not found", { status: 404 });
-    }
-    return new Response(null, {
-      status: 302,
-      headers: { Location: doc.url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
-    });
-  }
-
+  // readPrivate answers null for anything that isn't a `private:` reference.
   const file = await readPrivate(doc.url);
   if (!file) return new Response("Not found", { status: 404 });
   return new Response(file.body, {

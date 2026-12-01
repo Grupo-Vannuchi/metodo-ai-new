@@ -144,6 +144,9 @@ isolamento entre organizações é assunto do [guia 03](03-multi-tenancy.md), n�
   que até 27/11/2026 só conferia o login e mostrava o salário a quem tivesse o id;
 - ache o registro pelo `tenantDb`, para um id de outra empresa dar 404;
 - envie os bytes com `readPrivate` ([src/lib/storage/blob.ts](../../src/lib/storage/blob.ts)), como anexo e sem cache.
+- nunca redirecione para uma URL guardada na linha. O `readPrivate` só aceita referência `private:` e devolve
+  `null` para o resto, e a rota responde 404. Até 01/12/2026 a rota do RH redirecionava o documento antigo para
+  o bucket público; a consulta em produção não achou nenhum, e o redirecionamento saiu.
 
 A tela aponta para essa rota, nunca para o arquivo. Arquivo novo que não pode ser aberto só com o link vai
 para `putPrivate`, não para `putMedia`, que grava no bucket público.
