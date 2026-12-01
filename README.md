@@ -832,7 +832,10 @@ Diferente da lista de produto abaixo, estes têm próximo passo conhecido e escr
    - Com tudo em 0, um PR pequeno tira `/api/cron/private-attachments`, `src/lib/storage/move-to-private.ts`,
      `listMediaFiles`/`mediaUrlFor` em `blob.ts` e o recuo para o bucket público em `readAttachmentBytes`
      (`src/lib/email-broadcast/dispatch.ts`).
-   - A checagem de tela nas outras actions do CRM, das Propostas e da Prospecção entrou em 01/12/2026 (guia 04).
+   - A checagem de tela nas outras actions do CRM, das Propostas e da Prospecção entrou em 01/12/2026 (guia 04), e a
+     dos Contatos e das Empresas logo em seguida. Falta a mesma varredura em campanhas e conversas (`campaigns.ts`,
+     `whatsapp-cloud-campaigns.ts`, `inbox.ts`, `inbox-oficial*.ts`, `team-chat.ts`, `team-folders.ts`) e no resto
+     (`feed.ts`, `goals.ts`, `product-services.ts`, `connections.ts`, `evolution.ts`).
      Ficou de propósito só com a sessão a lista de tarefas (`createTask`, `updateTask`, `toggleTask`, `deleteTask`),
      que aparece em várias telas; o guia 04 explica.
 

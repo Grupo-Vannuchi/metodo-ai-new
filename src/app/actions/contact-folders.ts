@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import {
   contactFolderSchema,
@@ -14,7 +15,7 @@ export type FolderResult =
 
 export async function createFolder(input: ContactFolderInput): Promise<FolderResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "contacts")) return { ok: false, error: "unauthorized" };
 
   const parsed = contactFolderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -38,7 +39,7 @@ export async function renameFolder(
   input: ContactFolderInput,
 ): Promise<FolderResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "contacts")) return { ok: false, error: "unauthorized" };
 
   const parsed = contactFolderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -58,7 +59,7 @@ export async function renameFolder(
  * to it go by FK cascade); a contact in no other folder shows in "Sem pasta". */
 export async function deleteFolder(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "contacts")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);

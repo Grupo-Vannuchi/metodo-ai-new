@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 
 export type SavedViewResult =
@@ -15,7 +16,7 @@ export async function createSavedView(input: {
   scope?: string;
 }): Promise<SavedViewResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   const name = (input.name ?? "").trim().slice(0, 60);
   const query = (input.query ?? "").trim().slice(0, 500);
   const scope = (input.scope ?? "crm").slice(0, 40);
@@ -38,7 +39,7 @@ export async function createSavedView(input: {
 
 export async function deleteSavedView(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     // Scope to the owner too — a preset is personal.

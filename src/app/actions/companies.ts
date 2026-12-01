@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { findCompanyMatches, type MatchRecord } from "@/lib/queries/duplicates";
 import { companySchema, type CompanyInput } from "@/lib/validations/company";
@@ -45,7 +46,7 @@ const companyMatchSchema = z.object({
  */
 export async function checkCompanyMatches(input: { name: string; cnpj?: string }): Promise<MatchActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   const parsed = companyMatchSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
@@ -60,7 +61,8 @@ export async function createCompany(
   input: CompanyInput,
 ): Promise<CompanyActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  // Companies screen (company form) or CRM (the new-opportunity form creates the company inline).
+  if (!ctx || !(canUseScreen(ctx, "companies") || canUseScreen(ctx, "crm"))) return { ok: false, error: "unauthorized" };
 
   const parsed = companySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -85,7 +87,7 @@ export async function updateCompany(
   input: CompanyInput,
 ): Promise<CompanyActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "companies")) return { ok: false, error: "unauthorized" };
 
   const parsed = companySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -153,7 +155,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export async function lookupCnpj(cnpj: string): Promise<CnpjLookupResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  // Used by the company form, the new-opportunity form (CRM) and the suppliers form (Supplies).
+  if (!ctx || !(canUseScreen(ctx, "companies") || canUseScreen(ctx, "crm") || canUseScreen(ctx, "supplies"))) return { ok: false, error: "unauthorized" };
 
   const digits = onlyDigits(cnpj);
   if (digits.length !== 14) return { ok: false, error: "invalid" };
@@ -201,7 +204,7 @@ export async function lookupCnpj(cnpj: string): Promise<CnpjLookupResult> {
 
 export async function deleteCompany(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "companies")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);
