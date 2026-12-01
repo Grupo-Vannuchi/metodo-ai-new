@@ -1,0 +1,58 @@
+/**
+ * Calendar dates of the Obras module, always in America/Sao_Paulo: the server runs in UTC, so after 21:00 in
+ * Brasília its "today" is already tomorrow. A date-only column (`@db.Date`) holds UTC midnight of the Brasília day
+ * (`new Date("AAAA-MM-DDT00:00:00Z")`) and is shown with timeZone "UTC", so it never moves a day.
+ * Pure (no server-only): check:obras imports it.
+ */
+export const OBRA_TZ = "America/Sao_Paulo";
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+
+/** "AAAA-MM-DD" of `now` in Brasília. */
+export function brasiliaDay(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: OBRA_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** Two-digit year of `now` in Brasília ("26"), for the obra code. */
+export function brasiliaYear2(now: Date = new Date()): string {
+  return brasiliaDay(now).slice(2, 4);
+}
+
+/** True only for a real calendar day "AAAA-MM-DD" (2026-02-29 is false). */
+export function isDay(s: string): boolean {
+  if (!DAY_RE.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/** The value stored in a `@db.Date` column for day "AAAA-MM-DD": UTC midnight of that day. */
+export function dayToDate(s: string): Date {
+  if (!isDay(s)) throw new Error(`invalid day: ${s}`);
+  return new Date(`${s}T00:00:00Z`);
+}
+
+/** "AAAA-MM-DD" back from a `@db.Date` value. */
+export function dateToDay(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/** "DD/MM/AAAA" of a `@db.Date` value, read in UTC so it never shifts a day. */
+export function formatDay(d: Date | string | null | undefined): string {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("pt-BR", { timeZone: "UTC" });
+}
+
+/** Whole days from `start` (a `@db.Date` value) to today in Brasília; null without a start or before it. */
+export function daysSince(start: Date | null, now: Date = new Date()): number | null {
+  if (!start) return null;
+  const diff = Math.floor((dayToDate(brasiliaDay(now)).getTime() - start.getTime()) / DAY_MS);
+  return diff < 0 ? null : diff;
+}
