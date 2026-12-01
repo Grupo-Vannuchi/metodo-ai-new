@@ -58,7 +58,7 @@ export async function createOpportunity(
   input: OpportunityInput,
 ): Promise<OpportunityActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
 
   const parsed = opportunitySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -146,7 +146,7 @@ export async function moveOpportunity(
   input: MoveOpportunityInput,
 ): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false };
 
   const parsed = moveOpportunitySchema.safeParse(input);
   if (!parsed.success) return { ok: false };
@@ -188,7 +188,7 @@ export async function updateOpportunity(
   input: UpdateOpportunityInput,
 ): Promise<OpportunityActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
 
   const parsed = updateOpportunitySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -287,7 +287,7 @@ export async function setOpportunityStatus(
   outcomeReason?: string,
 ): Promise<OpportunityActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   if (!STATUSES.includes(status)) return { ok: false, error: "invalid" };
 
   const reason = (outcomeReason ?? "").trim();
@@ -330,7 +330,7 @@ export async function setOpportunityStatus(
 
 export async function deleteOpportunity(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);

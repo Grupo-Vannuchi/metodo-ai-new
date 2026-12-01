@@ -232,6 +232,11 @@ async function notifyAssignee(
   });
 }
 
+/* Permissions: createTask, updateTask, toggleTask and deleteTask check only the session (and the company, via
+ * tenantDb) on purpose. The task list (TasksManager) is shown inside the opportunity, the contact and the home
+ * hub, not only on the Tasks screen, so no single screen gates them. What lives only on the task page (status,
+ * checklist, attachments) checks the "tasks" screen. */
+
 export async function createTask(formData: FormData): Promise<TaskResult> {
   const ctx = await getOrgContext();
   if (!ctx) return { ok: false, error: "unauthorized" };
@@ -324,7 +329,7 @@ export async function toggleTask(id: string, done: boolean): Promise<TaskResult>
  * keeping doneAt/progress in sync. Completing a recurring task spawns the next. */
 export async function setTaskStatus(id: string, status: TaskStatus): Promise<TaskResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "tasks")) return { ok: false, error: "unauthorized" };
   try {
     const db = tenantDb(ctx.organizationId);
     const current = await db.task.findFirst({ where: { id }, select: { doneAt: true, progress: true, ...SPAWN_SELECT } });
@@ -379,7 +384,7 @@ async function recomputeProgress(db: ReturnType<typeof tenantDb>, taskId: string
 
 export async function addChecklistItem(taskId: string, text: string): Promise<TaskResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "tasks")) return { ok: false, error: "unauthorized" };
   const parsed = checklistTextSchema.safeParse(text);
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
@@ -402,7 +407,7 @@ export async function addChecklistItem(taskId: string, text: string): Promise<Ta
 
 export async function toggleChecklistItem(itemId: string, done: boolean): Promise<TaskResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "tasks")) return { ok: false, error: "unauthorized" };
   try {
     const db = tenantDb(ctx.organizationId);
     const item = await db.taskChecklistItem.findFirst({ where: { id: itemId }, select: { taskId: true } });
@@ -419,7 +424,7 @@ export async function toggleChecklistItem(itemId: string, done: boolean): Promis
 
 export async function deleteChecklistItem(itemId: string): Promise<TaskResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "tasks")) return { ok: false, error: "unauthorized" };
   try {
     const db = tenantDb(ctx.organizationId);
     const item = await db.taskChecklistItem.findFirst({ where: { id: itemId }, select: { taskId: true } });

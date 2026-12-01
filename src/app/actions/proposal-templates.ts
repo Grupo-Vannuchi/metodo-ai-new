@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { prisma } from "@/lib/prisma";
 import {
@@ -32,7 +33,7 @@ function normItems(items: TemplateItemInput[]) {
 
 export async function createProposalTemplate(input: ProposalTemplateInput): Promise<TemplateActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false, error: "unauthorized" };
 
   const parsed = proposalTemplateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -66,7 +67,7 @@ export async function updateProposalTemplate(
   input: ProposalTemplateInput,
 ): Promise<TemplateActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false, error: "unauthorized" };
 
   const parsed = proposalTemplateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -105,7 +106,7 @@ export async function updateProposalTemplate(
 
 export async function deleteProposalTemplate(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);

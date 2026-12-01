@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { DEFAULT_STAGES } from "@/lib/default-pipeline";
 import {
@@ -29,7 +30,7 @@ function revalidate(): void {
 
 export async function createPipeline(input: PipelineInput): Promise<PipelineResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   const parsed = pipelineSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
 
@@ -66,7 +67,7 @@ export async function renamePipeline(
   input: PipelineInput,
 ): Promise<PipelineResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   const parsed = pipelineSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
 
@@ -84,7 +85,7 @@ export async function renamePipeline(
 
 export async function setDefaultPipeline(id: string): Promise<SimpleResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const exists = await db.pipeline.findFirst({ where: { id }, select: { id: true } });
@@ -101,7 +102,7 @@ export async function setDefaultPipeline(id: string): Promise<SimpleResult> {
 
 export async function deletePipeline(id: string): Promise<PipelineResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   try {
     const db = tenantDb(ctx.organizationId);
     const total = await db.pipeline.count();
@@ -132,7 +133,7 @@ export async function createStage(
   input: StageInput,
 ): Promise<PipelineResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   const parsed = stageSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
 
@@ -161,7 +162,7 @@ export async function createStage(
 
 export async function updateStage(id: string, input: StageInput): Promise<PipelineResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   const parsed = stageSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
 
@@ -182,7 +183,7 @@ export async function updateStage(id: string, input: StageInput): Promise<Pipeli
 
 export async function deleteStage(id: string): Promise<PipelineResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   try {
     const db = tenantDb(ctx.organizationId);
     const inUse = await db.opportunity.count({ where: { stageId: id } });
@@ -202,7 +203,7 @@ export async function moveStage(
   direction: "up" | "down",
 ): Promise<SimpleResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     const stage = await db.stage.findFirst({

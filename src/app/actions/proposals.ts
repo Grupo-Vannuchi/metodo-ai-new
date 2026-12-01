@@ -79,7 +79,7 @@ function computeTotals(items: ProposalItemInput[], discountRaw: number) {
 
 export async function createProposal(input: ProposalInput): Promise<ProposalActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false, error: "unauthorized" };
 
   const parsed = proposalSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -156,7 +156,7 @@ export async function createProposalFromTemplate(input: {
   opportunityId?: string;
 }): Promise<ProposalActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false, error: "unauthorized" };
 
   try {
     const org = ctx.organizationId;
@@ -242,7 +242,7 @@ function statusTimestamps(
 
 export async function updateProposal(id: string, input: UpdateProposalInput): Promise<ProposalActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false, error: "unauthorized" };
 
   const parsed = updateProposalSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -307,7 +307,7 @@ export async function updateProposal(id: string, input: UpdateProposalInput): Pr
 /** Quick status change from the detail page (no full form). */
 export async function setProposalStatus(id: string, status: ProposalStatusKey): Promise<ProposalActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false, error: "unauthorized" };
   if (!PROPOSAL_STATUSES.includes(status)) return { ok: false, error: "invalid" };
 
   try {
@@ -335,7 +335,7 @@ export async function setProposalStatus(id: string, status: ProposalStatusKey): 
 
 export async function deleteProposal(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);

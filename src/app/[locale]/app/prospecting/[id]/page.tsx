@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireOrgContext } from "@/lib/tenant";
 import { getExtractionJob } from "@/lib/queries/extractions";
 import { listPipelinesWithStages } from "@/lib/queries/pipelines";
+import { canUseScreen } from "@/lib/access";
 import { ImportLeads } from "@/components/prospecting/import-leads";
 import { ExtractionPoller } from "@/components/prospecting/extraction-poller";
 import { resolveLocale } from "@/i18n/routing";
@@ -40,7 +41,9 @@ export default async function ExtractionDetailPage({
 
   const [data, pipelines] = await Promise.all([
     getExtractionJob(ctx.organizationId, id, page, pageSize),
-    listPipelinesWithStages(ctx.organizationId),
+    // "Send to the funnel" creates CRM records: without the CRM screen no funnels are loaded, which hides the button
+    // (ImportLeads shows it only with a funnel), and sendLeadsToFunnel refuses it too.
+    canUseScreen(ctx, "crm") ? listPipelinesWithStages(ctx.organizationId) : Promise.resolve([]),
   ]);
   if (!data) notFound();
   const { job, leads } = data;

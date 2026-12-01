@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { audit } from "@/lib/audit";
 import { LIMITS } from "@/config/limits";
@@ -45,7 +46,7 @@ function startOfMonth(): Date {
  * tenant's own BYO key) and respects the plan's monthly lead quota. */
 export async function startExtraction(input: ExtractionInput): Promise<ExtractionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "prospecting")) return { ok: false, error: "unauthorized" };
 
   const parsed = extractionSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -260,7 +261,7 @@ async function importLeadCore(
  * `source` and respect the contact opt-out flow. */
 export async function importLeads(jobId: string, leadIds: string[]): Promise<ImportResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "prospecting")) return { ok: false, error: "unauthorized" };
   if (!Array.isArray(leadIds) || leadIds.length === 0) {
     return { ok: false, error: "invalid" };
   }
@@ -304,7 +305,8 @@ export async function sendLeadsToFunnel(
   productServiceId?: string,
 ): Promise<FunnelResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  // Creates contacts, companies and CRM opportunities: needs the CRM screen too, checked before anything is written.
+  if (!ctx || !canUseScreen(ctx, "prospecting") || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   if (!Array.isArray(leadIds) || leadIds.length === 0 || !stageId) {
     return { ok: false, error: "invalid" };
   }
@@ -363,7 +365,7 @@ export async function sendLeadsToFunnel(
 
 export async function deleteExtraction(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "prospecting")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     await db.extractionJob.deleteMany({ where: { id } });

@@ -832,8 +832,9 @@ Diferente da lista de produto abaixo, estes têm próximo passo conhecido e escr
    - Com tudo em 0, um PR pequeno tira `/api/cron/private-attachments`, `src/lib/storage/move-to-private.ts`,
      `listMediaFiles`/`mediaUrlFor` em `blob.ts` e o recuo para o bucket público em `readAttachmentBytes`
      (`src/lib/email-broadcast/dispatch.ts`).
-   - Também pendente, no PR seguinte: `canUseScreen` nas outras actions de oportunidade, proposta e tarefa (hoje só
-     as de anexo conferem a tela), no padrão do #298.
+   - A checagem de tela nas outras actions do CRM, das Propostas e da Prospecção entrou em 01/12/2026 (guia 04).
+     Ficou de propósito só com a sessão a lista de tarefas (`createTask`, `updateTask`, `toggleTask`, `deleteTask`),
+     que aparece em várias telas; o guia 04 explica.
 
 ### Produto
 
