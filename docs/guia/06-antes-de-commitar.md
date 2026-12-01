@@ -452,13 +452,16 @@ ou em `src/lib/user-email.ts`.
 `npm run check:limits:db` testa no Postgres local os limites que precisam do banco para serem provados. O script
 [scripts/check-limits-db.ts](../../scripts/check-limits-db.ts) sobe um Redis falso da Upstash em 127.0.0.1 (o mesmo protocolo
 do `check:ratelimit`) e esvazia a `RESEND_API_KEY` antes de carregar a app, então **nada é enviado**: um envio que passa por
-todas as travas termina em `not_configured`. Cobre:
+todas as travas termina em `not_configured`. Nem WhatsApp sai: a Evolution também é falsa. Cobre:
 - o e-mail que o remetente da plataforma manda em nome de uma empresa (`sendTenantEmail`, em
   [src/lib/email/tenant-send.ts](../../src/lib/email/tenant-send.ts), usado pelas automações e pelo assistente de IA): corpo
   escapado em HTML; endereço inválido recusado; a lista de supressão e os contatos descadastrados da empresa pulados, com
   qualquer combinação de maiúsculas e só para aquela empresa; o limite por hora da empresa, também pela ação "Enviar e-mail"
   de uma automação, sem afetar outra empresa; o teto somando todas as empresas; o limite batido vai para o log com o id da
   empresa, nunca com o endereço;
+- o descadastro no WhatsApp das automações ([src/lib/automation/engine.ts](../../src/lib/automation/engine.ts)): contato
+  descadastrado não recebe, qualquer outro recebe. O envio vai para uma Evolution falsa que o próprio script sobe em 127.0.0.1
+  (endereço local, que a trava de dev deixa passar e não chega a ninguém);
 - os limites de cadastro no login social ([src/lib/signup-limits.ts](../../src/lib/signup-limits.ts) por
   [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts)): 10 contas novas por IP e 30 no site por hora, só ao criar conta
   (entrar numa conta que já existe não conta), sem limite por IP quando não há IP; e a mensagem do `/login` para isso.
@@ -466,8 +469,8 @@ todas as travas termina em `not_configured`. Cobre:
 Cria empresas `LIMITS-DB-*-<carimbo>` e usuários `limits-db-*-<carimbo>@test.local`, e apaga tudo o que criou, mesmo quando
 falha. Se você matar o script no meio, apague à mão os usuários cujo e-mail começa com `limits-db-` e as empresas cujo slug
 começa com `limits-db-`. Leva uns 25 s. Precisa do Postgres do Docker e de um `.env` válido. Rode sempre que mexer em
-`src/lib/email/tenant-send.ts`, `src/lib/signup-limits.ts`, nos limites de e-mail de `src/config/limits.ts` ou na ação
-"Enviar e-mail" das automações.
+`src/lib/email/tenant-send.ts`, `src/lib/signup-limits.ts`, nos limites de e-mail de `src/config/limits.ts` ou nas ações
+"Enviar e-mail" e "Enviar WhatsApp" das automações.
 
 **Os programas que gravam dados de teste ou de demonstração no banco só rodam contra um Postgres local.** São eles o
 `check:isolation`, o `check:crm-matches`, os `check:*:db`, o `check:mcp:e2e`, o `check:automation:e2e`, o simulador

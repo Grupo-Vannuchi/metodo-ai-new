@@ -828,9 +828,12 @@ function ActionInspector({
       ) : null}
 
       {action.type === "send_whatsapp" ? (
-        <Field label={t("action.send_whatsapp")}>
-          <Select value={action.templateId} onChange={(v) => onChange({ ...action, templateId: v })} placeholder={templates.length === 0 ? t("noTemplates") : undefined} options={templates.map((x) => ({ value: x.id, label: x.name }))} />
-        </Field>
+        <>
+          <Field label={t("action.send_whatsapp")}>
+            <Select value={action.templateId} onChange={(v) => onChange({ ...action, templateId: v })} placeholder={templates.length === 0 ? t("noTemplates") : undefined} options={templates.map((x) => ({ value: x.id, label: x.name }))} />
+          </Field>
+          <p className="text-xs text-muted-foreground">{t("optedOutHint")}</p>
+        </>
       ) : null}
 
       {action.type === "move_stage" ? (
@@ -862,6 +865,7 @@ function ActionInspector({
           <Field label={t("emailBody")}>
             <textarea value={action.body} onChange={(e) => onChange({ ...action, body: e.target.value })} rows={4} placeholder={t("emailBodyPlaceholder")} className="rounded-lg border border-border bg-card px-2 py-1.5 text-sm focus-visible:border-brand focus-visible:outline-none" />
           </Field>
+          <p className="text-xs text-muted-foreground">{t("optedOutHint")}</p>
         </>
       ) : null}
 

@@ -1281,6 +1281,7 @@
       "deletedN": "{count} itens excluídos"
     },
     "automations": {
+      "optedOutHint": "Contatos descadastrados não recebem mensagens das automações.",
       "title": "Automações",
       "subtitle": "Regras \"quando algo acontece → faça isto\" no funil.",
       "back": "Voltar ao funil",
