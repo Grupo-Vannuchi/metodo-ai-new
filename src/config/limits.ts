@@ -43,6 +43,10 @@ export const LIMITS: {
   companiesPerAccount: number;
   /** Columns of the Tasks kanban per org. */
   taskBoardColumnsMax: number;
+  /** E-mails per hour the platform's own sender sends on an org's behalf (automations, AI assistant). */
+  tenantEmailPerHour: number;
+  /** The same, per 24 h (sliding window). */
+  tenantEmailPerDay: number;
 } = {
   seatLimit: 25,
   connectionsLimit: null,
@@ -63,4 +67,6 @@ export const LIMITS: {
   whatsappAgentDailyLimit: 2_000,
   companiesPerAccount: 5,
   taskBoardColumnsMax: 20,
+  tenantEmailPerHour: 50,
+  tenantEmailPerDay: 300,
 };

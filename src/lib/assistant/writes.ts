@@ -10,7 +10,7 @@ import { formatBRL } from "@/lib/money";
 import { audit } from "@/lib/audit";
 import { moveOpportunity, setOpportunityStatus } from "@/app/actions/opportunities";
 import { sendMessage, startConversation } from "@/app/actions/inbox";
-import { sendEmail } from "@/lib/email/send";
+import { sendTenantEmail } from "@/lib/email/tenant-send";
 import { createRule } from "@/app/actions/automations";
 import { ACTION_TYPES, TRIGGERS } from "@/lib/automation/types";
 import { sendTeamMessage } from "@/app/actions/team-chat";
@@ -18,8 +18,6 @@ import { OPPORTUNITY_STATUSES, isOpportunityStatus, needsOutcomeReason } from "@
 
 const DAY = 86_400_000;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;
@@ -487,20 +485,21 @@ export async function executeWrite(
       const body = str(args.body);
       if (!to || !subject || !body)
         return { ok: false, message: "Destinatário, assunto e corpo são obrigatórios." };
-      const html = body
-        .split(/\n+/)
-        .filter(Boolean)
-        .map((line) => `<p>${escapeHtml(line)}</p>`)
-        .join("");
-      const res = await sendEmail({ to, subject, html, text: body });
+      // The platform's sender on the company's behalf: escaped, limited per company, never to a suppressed
+      // address or an opted-out contact (src/lib/email/tenant-send.ts).
+      const res = await sendTenantEmail(ctx.organizationId, { to, subject, text: body });
       if (!res.ok) {
-        return {
-          ok: false,
-          message:
-            res.error === "not_configured"
-              ? "O envio de e-mail ainda não está configurado."
-              : "Não consegui enviar o e-mail.",
-        };
+        const message =
+          res.error === "not_configured"
+            ? "O envio de e-mail ainda não está configurado."
+            : res.error === "invalid"
+              ? "Esse endereço de e-mail não é válido."
+              : res.error === "suppressed"
+                ? "Esse endereço pediu para não receber e-mails da empresa (ou um e-mail para ele já voltou)."
+                : res.error === "rate_limited"
+                  ? "A empresa atingiu o limite de e-mails do assistente e das automações. Tente mais tarde."
+                  : "Não consegui enviar o e-mail.";
+        return { ok: false, message };
       }
       await audit(ctx, { action: "assistant.email_sent", entity: "contacts", meta: { to, subject } });
       return { ok: true, message: `E-mail enviado para ${to}.` };

@@ -4,6 +4,7 @@ import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, sealSession, getValidSession }
 import { OAUTH } from "@/lib/oauth/providers";
 import { isOAuthProvider } from "@/lib/oauth/shared";
 import { resolveOAuthSession, linkOAuthAccount } from "@/lib/oauth/session";
+import { clientIpForLimit } from "@/lib/client-ip";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -97,10 +98,17 @@ export async function GET(
       }
     }
 
-    const result = await resolveOAuthSession(provider, profile);
+    // The IP only counts if this creates a new account (the sign-up brakes, src/lib/signup-limits.ts).
+    const result = await resolveOAuthSession(provider, profile, await clientIpForLimit("signup-oauth"));
     if (!result.ok) {
       console.error(`[oauth:${provider}] resolve failed:`, result.error);
-      return fail(result.error === "unverified" ? `${provider}_unverified` : provider);
+      return fail(
+        result.error === "unverified"
+          ? `${provider}_unverified`
+          : result.error === "signup_limited"
+            ? "signup_limited"
+            : provider,
+      );
     }
 
     const token = await sealSession(result.session);

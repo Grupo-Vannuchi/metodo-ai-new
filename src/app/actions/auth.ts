@@ -9,7 +9,8 @@ import { slugify } from "@/lib/slug";
 import { createDefaultPipeline } from "@/lib/default-pipeline";
 import { coreProfileData } from "@/lib/profile";
 import { makeRateLimiter } from "@/lib/ratelimit";
-import { clientIpForLimit, ipLimitKey } from "@/lib/client-ip";
+import { clientIpForLimit } from "@/lib/client-ip";
+import { signupIpAllowed, signupSlotAllowed } from "@/lib/signup-limits";
 import { findUserIdByEmail, isEmailTaken } from "@/lib/user-email";
 import { sendVerificationEmail } from "@/lib/auth-email";
 import { loginSchema, signupSchema } from "@/lib/validations/auth";
@@ -109,16 +110,6 @@ export async function login(
   throw new Error("unreachable: redirect halts execution");
 }
 
-/**
- * Sign-up brakes. Every sign-up sends an e-mail from our domain to an address
- * the visitor typed, so: at most SIGNUP_PER_IP attempts per visitor IP (any
- * attempt counts, even an invalid one), and at most SIGNUP_ALL accounts created
- * per hour across the whole site, which holds even for someone who rotates IPs.
- * Both degrade to allow when Redis is off (local dev).
- */
-const SIGNUP_PER_IP = 10;
-const SIGNUP_ALL = 30;
-const HOUR = 3600;
 
 /**
  * Sign up: create the user, their first organization and an OWNER membership in
@@ -128,11 +119,8 @@ export async function signup(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const ip = await clientIpForLimit("signup");
-  const perIp = makeRateLimiter("signup-ip", SIGNUP_PER_IP, HOUR);
-  if (perIp && ip && !(await perIp.limit(ipLimitKey(ip))).success) {
-    return { error: "signup_limited" };
-  }
+  // Sign-up brakes (src/lib/signup-limits.ts): every attempt counts against the IP, even an invalid one.
+  if (!(await signupIpAllowed(await clientIpForLimit("signup")))) return { error: "signup_limited" };
 
   const parsed = signupSchema.safeParse({
     name: formData.get("name"),
@@ -152,8 +140,7 @@ export async function signup(
 
   // Counted only here, right before an account would be created, so junk
   // attempts can't use up the ceiling for real sign-ups.
-  const everyone = makeRateLimiter("signup-all", SIGNUP_ALL, HOUR);
-  if (everyone && !(await everyone.limit("all")).success) return { error: "signup_limited" };
+  if (!(await signupSlotAllowed())) return { error: "signup_limited" };
 
   const passwordHash = await hashPassword(password);
   const slug = await uniqueOrgSlug(organizationName);
