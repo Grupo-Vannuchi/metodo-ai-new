@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { putMedia } from "@/lib/storage/blob";
 import { declaredTooLarge } from "@/lib/http/upload-size";
 
@@ -18,6 +19,8 @@ const ALLOWED = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 export async function POST(req: Request) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
+  // Only the proposal template editor uploads here (Proposals screen).
+  if (!canUseScreen(ctx, "proposals")) return new Response("Forbidden", { status: 403 });
 
   // Refused by the declared size before the body is read into memory (src/lib/http/upload-size.ts).
   if (declaredTooLarge(req, MAX_SIZE)) return Response.json({ ok: false, error: "size" }, { status: 400 });
