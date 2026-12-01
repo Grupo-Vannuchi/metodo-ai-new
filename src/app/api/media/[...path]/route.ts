@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { getOrgContext } from "@/lib/tenant";
+import { resolveLocalMedia } from "@/lib/storage/local-path";
 
 export const runtime = "nodejs";
 
@@ -31,18 +32,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
 
-  const parts = (await params).path ?? [];
-  // Expected: whatsapp/<orgId>/<file>. Enforce tenant ownership.
-  if (parts[0] !== "whatsapp" || parts[1] !== ctx.organizationId) {
-    return new Response("Forbidden", { status: 403 });
+  // Expected: whatsapp/<orgId>/<file>, inside the caller's own folder (tenant + no "..").
+  const target = resolveLocalMedia(LOCAL_DIR, ctx.organizationId, (await params).path ?? []);
+  if (!target.ok) {
+    return new Response(target.status === 403 ? "Forbidden" : "Bad request", { status: target.status });
   }
-
-  const file = path.join(LOCAL_DIR, ...parts);
-  if (!file.startsWith(LOCAL_DIR)) return new Response("Bad request", { status: 400 });
+  const file = target.file;
 
   try {
     const buf = await fs.readFile(file);
-    const ext = (parts.at(-1)?.split(".").pop() ?? "").toLowerCase();
+    const ext = (path.basename(file).split(".").pop() ?? "").toLowerCase();
     return new Response(new Uint8Array(buf), {
       headers: {
         "Content-Type": MIME[ext] ?? "application/octet-stream",

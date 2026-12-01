@@ -3,6 +3,7 @@ import { getOrgContext } from "@/lib/tenant";
 import { canAccessScreen } from "@/lib/access";
 import { hasModule } from "@/config/modules";
 import { mediaReadable, putMedia } from "@/lib/storage/blob";
+import { declaredTooLarge } from "@/lib/http/upload-size";
 import {
   MAX_ATTACHMENTS_BYTES,
   attachmentContentType,
@@ -28,6 +29,8 @@ export async function POST(req: Request) {
   }
   if (!mediaReadable()) return Response.json({ ok: false, error: "storage" }, { status: 503 });
 
+  // Refused by the declared size before the body is read into memory (src/lib/http/upload-size.ts).
+  if (declaredTooLarge(req, MAX_ATTACHMENTS_BYTES)) return Response.json({ ok: false, error: "size" }, { status: 400 });
   let file: File | null = null;
   try {
     const form = await req.formData();

@@ -307,6 +307,17 @@ para a chamada inteira, corpo incluído (um corpo que pinga devagar estoura), e,
 Baixador), só até os cabeçalhos; corpo com limite de tamanho, também depois de descompactar. Rode sempre que mexer em `src/lib/net/` ou em `src/lib/email-broadcast/smtp/address.ts`, cuja lista de
 faixas proibidas ela reaproveita.
 
+`npm run check:upload-guards` cobre as travas em volta de arquivo e corpo recebidos, todas funções puras, sem
+banco, rede nem `.env`
+([scripts/check-upload-guards.ts](../../scripts/check-upload-guards.ts)): o tipo com que um arquivo gravado é
+servido ([src/lib/storage/content-type.ts](../../src/lib/storage/content-type.ts); HTML, XHTML, SVG, XML e `*+xml`,
+script, XSL e multipart viram download, com qualquer maiúscula e parâmetro, e mídia, PDF e os tipos do Office
+continuam como vieram); a recusa de upload pelo tamanho declarado
+([src/lib/http/upload-size.ts](../../src/lib/http/upload-size.ts)); a leitura do corpo com teto do webhook da Meta
+([src/lib/http/body.ts](../../src/lib/http/body.ts)), também sem `Content-Length`; e o caminho da mídia local
+([src/lib/storage/local-path.ts](../../src/lib/storage/local-path.ts)): outra empresa é 403, e `..`, `.`, pedaço vazio
+ou com barra não saem da pasta da empresa. Rode sempre que mexer nesses arquivos.
+
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))
 contra um Redis falso da Upstash em 127.0.0.1 (o protocolo REST, inclusive o `/pipeline` que o cliente usa
 sozinho). Dentro do limite passa, acima bloqueia, cada identificador tem a própria contagem, e o Redis só vê o

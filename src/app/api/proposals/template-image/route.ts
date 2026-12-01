@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { getOrgContext } from "@/lib/tenant";
 import { putMedia } from "@/lib/storage/blob";
+import { declaredTooLarge } from "@/lib/http/upload-size";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ export async function POST(req: Request) {
   const ctx = await getOrgContext();
   if (!ctx) return new Response("Unauthorized", { status: 401 });
 
+  // Refused by the declared size before the body is read into memory (src/lib/http/upload-size.ts).
+  if (declaredTooLarge(req, MAX_SIZE)) return Response.json({ ok: false, error: "size" }, { status: 400 });
   let file: File | null = null;
   try {
     const form = await req.formData();

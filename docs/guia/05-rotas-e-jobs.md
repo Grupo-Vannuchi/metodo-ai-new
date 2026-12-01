@@ -227,9 +227,13 @@ webhook para o **app**, não por conexão. Os dois métodos são fail-closed:
 
 - `GET` é o aperto de mão da inscrição: devolve o `hub.challenge` só se `hub.verify_token` bater
   com `META_WEBHOOK_VERIFY_TOKEN` (comparação em tempo constante); sem a variável, 403.
-- `POST` só é lido depois de `verifySignature(bytesCrus, X-Hub-Signature-256, META_APP_SECRET)`;
-  sem a variável ou com assinatura errada, 401. A empresa sai de `metadata.phone_number_id` →
-  `WhatsappCloudNumber.organizationId`.
+- `POST` só é aceito depois de `verifySignature(bytesCrus, X-Hub-Signature-256, META_APP_SECRET)`;
+  sem a variável ou com assinatura errada, 401. Como a assinatura é sobre os bytes crus, o corpo
+  precisa ser lido antes de saber quem chama; por isso, sem a variável ou sem o cabeçalho no formato
+  `sha256=<64 hex>`, a rota responde 401 **sem ler o corpo**, e o corpo é lido com teto de 4 MB
+  (`readBodyCapped` de [src/lib/http/body.ts](../../src/lib/http/body.ts); os payloads da Meta vão até
+  3 MB), também quando chega sem `Content-Length`: acima disso, 413. A empresa sai de
+  `metadata.phone_number_id` → `WhatsappCloudNumber.organizationId`.
 
 Com assinatura válida, cada evento do payload é processado isolado e a rota responde **200** quando
 tudo foi gravado, quando o corpo não é JSON e quando o número é desconhecido ou inativo (nada a
@@ -403,3 +407,19 @@ Antes de considerar uma rota em `src/app/api/` pronta:
   nunca `fetch`: ele recusa a rede interna da plataforma em cada redirecionamento e conecta no IP que
   conferiu. Se a rota só aceita alguns domínios, passe a regra em `allowHost`, que vale para todos os
   saltos (como faz `/api/downloader/fetch`, que antes conferia só a primeira URL).
+- **Recebe arquivo (`req.formData()`)?** O `formData()` põe o corpo inteiro na memória antes de a rota
+  ver o tamanho do arquivo. Recuse antes pelo tamanho declarado com `declaredTooLarge(req, MAX)` de
+  [src/lib/http/upload-size.ts](../../src/lib/http/upload-size.ts) (dá 1 MB de folga para o envelope
+  multipart) e **mantenha** a conferência de `file.size` depois, porque o `Content-Length` pode faltar ou
+  mentir. As rotas de upload de hoje fazem as duas coisas.
+- **Grava arquivo que veio de fora?** Use `putMedia` de [src/lib/storage/blob.ts](../../src/lib/storage/blob.ts),
+  que serve o arquivo numa URL pública: um tipo que o navegador abriria como página (HTML, SVG, XML,
+  script, XSL, multipart) é gravado como `application/octet-stream`, isto é, baixa em vez de abrir
+  ([src/lib/storage/content-type.ts](../../src/lib/storage/content-type.ts)). O tipo que a rota guarda no
+  banco não muda. Não grave por outro caminho com o tipo que o remetente declarou.
+- **É pública e precisa ler o corpo antes de saber quem chama?** (Assinatura sobre os bytes crus.)
+  Recuse pelo cabeçalho antes de ler e leia com `readBodyCapped`, como o webhook da Meta, acima.
+- **Monta caminho de disco com pedaço da URL?** Confira cada pedaço (sem `..`, `.`, vazio nem barra) e
+  que o caminho final continua na pasta da empresa, como `resolveLocalMedia` de
+  [src/lib/storage/local-path.ts](../../src/lib/storage/local-path.ts) faz para `/api/media`. Conferir só o
+  começo da pasta geral deixava `whatsapp/<suaEmpresa>/../<outraEmpresa>/arquivo` passar.
