@@ -32,7 +32,7 @@ type Opp = {
   ownerId: string | null;
   contactId: string | null;
   companyId: string | null;
-  contact: { name: string; phone: string | null; email: string | null } | null;
+  contact: { name: string; phone: string | null; email: string | null; optedOut: boolean } | null;
 };
 
 export async function runAutomations(
@@ -98,7 +98,7 @@ async function loadOpp(db: Db, opportunityId: string): Promise<Opp | null> {
       ownerId: true,
       contactId: true,
       companyId: true,
-      contact: { select: { name: true, phone: true, email: true } },
+      contact: { select: { name: true, phone: true, email: true, optedOut: true } },
     },
   })) as Opp | null;
 }
@@ -189,6 +189,11 @@ async function runAction(
   if (action.type === "send_whatsapp") {
     const phone = opp.contact?.phone;
     if (!phone || !action.templateId) return;
+    // An opted-out contact (LGPD) gets no automated WhatsApp, as campaigns and the automations' e-mail already do.
+    if (opp.contact?.optedOut) {
+      console.warn("[automation] send_whatsapp skipped: opted_out");
+      return;
+    }
     const tpl = await db.messageTemplate.findFirst({
       where: { id: action.templateId },
       select: { body: true },

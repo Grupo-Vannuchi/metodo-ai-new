@@ -6,13 +6,17 @@
  *   suppression list and opted-out contacts skipped, case-insensitively and only for that company; the
  *   per-company hourly limit, also through an automation (src/lib/automation/engine.ts), without touching
  *   another company; the cap across all companies; a hit limit logged with the company id, never the address;
+ * - the automations' send_whatsapp (src/lib/automation/engine.ts): an opted-out contact gets nothing, any other
+ *   contact gets the message, through a fake Evolution on 127.0.0.1 (a loopback address the dev guard lets
+ *   through, and that reaches no one);
  * - the sign-up brakes on the social sign-in (src/lib/signup-limits.ts through src/lib/oauth/session.ts):
  *   per IP and across the site, only when an account is created, never when signing in to an existing one;
  *   and the /login message for it (src/lib/oauth/shared.ts).
  *
  * The limiters run against a fake Upstash REST server on 127.0.0.1 started here (the same protocol as
  * scripts/check-ratelimit.ts), and RESEND_API_KEY is emptied before the app modules load, so nothing is
- * ever e-mailed: a send that passes every check ends as `not_configured`.
+ * ever e-mailed: a send that passes every check ends as `not_configured`. WhatsApp goes to a fake Evolution
+ * started here too (EVOLUTION_API_URL also points at it), so nothing reaches WhatsApp.
  *
  * Creates companies `LIMITS-DB-*-<stamp>` and users `limits-db-*-<stamp>@test.local`, and ALWAYS deletes what
  * it created, even when a check fails. A run that is killed leaves them behind: delete by hand the users
@@ -69,6 +73,24 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// ---- Fake Evolution: records every sendText (the number it was for).
+const evoSent: string[] = [];
+const evo = http.createServer((req, res) => {
+  let raw = "";
+  req.on("data", (chunk) => (raw += chunk));
+  req.on("end", () => {
+    if (req.url?.includes("/message/sendText/")) {
+      try {
+        evoSent.push(String((JSON.parse(raw) as { number?: string }).number ?? ""));
+      } catch {
+        evoSent.push("?");
+      }
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ key: { id: `fake-${evoSent.length}` }, status: "PENDING" }));
+  });
+});
+
 const warnings: string[] = [];
 let passed = 0;
 async function check(name: string, fn: () => Promise<void> | void) {
@@ -86,16 +108,22 @@ async function newOrg(tag: string) {
 async function main() {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
+  await new Promise<void>((resolve) => evo.listen(0, "127.0.0.1", resolve));
+  const evoUrl = `http://127.0.0.1:${(evo.address() as AddressInfo).port}`;
   // Before any app module loads env.ts: the fake Redis, and no e-mail key so nothing can be sent.
   process.env.UPSTASH_REDIS_REST_URL = `http://127.0.0.1:${port}`;
   process.env.UPSTASH_REDIS_REST_TOKEN = "check-limits-db-dummy-token";
   process.env.RESEND_API_KEY = "";
+  // And the Evolution: the platform's too, though the connection below carries its own (local) address.
+  process.env.EVOLUTION_API_URL = evoUrl;
+  process.env.EVOLUTION_API_KEY = "check-limits-db-dummy-key";
 
   const { sendTenantEmail, textToHtml } = await import("../src/lib/email/tenant-send");
   const { runActionsForOpportunity } = await import("../src/lib/automation/engine");
   const { resolveOAuthSession } = await import("../src/lib/oauth/session");
   const { parseOAuthError } = await import("../src/lib/oauth/shared");
   const { LIMITS } = await import("../src/config/limits");
+  const { encryptCredentials } = await import("../src/lib/integrations/crypto");
 
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(" "));
@@ -180,6 +208,40 @@ async function main() {
       assert.ok(warnings.some((w) => w.includes("tenant-email:all-hour") && w.includes(fresh)));
     });
 
+    // ---------------------------------------------------------------- automations' WhatsApp and the opt-out
+    await check("an automation's WhatsApp skips an opted-out contact and reaches any other", async () => {
+      const owner = await prisma.user.create({ data: { name: "Dono WA", email: mail("owner-wa") } });
+      made.users.push(owner.id);
+      const org = await newOrg("wa");
+      await prisma.membership.create({ data: { organizationId: org, userId: owner.id, role: "OWNER" } });
+      await prisma.integrationConnection.create({
+        data: {
+          organizationId: org, ownerId: owner.id, provider: "EVOLUTION", label: "WA local", status: "ACTIVE",
+          credentialsEnc: encryptCredentials({ baseUrl: evoUrl, apiKey: "local", instance: "check-limits-db" }),
+        },
+      });
+      const tpl = await prisma.messageTemplate.create({ data: { organizationId: org, channel: "WHATSAPP_EVOLUTION", name: "Oi", body: "Olá {nome}" } });
+      const pipe = await prisma.pipeline.create({ data: { organizationId: org, name: "Funil" } });
+      const stage = await prisma.stage.create({ data: { organizationId: org, pipelineId: pipe.id, name: "Novo" } });
+      const oppFor = async (name: string, phone: string, optedOut: boolean) => {
+        const contact = await prisma.contact.create({ data: { organizationId: org, name, phone, optedOut } });
+        return prisma.opportunity.create({
+          data: { organizationId: org, pipelineId: pipe.id, stageId: stage.id, title: name, contactId: contact.id, ownerId: owner.id, createdById: owner.id },
+        });
+      };
+      const out = await oppFor("Saiu", "5511900000001", true);
+      const stays = await oppFor("Ficou", "5511900000002", false);
+      const action = [{ type: "send_whatsapp" as const, templateId: tpl.id }];
+
+      await runActionsForOpportunity(org, out.id, action, "check", "rule");
+      assert.equal(evoSent.length, 0, "nothing sent to the opted-out contact");
+      assert.ok(warnings.some((w) => w.includes("send_whatsapp skipped: opted_out") && !w.includes("5511")), "logged, without the number");
+
+      await runActionsForOpportunity(org, stays.id, action, "check", "rule");
+      assert.equal(evoSent.length, 1, "the other contact gets it");
+      assert.ok(evoSent[0].includes("5511900000002"));
+    });
+
     // ---------------------------------------------------------------- sign-up brakes on the social sign-in
     const profile = (i: number) => ({ sub: `limits-db-${stamp}-${i}`, email: mail(`oauth-${i}`), emailVerified: true, name: `OAuth ${i}` });
     const keep = (r: Awaited<ReturnType<typeof resolveOAuthSession>>) => {
@@ -226,6 +288,8 @@ async function main() {
     console.warn = originalWarn;
     server.closeAllConnections();
     server.close();
+    evo.closeAllConnections();
+    evo.close();
   }
 }
 
@@ -240,6 +304,8 @@ async function cleanup() {
   ];
   const o = { organizationId: { in: orgIds } };
   await prisma.opportunity.deleteMany({ where: o });
+  await prisma.messageTemplate.deleteMany({ where: o });
+  await prisma.integrationConnection.deleteMany({ where: o });
   await prisma.stage.deleteMany({ where: o });
   await prisma.pipeline.deleteMany({ where: o });
   await prisma.contact.deleteMany({ where: o });

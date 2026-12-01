@@ -1281,6 +1281,7 @@
       "deletedN": "{count} items deleted"
     },
     "automations": {
+      "optedOutHint": "Opted-out contacts don't get messages from automations.",
       "title": "Automations",
       "subtitle": "\"When something happens → do this\" rules for the funnel.",
       "back": "Back to funnel",
