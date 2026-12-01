@@ -20,6 +20,9 @@ export default async function ImportProspectingPage({
   const ctx = await requireOrgContext(locale);
   await requireScreen(ctx, "prospecting", locale);
   await requireModule(ctx, "marketing", locale);
+  // This page only sends leads to the CRM funnel (sendLeadsToFunnel checks the same).
+  await requireScreen(ctx, "crm", locale);
+  await requireModule(ctx, "crm", locale);
 
   const leadIds = ((await searchParams).leads ?? "")
     .split(",")

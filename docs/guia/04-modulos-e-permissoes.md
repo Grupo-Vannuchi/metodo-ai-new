@@ -187,7 +187,17 @@ o módulo dono da tela (`SCREEN_MODULE`) está instalado **e** `canAccessScreen`
 27/11/2026 está em todas as actions do RH (`hr.ts`, `time-off.ts`, `payroll.ts`, tela `hr`) e de
 Suprimentos (`stock.ts`, `purchases.ts`, `suppliers.ts`, `supply-items.ts`, `registries.ts`,
 `assets.ts`, `service-tickets.ts`, `maintenance.ts`, tela `supplies`). O Financeiro faz o mesmo com o
-`denyReason` de `actions/finance.ts`.
+`denyReason` de `actions/finance.ts`. Desde 01/12/2026, também o CRM (`opportunities.ts` e `pipelines.ts`,
+tela `crm`), as Propostas (`proposals.ts` e `proposal-templates.ts`, tela `proposals`) e a Prospecção
+(`extractions.ts`, tela `prospecting`; o "Enviar ao funil" pede também a tela `crm`, conferida antes de gravar
+qualquer coisa, e a página só carrega os funis, que mostram o botão, para quem tem o CRM). O quadro de Tarefas
+(`task-board.ts`) já conferia. Os anexos (rotas e exclusões) seguem a mesma tela da página onde aparecem.
+
+**Exceção de propósito: a lista de tarefas.** `createTask`, `updateTask`, `toggleTask` e `deleteTask`
+(`tasks.ts`) conferem só a sessão e a empresa, porque a lista de tarefas (`TasksManager`) aparece dentro da
+oportunidade, do contato e do painel inicial, e não só na tela de Tarefas: nenhuma tela sozinha as protege. O que
+existe só na página da tarefa (situação, checklist e anexos) confere a tela `tasks`. Antes de prender as quatro
+a uma tela, decida em quais telas a lista de tarefas deve aparecer.
 
 **Dentro da tela, os passos que comprometem a empresa pedem papel.** As regras do RH ficam em
 [src/lib/hr/permissions.ts](../../src/lib/hr/permissions.ts), lidas pela action (que recusa com
