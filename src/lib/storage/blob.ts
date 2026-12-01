@@ -4,6 +4,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { env } from "@/lib/env";
 import { servedContentType } from "@/lib/storage/content-type";
+import { isMissingObjectAnswer } from "@/lib/storage/file-headers";
 
 /**
  * Object storage for chat media. Three interchangeable backends, picked by env:
@@ -164,11 +165,12 @@ export async function deleteMedia(url: string): Promise<void> {
 }
 
 // ── Private files ───────────────────────────────────────────────────────────
-// Files that must never be reachable by URL alone (HR documents): a PRIVATE
+// Files that must never be reachable by URL alone (HR documents; the attachments of
+// opportunities, proposals, tasks and e-mail sends): a PRIVATE
 // Supabase bucket, or `.media-private/` on local disk. The row keeps a
 // `private:<pathname>` reference instead of a URL, and the bytes are only served
-// by an authenticated route (see privateFile), which checks session, company and
-// permission first. Vercel Blob has no private mode, so it is not supported here.
+// by an authenticated route (privateFileResponse in serve.ts), which checks session,
+// company and permission first. Vercel Blob has no private mode, so it is not supported here.
 
 const PRIVATE_BUCKET = "private";
 const PRIVATE_REF = "private:";
@@ -217,14 +219,17 @@ export async function putPrivate(
   pathname: string,
   body: Buffer,
   contentType: string,
+  opts: { upsert?: boolean } = {},
 ): Promise<{ ref: string; size: number }> {
   const ref = `${PRIVATE_REF}${pathname}`;
   if (!privatePathname(ref)) throw new Error("Invalid private file path");
   if (supabaseEnabled()) {
     await ensurePrivateBucket();
+    // Uploads never overwrite (`upsert` off): only the one-off move (move-to-private.ts) copies the same file
+    // again, when a run was cut short.
     const res = await fetch(`${env.SUPABASE_URL}/storage/v1/object/${PRIVATE_BUCKET}/${pathname}`, {
       method: "POST",
-      headers: { ...sbHeaders(), "Content-Type": contentType },
+      headers: { ...sbHeaders(), "Content-Type": contentType, ...(opts.upsert ? { "x-upsert": "true" } : {}) },
       body: new Uint8Array(body),
     });
     if (!res.ok) throw new Error(`Supabase private upload failed: ${res.status}`);
@@ -263,6 +268,36 @@ export async function readPrivate(ref: string): Promise<{ body: BodyInit } | nul
   }
 }
 
+/**
+ * The whole bytes of a private file (the e-mail sender attaches them). Unlike readPrivate, it tells "not there"
+ * from an error: null only when the file does not exist (or the reference is invalid); a storage error throws, so
+ * a caller with a fallback never mistakes an outage for a missing file.
+ */
+export async function readPrivateBytes(ref: string): Promise<Buffer | null> {
+  const pathname = privatePathname(ref);
+  if (!pathname) return null;
+  if (supabaseEnabled()) {
+    const res = await fetch(
+      `${env.SUPABASE_URL}/storage/v1/object/authenticated/${PRIVATE_BUCKET}/${pathname}`,
+      { headers: sbHeaders(), signal: AbortSignal.timeout(30_000) },
+    );
+    if (res.ok) return Buffer.from(await res.arrayBuffer());
+    // Only "this object does not exist" is null; a missing bucket or any other answer throws.
+    const body = (await res.json().catch(() => null)) as Parameters<typeof isMissingObjectAnswer>[1];
+    if (isMissingObjectAnswer(res.status, body)) return null;
+    throw new Error(`Supabase private read failed: ${res.status}`);
+  }
+  if (blobEnabled()) throw new Error("Private files need Supabase Storage (or local disk in development)");
+  const file = path.resolve(LOCAL_PRIVATE_DIR, pathname);
+  if (!file.startsWith(LOCAL_PRIVATE_DIR + path.sep)) return null;
+  try {
+    return await fs.readFile(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 async function deletePrivate(ref: string): Promise<void> {
   const pathname = privatePathname(ref);
   if (!pathname) return;
@@ -275,4 +310,52 @@ async function deletePrivate(ref: string): Promise<void> {
   }
   const file = path.resolve(LOCAL_PRIVATE_DIR, pathname);
   if (file.startsWith(LOCAL_PRIVATE_DIR + path.sep)) await fs.unlink(file).catch(() => {});
+}
+
+// ── Maintenance (the one-off move to private storage) ───────────────────────
+
+/** The public URL putMedia would return for `pathname` (Supabase or local), for deleteMedia. */
+export function mediaUrlFor(pathname: string): string {
+  return supabaseEnabled() ? `${env.SUPABASE_URL}${SUPABASE_PUBLIC}${pathname}` : `${LOCAL_PREFIX}${pathname}`;
+}
+
+/**
+ * Every file under `folder` in the PUBLIC media bucket, as full pathnames, up to three levels deep
+ * (`email-attachments/<org>/<file>`). Maintenance only: the app never lists storage.
+ */
+export async function listMediaFiles(folder: string, depth = 3): Promise<string[]> {
+  if (depth <= 0) return [];
+  if (supabaseEnabled()) {
+    const out: string[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const res = await fetch(`${env.SUPABASE_URL}/storage/v1/object/list/${SUPABASE_BUCKET}`, {
+        method: "POST",
+        headers: { ...sbHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ prefix: folder, limit: 1000, offset, sortBy: { column: "name", order: "asc" } }),
+      });
+      if (!res.ok) throw new Error(`Supabase list failed: ${res.status}`);
+      const entries = (await res.json()) as { name: string; id: string | null }[];
+      for (const e of entries) {
+        if (e.name.startsWith(".emptyFolderPlaceholder")) continue;
+        if (e.id === null) out.push(...(await listMediaFiles(`${folder}/${e.name}`, depth - 1)));
+        else out.push(`${folder}/${e.name}`);
+      }
+      if (entries.length < 1000) return out;
+    }
+  }
+  if (blobEnabled()) throw new Error("Listing needs Supabase Storage (or local disk in development)");
+  const dir = path.resolve(LOCAL_DIR, folder);
+  if (!dir.startsWith(LOCAL_DIR + path.sep)) return [];
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  for (const e of entries) {
+    if (e.isDirectory()) out.push(...(await listMediaFiles(`${folder}/${e.name}`, depth - 1)));
+    else if (e.isFile()) out.push(`${folder}/${e.name}`);
+  }
+  return out;
 }

@@ -11,7 +11,6 @@ type Attachment = {
   name: string;
   mime: string;
   size: number;
-  url: string;
   createdAt: string | Date;
 };
 
@@ -95,20 +94,19 @@ export function ProposalAttachments({
             return (
               <li key={a.id} className="flex items-center gap-3 py-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
+                {/* Opens in a tab (PDF and images are shown, the rest downloads); no `download` here, because on a
+                    same-origin route it would force the download. The route checks session, company and screen. */}
                 <a
-                  href={a.url}
+                  href={`/api/proposals/${proposalId}/attachments/${a.id}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  download={a.name}
                   className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
                 >
                   {a.name}
                 </a>
                 <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{humanSize(a.size)}</span>
                 <a
-                  href={a.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={`/api/proposals/${proposalId}/attachments/${a.id}`}
                   download={a.name}
                   className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   aria-label={t("download")}

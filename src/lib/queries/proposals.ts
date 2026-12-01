@@ -132,7 +132,7 @@ export async function listProposalAttachments(organizationId: string, proposalId
   return db.proposalAttachment.findMany({
     where: { proposalId },
     orderBy: { createdAt: "desc" },
-    select: { id: true, name: true, mime: true, size: true, url: true, createdAt: true },
+    select: { id: true, name: true, mime: true, size: true, createdAt: true },
   });
 }
 

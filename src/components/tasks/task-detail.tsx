@@ -28,7 +28,7 @@ import {
 
 type Status = "TODO" | "IN_PROGRESS" | "DONE";
 type ChecklistItem = { id: string; text: string; done: boolean };
-type Attachment = { id: string; name: string; mime: string; size: number; url: string };
+type Attachment = { id: string; name: string; mime: string; size: number };
 
 const STATUS_META: { key: Status; icon: typeof Circle; active: string }[] = [
   { key: "TODO", icon: Circle, active: "border-brand bg-brand/10 text-brand" },
@@ -285,7 +285,7 @@ export function TaskDetail({
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
                   <FileText className="size-4" />
                 </span>
-                <a href={att.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
+                <a href={`/api/tasks/${taskId}/attachments/${att.id}`} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium hover:underline">{att.name}</span>
                   <span className="block text-xs text-muted-foreground">{fmtBytes(att.size)}</span>
                 </a>

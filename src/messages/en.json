@@ -880,6 +880,7 @@
       "delete": "Delete",
       "hint": "Documents and images, up to 10 MB. Max 20 files.",
       "error": {
+        "forbidden": "You don't have permission to attach files here.",
         "size": "File over 10 MB.",
         "type": "File type not allowed.",
         "count": "20-file limit reached.",
@@ -1997,6 +1998,7 @@
       "delete": "Delete",
       "hint": "Documents and images, up to 10 MB. Max 20 files.",
       "error": {
+        "forbidden": "You don't have permission to attach files here.",
         "size": "File over 10 MB.",
         "type": "File type not allowed.",
         "count": "20-file limit reached.",

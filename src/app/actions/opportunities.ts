@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { prisma } from "@/lib/prisma";
 import { deleteMedia } from "@/lib/storage/blob";
@@ -348,7 +349,7 @@ export async function deleteOpportunity(id: string): Promise<{ ok: boolean }> {
 /** Remove one attachment: delete the row and its blob. */
 export async function deleteOpportunityAttachment(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);

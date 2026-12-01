@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { getOrgContext } from "@/lib/tenant";
 import { canAccessScreen } from "@/lib/access";
 import { hasModule } from "@/config/modules";
-import { mediaReadable, putMedia } from "@/lib/storage/blob";
+import { mediaReadable, putPrivate } from "@/lib/storage/blob";
 import { declaredTooLarge } from "@/lib/http/upload-size";
 import {
   MAX_ATTACHMENTS_BYTES,
@@ -18,8 +18,9 @@ export const dynamic = "force-dynamic";
  * Upload ONE attachment for a mass e-mail. Same gates as the E-mail screen
  * (session + "email" screen + Marketing module), checked before reading the
  * body. The type comes from the extension (never the browser's MIME) and the
- * size is measured here. Returns the storage KEY: the dispatcher reads
- * attachments by key, never by a client-supplied URL.
+ * size is measured here. The file goes to PRIVATE storage under the key, and
+ * the route returns the KEY: the dispatcher reads attachments by key, never by
+ * a client-supplied URL, and no link to the file exists.
  */
 export async function POST(req: Request) {
   const ctx = await getOrgContext();
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
   const buffer = Buffer.from(await file.arrayBuffer());
   const key = attachmentStorageKey(ctx.organizationId, randomUUID(), filename);
   try {
-    await putMedia(key, buffer, contentType);
+    await putPrivate(key, buffer, contentType);
     return Response.json({ ok: true, attachment: { key, filename, size: buffer.byteLength } });
   } catch (error) {
     console.error("[email-attachment] upload failed", error);

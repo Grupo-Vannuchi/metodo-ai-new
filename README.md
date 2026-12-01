@@ -47,7 +47,7 @@ O MétodoAI **deixou de ser um SaaS de planos fixos** e virou uma **plataforma m
 | i18n | **next-intl 4** (pt/en) — chaves em `src/messages/{pt,en}.json` |
 | Auth | **jose** (JWT HS256, cookie de sessão) + **bcryptjs**; OAuth Google/Microsoft/LinkedIn |
 | Jobs/Cache | **Upstash QStash** (jobs, opcional) + **Upstash Redis** (limites de tentativas; sem ele nenhum limite vale, ver §8) |
-| Storage | **Supabase Storage** (mídia do inbox, bucket público `media`) em produção. Vercel Blob fica só como alternativa antiga, e no desenvolvimento a mídia vai para o disco (`.media/`). A escolha é pelo env, em `src/lib/storage/blob.ts`. **Arquivos privados** (hoje, os documentos de funcionário do RH, desde 24/11/2026) vão para o bucket `private` do Supabase (ou `.media-private/` no disco): a linha guarda uma referência `private:…`, nunca uma URL, e o arquivo só sai por uma rota que confere login, empresa e permissão (`/api/hr/documents/[id]`). O bucket é criado sozinho, e o código se recusa a gravar se alguém o tornar público. Nenhum documento de RH ficou no bucket público (a consulta em produção de 01/12/2026 deu 0), e a rota responde 404 a qualquer linha sem referência `private:` |
+| Storage | **Supabase Storage** (mídia do inbox, bucket público `media`) em produção. Vercel Blob fica só como alternativa antiga, e no desenvolvimento a mídia vai para o disco (`.media/`). A escolha é pelo env, em `src/lib/storage/blob.ts`. **Arquivos privados** (os documentos de funcionário do RH, desde 24/11/2026, e os anexos de oportunidade, proposta, tarefa e e-mail em massa, desde a mudança de 01/12/2026) vão para o bucket `private` do Supabase (ou `.media-private/` no disco): a linha guarda uma referência `private:…`, nunca uma URL (o e-mail guarda só a chave), e o arquivo só sai por uma rota que confere login, empresa e a tela (`/api/hr/documents/[id]` e `/api/{opportunities,proposals,tasks}/[id]/attachments/[attachmentId]`, pelo `privateFileResponse` de `src/lib/storage/serve.ts`); o anexo do e-mail só é lido pelo despachante. O bucket é criado sozinho, e o código se recusa a gravar se alguém o tornar público. Nenhum documento de RH ficou no bucket público (a consulta em produção de 01/12/2026 deu 0); os anexos de antes vão ao privado pelo comando único de §8 ("Anexos: mover os antigos para o privado"). Ficam **públicos**, porque quem recebe precisa abrir: as imagens do corpo do e-mail e dos modelos de proposta, as fotos de perfil e as mídias das conversas |
 | E-mail | **Resend** (conta da plataforma): transacional (verificação, convites, reset) e o submenu E-mail (envio em massa, com domínio próprio de cada empresa) |
 | IA | **Anthropic** (copiloto/agente) + **OpenAI** (transcrição de áudio, imagens) |
 | WhatsApp | **Evolution API** (não-oficial) numa **VPS separada** + **WhatsApp Cloud API** direto na Meta (piloto) |
@@ -693,6 +693,39 @@ curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<dominio>/api/cron/cam
 curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<dominio>/api/cron/whatsapp-groups # */5 * * * *
 ```
 
+### Anexos: mover os antigos para o privado (uma vez, à mão)
+
+`/api/cron/private-attachments` **não é cron**: é uma manutenção de uma vez só, com a mesma proteção
+(`CRON_SECRET`), e **nunca deve ser agendada**. Ela leva ao bucket `private` os anexos de oportunidade, proposta e
+tarefa e os arquivos de `email-attachments/` enviados antes de os anexos serem privados (em 01/12/2026, a consulta
+em produção achou 2 anexos de oportunidade e 5 arquivos de e-mail, 2,4 MB). Rode **depois** que o PR dos anexos
+privados estiver no ar:
+
+```bash
+# 1. Só conta, não grava nada: confira se os números batem (2 e 5, ou o que a consulta abaixo disser).
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://metodotia.com/api/cron/private-attachments
+# 2. Move. Sem ?confirm=1, responde 400 e não faz nada.
+curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" "https://metodotia.com/api/cron/private-attachments?confirm=1"
+```
+
+A resposta só traz números, por tipo: `pending` (o que havia), `moved` e `failed`. Para cada arquivo, o comando
+copia para o privado, troca o endereço na linha só se ele ainda for o antigo e só então apaga o original; no e-mail,
+confere a cópia antes de apagar. Rodar de novo é seguro. Se `failed` vier acima de 0, rode de novo; se persistir,
+o log do Passenger tem a linha `[private-attachments]` com o id (nunca o nome do arquivo). Para conferir no SQL Editor
+(só leitura):
+
+```sql
+SELECT
+  (SELECT count(*) FROM opportunity_attachments WHERE url NOT LIKE 'private:%') AS oportunidade,
+  (SELECT count(*) FROM proposal_attachments WHERE url NOT LIKE 'private:%') AS proposta,
+  (SELECT count(*) FROM task_attachments WHERE url NOT LIKE 'private:%') AS tarefa,
+  (SELECT count(*) FROM storage.objects WHERE bucket_id = 'media'
+     AND (name LIKE 'opportunities/%' OR name LIKE 'proposals/%' OR name LIKE 'tasks/%'
+          OR name LIKE 'email-attachments/%')) AS arquivos_no_publico;
+```
+
+Tudo 0: o próximo PR tira o endpoint e a leitura do público no despachante do e-mail (§10, item 7).
+
 ### Incidentes já resolvidos (histórico útil)
 - **Token do GitHub no histórico público:** um commit expôs um token e um commit posterior removeu o valor do arquivo — mas remover num commit posterior **não tira o segredo do histórico**, e este repositório é público. Uma varredura de 346 commits contra 14 famílias de padrão não encontrou outros vazamentos. Duas lições que valem mais que o episódio: **(1)** quem resolve é a revogação, não a reescrita de histórico — um token revogado fica inofensivo mesmo permanecendo visível num commit antigo; **(2)** um PAT clássico pertence à *conta pessoal* de quem o gerou e empresta as permissões dela, então se essa pessoa deixar a empresa ninguém mais consegue revogá-lo — nesse caso o que neutraliza o alcance é **remover o acesso da pessoa à organização**, que é parte do desligamento de qualquer forma. O push protection do secret scanning foi ligado para bloquear o próximo na origem.
 - **QStash `DeduplicationId cannot contain ':'`** (ingest de mídia): o id `media:<id>` tinha `:`. Corrigido + `enqueue` sanitiza qualquer id.
@@ -791,13 +824,16 @@ Diferente da lista de produto abaixo, estes têm próximo passo conhecido e escr
    conexão, ou o arquivo e a única chamada em `pipeline.ts`. Não leve os números para o `.env`: o ganho é
    pequeno, e um env errado abriria o agente sem ninguém perceber.
 
-7. **Avaliar o armazenamento privado para os anexos de oportunidade, proposta, tarefa e e-mail.**
-   - Os documentos de RH já são todos privados: desde 24/11/2026 vão para o bucket `private` (§2, "Storage"), e em
-     01/12/2026 a consulta em produção não achou nenhum antigo no bucket público, então não houve o que mover. A rota
-     `/api/hr/documents/[id]` só serve referência `private:`.
-   - Os anexos continuam no bucket público `media`, com URL difícil de adivinhar. Se forem para o privado, o caminho
-     é o do RH: `putPrivate` no upload, uma rota que confere empresa e tela, e, para os que já existem, copiar, trocar
-     a `url` e só então apagar o original, rodando dentro do app em produção, com o ok do Eduardo.
+7. **Fechar a mudança dos anexos para o privado.**
+   - Desde 01/12/2026, os anexos novos de oportunidade, proposta, tarefa e e-mail em massa vão para o bucket
+     `private` (§2, "Storage"; spec `docs/superpowers/specs/2026-12-01-anexos-privados-design.md`).
+   - Falta rodar, com o ok do Eduardo, o comando único de §8 ("Anexos: mover os antigos para o privado") e conferir
+     com a consulta de lá.
+   - Com tudo em 0, um PR pequeno tira `/api/cron/private-attachments`, `src/lib/storage/move-to-private.ts`,
+     `listMediaFiles`/`mediaUrlFor` em `blob.ts` e o recuo para o bucket público em `readAttachmentBytes`
+     (`src/lib/email-broadcast/dispatch.ts`).
+   - Também pendente, no PR seguinte: `canUseScreen` nas outras actions de oportunidade, proposta e tarefa (hoje só
+     as de anexo conferem a tela), no padrão do #298.
 
 ### Produto
 

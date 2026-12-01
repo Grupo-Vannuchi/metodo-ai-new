@@ -50,6 +50,7 @@ sobrou.
 | Usuário logado (navegador) | cookie de sessão → `getOrgContext()`, que também confere a versão da sessão (`sv` × `User.sessionVersion`: trocar ou recuperar a senha e "Sair dos outros aparelhos" derrubam as sessões antigas). Rota que só precisa do usuário, sem empresa, usa `getValidSession()` ou `getCurrentUser()`, nunca `getSession()` puro, que só confere a assinatura (ex.: ligar Google/Microsoft em `/api/auth/[provider]/callback`) | [src/lib/tenant.ts](../../src/lib/tenant.ts), [src/lib/session.ts](../../src/lib/session.ts) |
 | Visitante entrando com Google/Microsoft (`/api/auth/[provider]/callback`) | `state` e verificador PKCE nos cookies `<provider>_*`; e-mail só confiado se o provedor o verificou. Quando o login **cria** uma conta, passa pelos mesmos limites do cadastro (`signupIpAllowed`/`signupSlotAllowed`), com o IP lido pela rota (`clientIpForLimit`) e passado a `resolveOAuthSession`; entrar numa conta que já existe não conta | [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), [src/lib/signup-limits.ts](../../src/lib/signup-limits.ts) |
 | Cron do hPanel (as cinco rotas de `/api/cron/*`: `campaigns`, `extractions`, `feed-cleanup`, `notifications` e `whatsapp-groups`) | header fixo → `isCronAuthorized(req)` | [src/lib/cron-auth.ts](../../src/lib/cron-auth.ts) |
+| Manutenção rodada à mão, uma vez (`/api/cron/private-attachments`, desde 01/12/2026: **manual, uma vez só, nunca agendada, sai no PR seguinte**) | o mesmo `isCronAuthorized(req)`; o `GET` só conta, o `POST` só move com `?confirm=1` (sem ele, 400) | [src/app/api/cron/private-attachments/route.ts](../../src/app/api/cron/private-attachments/route.ts) |
 | QStash (fila de jobs) | assinatura HMAC → `verifyQStashSignature(...)` | [src/lib/queue.ts](../../src/lib/queue.ts) |
 | Evolution (webhook) | token embutido no caminho | rota de webhook, ver abaixo |
 | Meta (webhook do WhatsApp oficial) | assinatura HMAC `X-Hub-Signature-256` → `verifySignature(...)` com `META_APP_SECRET` | [src/lib/whatsapp-cloud/signature.ts](../../src/lib/whatsapp-cloud/signature.ts) |
@@ -136,20 +137,29 @@ Se a rota lê ou grava tabela de negócio, autenticar a sessão é só metade do
 isolamento entre organizações é assunto do [guia 03](03-multi-tenancy.md), não deste.
 
 **Rota que entrega um arquivo privado** (hoje, o documento de funcionário,
-[src/app/api/hr/documents/[id]/route.ts](../../src/app/api/hr/documents/[id]/route.ts)):
+[src/app/api/hr/documents/[id]/route.ts](../../src/app/api/hr/documents/[id]/route.ts), e, desde 01/12/2026, os
+anexos de oportunidade, proposta e tarefa, em `/api/{opportunities,proposals,tasks}/[id]/attachments/[attachmentId]`,
+com as telas `crm`, `proposals` e `tasks`):
 - confira a mesma permissão da tela, e não só o login. Para o RH, isso é `canUseScreen(ctx, "hr")`
   ([src/lib/access.ts](../../src/lib/access.ts): o módulo e a tela, como no `hr/layout.tsx`). As três
   rotas do RH fazem isso: os dois documentos e o holerite
   ([src/app/api/hr/payroll/items/[id]/payslip/route.ts](<../../src/app/api/hr/payroll/items/[id]/payslip/route.ts>)),
   que até 27/11/2026 só conferia o login e mostrava o salário a quem tivesse o id;
+- confira a tela **antes** de procurar o registro, para quem não tem a tela não descobrir se o id existe;
 - ache o registro pelo `tenantDb`, para um id de outra empresa dar 404;
-- envie os bytes com `readPrivate` ([src/lib/storage/blob.ts](../../src/lib/storage/blob.ts)), como anexo e sem cache.
+- responda com `privateFileResponse` ([src/lib/storage/serve.ts](../../src/lib/storage/serve.ts)), que lê com
+  `readPrivate` e monta os cabeçalhos de [src/lib/storage/file-headers.ts](../../src/lib/storage/file-headers.ts):
+  `inline` só para PDF e imagem, e só quando a rota pede (os anexos pedem; o RH não); o resto como anexo; o tipo
+  passa pelo `servedContentType`; sem cache e com `nosniff`. O PDF aberto na aba leva só
+  `frame-ancestors 'self'`, porque com `default-src` ou `sandbox` o leitor de PDF de algumas versões do Chrome
+  aparece bloqueado; todo o resto vai com `default-src 'none'; sandbox`;
 - nunca redirecione para uma URL guardada na linha. O `readPrivate` só aceita referência `private:` e devolve
   `null` para o resto, e a rota responde 404. Até 01/12/2026 a rota do RH redirecionava o documento antigo para
   o bucket público; a consulta em produção não achou nenhum, e o redirecionamento saiu.
 
-A tela aponta para essa rota, nunca para o arquivo. Arquivo novo que não pode ser aberto só com o link vai
-para `putPrivate`, não para `putMedia`, que grava no bucket público.
+A tela aponta para essa rota, nunca para o arquivo, e a consulta da tela não manda a coluna `url` ao navegador.
+Arquivo novo que não pode ser aberto só com o link vai para `putPrivate`, não para `putMedia`, que grava no
+bucket público. O upload confere a mesma tela que a rota de download (403 `forbidden`), e a exclusão também.
 
 **Rota que devolve uma página HTML inteira** (hoje, o documento da proposta e o holerite): ela roda na
 origem do app, com a sessão de quem abre. Por isso, três regras:
@@ -270,7 +280,7 @@ Guard e comportamento: [src/lib/mcp/handler.ts](../../src/lib/mcp/handler.ts).
 ## O guard de cron: por que é compartilhado, e não copiado
 
 As cinco rotas de `/api/cron/*` — `campaigns`, `extractions`, `feed-cleanup`, `notifications`,
-`whatsapp-groups` — chamam a mesma função, `isCronAuthorized(req)` de
+`whatsapp-groups` — e a manutenção de uma vez só, `private-attachments`, chamam a mesma função, `isCronAuthorized(req)` de
 [src/lib/cron-auth.ts:18-31](../../src/lib/cron-auth.ts#L18-L31), como uma das primeiras linhas
 do handler:
 
