@@ -47,13 +47,18 @@ da §7.
 
 - `src/config/modules.ts`: módulo `obras` (nome "Obras", ícone `HardHat`, categoria `operacao`, preço simulado
   **R$ 149**), `dependsOn: []`, `integratesWith: ["supplies", "finance", "hr", "crm", "tasks"]`, `screens: ["obras"]`,
-  `unlocks: ["obras"]` (nova `Feature`).
+  `unlocks: []`. Sem `Feature` nova: o gating usa `requireModule`/`hasModule` e `canUseScreen`, como o Baixador
+  (uma `Feature` que ninguém lê seria código morto).
+- **Prévia:** o merge de cada PR publica em produção, e o grupo usa primeiro ("uso interno primeiro", decisão do
+  Eduardo em 01/12/2026). O módulo nasce com `preview: true`: fica fora do site, das boas-vindas e da Loja, e
+  `installModule`/`completeOnboarding` recusam instalar, exceto nas empresas de `PREVIEW_MODULES_ORG_IDS` (hPanel;
+  leitor único `src/lib/modules/preview.ts`). Quando a etapa estiver pronta para clientes, tira-se a flag.
 - `src/config/screens.ts`: tela gateável `obras`. Menu: grupo novo "Obras" com `/app/obras`.
 - Layout `/app/obras`: `requireScreen(ctx, "obras")` + `requireModule(ctx, "obras")`. Toda action e rota repete
   `canUseScreen(ctx, "obras")` (guias 04 e 05); as que só o admin faz conferem também `hasRole(ctx.role, "ADMIN")`.
 - Ligações com outros módulos: o servidor resolve `hasModule` **e** `canUseScreen` e passa por prop. O painel só
-  mostra valores do Financeiro a quem tem a tela `finance`; compras, a quem tem `supplies`; tarefas, a quem tem o
-  módulo `tasks`.
+  mostra valores do Financeiro a quem tem a tela `finance`; compras, a quem tem `supplies`; tarefas, a quem tem a
+  tela `tasks` (`canUseScreen`, como no `attachKindsFor`).
 - Desinstalar = `DORMANT` (nada é apagado). O campo "Obra" some das telas de compras, lançamentos e tarefas quando o
   módulo não está ativo; a coluna fica.
 - `src/config/limits.ts`: `obraPhotosPerMonth` (3.000 por empresa por mês), contra laço ou bug no envio de fotos.
@@ -239,28 +244,32 @@ Migration por PR, aplicada pelo Eduardo no Supabase **antes** do merge (guia 07)
 - `/app/obras/new` e `/app/obras/[id]/edit` — formulário (só ADMIN+). CEP preenche o endereço (`address.ts`, já
   existe). `?opp=<id>` pré-preenche a partir da oportunidade.
 - `/app/obras/[id]` — ficha com abas: **Geral**, **RDO**, **Ocorrências**, **Tarefas** (com o módulo `tasks`),
-  **Documentos**, **Linha do tempo**.
+  **Documentos**, **Linha do tempo**. A aba Tarefas só aparece com `canUseScreen(ctx, "tasks")`.
 - `/app/obras/[id]/rdo/[rdoId]` — RDO (criar/editar no celular).
 - `/api/obras/[id]/files/[fileId]` — download/exibição de documento ou foto (`privateFileResponse`; imagem e PDF
-  inline, o resto como anexo), tela conferida antes da linha (guia 05). Arquivo com `deletedAt` dá 404 para a tela;
-  o PDF do snapshot aprovado ainda o lê pelo servidor.
+  inline, o resto como anexo), tela conferida antes da linha (guia 05). Arquivo com `deletedAt` dá 404, sempre
+  (nesta etapa nenhuma tela nem PDF mostra a versão aprovada; o snapshot só fica guardado como prova). "Ver a versão
+  aprovada" fica para depois, com a rota aceitando `deletedAt` só quando o arquivo está no snapshot pedido.
 - `/api/obras/[id]/files` (POST) — upload, com `declaredTooLarge` e `putPrivate`.
 - `/api/obras/[id]/rdo/[rdoId]/document` — PDF do RDO pela página de impressão (`documentHtmlHeaders` +
   `AUTO_PRINT_SCRIPT`; as fotos pela rota acima, `img-src 'self'` já liberado no `DOCUMENT_CSP`).
-- `/api/obras/[id]/rdo/document?from=&to=` — PDF dos RDOs de um período (a medição do mês), os mesmos blocos em
-  sequência. Se não couber no PR 3, vai para a etapa 5.
+- `/api/obras/[id]/rdo/document?from=&to=&fotos=` — PDF dos RDOs de um período (a medição do mês), os mesmos blocos
+  em sequência. **Sem fotos por padrão** (22 RDOs × 20 fotos passariam de 100 MB no navegador); com `fotos=1`, no
+  máximo 4 fotos por RDO. Se não couber no PR 3, vai para a etapa 5.
 
 ## 4. Painel "Geral"
 
 Dias decorridos (desde `startDate`, contados em America/Sao_Paulo), RDOs (total, aguardando aprovação, data do
 último), efetivo do último RDO e média dos 7 últimos (soma de `RdoLabor.quantity`), ocorrências abertas, tarefas
 abertas da obra, mapa. Com a tela `finance`: despesas e receitas com `obraId` × `contractValue`. Com a tela
-`supplies`: compras da obra em aberto.
+`supplies`: compras da obra em aberto. O **valor do contrato** aparece só para ADMIN+ ou para quem tem a tela
+`finance` (o encarregado que faz o RDO não precisa dele).
 
 ## 5. RDO
 
 **Data e fuso.** O "hoje" e a `date` do RDO são calculados em **America/Sao_Paulo** (o servidor roda em UTC: depois
-das 21h de Brasília, o dia do servidor já é o seguinte). Data futura é recusada. A data só pode mudar enquanto o RDO
+das 21h de Brasília, o dia do servidor já é o seguinte). A `date` (`@db.Date`) é gravada como **meia-noite UTC do dia
+de Brasília** (`new Date("AAAA-MM-DDT00:00:00Z")`), nunca como meia-noite local. Data futura é recusada. A data só pode mudar enquanto o RDO
 nunca foi enviado (`submittedAt == null`).
 
 **Um por dia por obra.** "Novo RDO" chama `getOrCreateRdo(obraId, date)` no servidor: acha pelo par `(obraId, date)`
@@ -277,6 +286,9 @@ dia).
 - O cliente manda **um salvamento por vez**, juntando as mudanças, para dois autosaves da mesma pessoa não brigarem.
 - Uma cópia do texto fica no `localStorage` (chave `obraId + data`, com try/catch) até o servidor confirmar. Quando o
   sinal volta: `getOrCreateRdo` e depois `saveRdo` com a `version`.
+- Se esse envio responde `conflict`, a cópia local **não** é descartada: a tela mostra "Há alterações suas não
+  enviadas", com o texto à mão para a pessoa copiar ou reaplicar sobre a versão nova. A cópia só sai quando a pessoa
+  reaplica ou descarta de propósito.
 
 **Copiar do dia anterior.** Botão que traz a mão de obra e os equipamentos do RDO anterior da mesma obra para o
 rascunho de hoje (o maior ganho de tempo no celular).
@@ -285,8 +297,10 @@ rascunho de hoje (o maior ganho de tempo no celular).
 - `DRAFT → SUBMITTED` (quem tem a tela; grava `submittedAt` no primeiro envio) → `APPROVED` (ADMIN+).
 - `SUBMITTED → DRAFT` (ADMIN+ devolve, com motivo) e `APPROVED → DRAFT` (ADMIN+ reabre, com motivo).
 - Edição só em `DRAFT`. O mapa de transições permitidas fica em código (`src/lib/obras/rdo-status.ts`, puro).
-- **`transition()`** (helper único, `src/lib/status/transition.ts`): `updateMany({ where: { id, status: from } })`;
-  `count === 0` = alguém já mudou (`conflict`, sem aprovação dupla); grava o `StatusTransition` na mesma transação.
+- **`transition()`** (helper único, `src/lib/status/transition.ts`): `updateMany({ where: { id, status: from } })`
+  com `version + 1`; `count === 0` = alguém já mudou (`conflict`, sem aprovação dupla); grava o `StatusTransition` na
+  mesma transação. Como a versão também sobe, a aba antiga de quem editava recebe `conflict` depois de qualquer
+  mudança de status, e não só depois de um salvamento.
 - Na transição para `APPROVED`, o `StatusTransition` guarda o **snapshot** do conteúdo aprovado (campos, mão de obra,
   equipamentos e ids das fotos), para a versão aprovada continuar existindo depois de uma reabertura.
 
@@ -296,7 +310,9 @@ Ordem: apaga a linha no banco primeiro, os arquivos no armazenamento depois.
 
 **Fotos.**
 - Comprimidas no aparelho (lado maior ~1600 px, JPEG ~0,7), uma a uma, com nova tentativa, separadas do salvamento
-  do formulário. Até **20 por RDO**, teto de 2 MB por arquivo e `obraPhotosPerMonth` por empresa.
+  do formulário. Até **20 por RDO**, contando só as fotos ativas (sem `deletedAt`), para um RDO reaberto poder trocar
+  fotos; teto de 2 MB por arquivo; e `obraPhotosPerMonth` por empresa, contando **todas** as fotos enviadas no mês de
+  Brasília, inclusive as removidas (senão "remover e subir de novo" fura o limite).
 - O servidor confere os **bytes iniciais** (JPEG, PNG ou WebP) para `kind = PHOTO`, não só o tipo declarado.
 - HEIC: se o canvas não decodificar, mostra o erro; o original nunca sobe.
 - `takenAt` vem do aparelho, à parte (a compressão apaga o EXIF).
@@ -304,8 +320,9 @@ Ordem: apaga a linha no banco primeiro, os arquivos no armazenamento depois.
   aprovado alguma vez, só `deletedAt` (o snapshot continua apontando para ela).
 
 **Clima.** Manhã, tarde e noite (claro, nublado, chuva, tempestade) + praticável, **preenchidos por quem faz o RDO**.
-O clima automático ficou fora da etapa 1: a API gratuita do Open-Meteo é só para uso não comercial (o nosso é
-comercial) e exige atribuição. Entra quando o Eduardo decidir pela assinatura paga ou por outro serviço.
+O clima automático ficou fora: a API gratuita do Open-Meteo é só para uso não comercial (o nosso é comercial) e
+exige atribuição. **Decisão do Eduardo em 01/12/2026: o clima fica manual.** Se um dia mudar, entra com assinatura
+paga ou outro serviço, sem mexer no modelo de dados.
 
 **Avisos** (o model `Notification` já existe): RDO enviado avisa os ADMIN+ da empresa; RDO devolvido ou reaberto
 avisa o autor, com o motivo.
@@ -319,8 +336,9 @@ avisa o autor, com o motivo.
 
 - **Ocorrências:** data, tipo, descrição, fotos (`ObraFile` com `occurrenceId`), impacto em prazo (dias) e em custo
   (valor), "resolvida" (com data). Quem tem a tela cria e resolve.
-- **Documentos:** upload livre na obra (PDF, imagem, Office), até 10 MB cada, privados.
-- **Tarefas** (com o módulo `tasks`): a lista de tarefas com `obraId` e "Nova tarefa nesta obra", pelo `TasksManager`
+- **Documentos:** upload livre na obra (PDF, imagem, Office), até 10 MB cada, privados. Excluir: quem enviou ou
+  ADMIN+, de verdade (a linha e depois o arquivo), porque documento não entra em snapshot.
+- **Tarefas** (com a tela `tasks`, `canUseScreen`): a lista de tarefas com `obraId` e "Nova tarefa nesta obra", pelo `TasksManager`
   com a obra fixa (o mesmo componente que já aparece na oportunidade e no contato).
 - **Linha do tempo:** consulta derivada, sem tabela própria: criação da obra, RDOs (envio, devolução, aprovação,
   reabertura pelo `StatusTransition`), ocorrências, documentos. Ordem decrescente, paginada.
@@ -363,7 +381,7 @@ avisa o autor, com o motivo.
 ## 10. Testes
 
 - `npm run check:obras` (puro): transições permitidas do RDO; "hoje" em America/Sao_Paulo (caso às 22h de Brasília,
-  que em UTC já é o dia seguinte) e recusa de data futura; numeração; validação dos campos; URLs da BrasilAPI e do
+  que em UTC já é o dia seguinte: a `date` sai como meia-noite UTC do dia de Brasília) e recusa de data futura; numeração; validação dos campos; URLs da BrasilAPI e do
   Nominatim; reconhecimento dos bytes de JPEG/PNG/WebP.
 - `check:isolation`: casos para `Obra`, `Rdo`, `RdoLabor`, `RdoEquipment`, `ObraOccurrence`, `ObraFile`,
   `StatusTransition`.
@@ -379,10 +397,11 @@ avisa o autor, com o motivo.
 
 ## 11. Entrega
 
-1. **PR 1 — módulo e obra:** módulo, tela, menu, `Obra`, `ObraFile` (documentos), lista (com o filtro de aprovação
-   preparado), cadastro, ficha com Geral e Documentos, rota de arquivos, validação de todos os ids.
+1. **PR 1 — módulo e obra:** módulo em prévia, tela, menu, `Obra`, `ObraFile` (documentos), lista, cadastro, ficha com
+   Geral e Documentos, rota de arquivos, validação de todos os ids, obra só arquivada (nunca apagada).
 2. **PR 2 — RDO:** `Rdo`, `RdoLabor`, `RdoEquipment`, `StatusTransition` + `transition()`, `getOrCreateRdo`, salvamento
-   com versão, copiar do dia anterior, estados com snapshot, fotos, avisos, PDF do RDO.
+   com versão, copiar do dia anterior, estados com snapshot, fotos (`obraPhotosPerMonth` no LIMITS), avisos, PDF do RDO,
+   filtro "Aguardando aprovação" na lista.
 3. **PR 3 — o resto da etapa:** ocorrências, aba Tarefas, linha do tempo, mapa, `obraId` em
    `FinanceEntry`/`PurchaseOrder`/`Task`, "Criar obra" na oportunidade, PDF por período.
 
