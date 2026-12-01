@@ -20,6 +20,11 @@ vocabulário: quais tabelas, quais funções, e como elas se compõem.
 aparece para o dono. Um usuário qualquer pode ter várias `Membership` (uma por empresa em que
 participa, seja dona ou convidada); o limite de **quantas empresas uma conta pode ter** é
 `LIMITS.companiesPerAccount` em [src/config/limits.ts](../../src/config/limits.ts) — **5** hoje.
+Criar empresa também é só do dono: `createCompany`
+([src/app/actions/account-companies.ts](../../src/app/actions/account-companies.ts)) responde `forbidden` a quem não
+é `isAccountOwner` na empresa da sessão. A sidebar esconder o botão não basta, porque a action pode ser chamada
+direto; sem a trava, um membro convidado abria empresas próprias, pulava os limites do cadastro e ficava em dois
+times (o aceite de convite recusa quem já está num).
 
 Em código, isso chega pronto em todo request autenticado: `getOrgContext()` /
 `requireOrgContext()` ([src/lib/tenant.ts](../../src/lib/tenant.ts)) resolvem `accountOwnerId` e

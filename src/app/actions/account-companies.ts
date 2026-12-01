@@ -72,10 +72,15 @@ export async function renameCompany(orgId: string, name: string): Promise<Compan
  * Create a new company under the current account and switch to it. The creator
  * becomes its OWNER; enforced against the per-account company limit. Starts
  * "cru" — the owner installs owned modules per company from the Loja.
+ *
+ * Account owner only, as the sidebar shows it (`isAccountOwner`: the owner of
+ * the company in the session). Without this, an invited member could open
+ * companies of their own, skipping the signup limits and ending up in two teams.
  */
 export async function createCompany(name: string): Promise<CompanyActionResult> {
   const ctx = await getOrgContext();
   if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx.isAccountOwner) return { ok: false, error: "forbidden" };
 
   const trimmed = (name ?? "").trim().slice(0, 120);
   if (trimmed.length < 2) return { ok: false, error: "invalid" };
