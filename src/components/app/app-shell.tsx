@@ -10,6 +10,7 @@ import { AssistantWidget } from "@/components/app/assistant/assistant-widget";
 import { NotificationSound } from "@/components/app/notification-sound";
 import { CommandPalette } from "@/components/app/command-palette";
 import { RealtimeProvider } from "@/components/app/realtime-provider";
+import { ScreenAccessProvider } from "@/components/app/screen-access";
 import { SearchTrigger } from "@/components/app/search-trigger";
 import { BackBar } from "@/components/app/back-bar";
 import { PageTransition } from "@/components/app/page-transition";
@@ -51,6 +52,7 @@ export async function AppShell({
 
   return (
     <RealtimeProvider>
+    <ScreenAccessProvider screens={navScreens}>
     <NotificationSound />
     <div className="app-viewport relative flex overflow-hidden bg-muted/40 dark:bg-muted/20">
       {/* First focusable element of the page, hidden until it gets keyboard focus
@@ -132,6 +134,7 @@ export async function AppShell({
       </div>
       {assistantEnabled ? <AssistantWidget userName={ctx.user.name} /> : null}
     </div>
+    </ScreenAccessProvider>
     </RealtimeProvider>
   );
 }

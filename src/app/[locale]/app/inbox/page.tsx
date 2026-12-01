@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
-import { requireScreen, requireModule } from "@/lib/access";
+import { requireScreen, requireModule, canUseScreen } from "@/lib/access";
 import { hasFeatureByModules, hasModule } from "@/config/modules";
 import { prisma } from "@/lib/prisma";
 import { listConversations, listConversationFolders } from "@/lib/queries/inbox";
@@ -49,9 +49,11 @@ export default async function InboxPage({
     mode === "whatsapp" ? listQuickReplies(ctx.organizationId) : Promise.resolve([]),
   ]);
 
+  // "Adicionar aos contatos" writes CRM contacts: only with the Contacts screen (importWhatsappContactsToCrm checks it too).
+  const canExportToCrm = canUseScreen(ctx, "contacts");
   // Every group on the caller's numbers, not only the recent conversations loaded above.
   const exportGroups =
-    mode === "whatsapp" && hasModule(ctx.modules, "crm") ? await listExportGroups(ctx.organizationId, ctx.userId) : [];
+    mode === "whatsapp" && canExportToCrm ? await listExportGroups(ctx.organizationId, ctx.userId) : [];
 
   // One-click WhatsApp lives here in Conversas. Show the connect card when the
   // caller hasn't linked their own number yet (platform Evolution configured).
@@ -120,7 +122,7 @@ export default async function InboxPage({
                 {t("tab")}
               </Link>
             </div>
-            {mode === "whatsapp" && hasModule(ctx.modules, "crm") ? <ExportMenu groups={exportGroups} /> : null}
+            {mode === "whatsapp" && canExportToCrm ? <ExportMenu groups={exportGroups} /> : null}
             {mode === "whatsapp" && myConn ? (
               <Link
                 href={configView ? "/app/inbox?mode=whatsapp" : "/app/inbox?mode=whatsapp&config=1"}

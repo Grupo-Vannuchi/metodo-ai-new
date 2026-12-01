@@ -31,7 +31,7 @@ const fail = (status: number, error: string, detail?: string) =>
  * para a Meta e envia por id. Só no número do próprio usuário e com a janela aberta.
  */
 export async function POST(req: Request) {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return guardResponse(g.error);
   const { ctx } = g;
 

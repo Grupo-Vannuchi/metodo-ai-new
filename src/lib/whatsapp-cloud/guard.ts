@@ -1,14 +1,20 @@
 import "server-only";
 import { getOrgContext, type OrgContext } from "@/lib/tenant";
 import { isWhatsappCloudEnabled } from "@/lib/whatsapp-cloud/rollout";
+import { canUseScreen } from "@/lib/access";
 
 export type CloudGuard = { ok: true; ctx: OrgContext } | { ok: false; error: "unauthorized" | "not_enabled" };
 
-/** Sessão + liberação: primeira linha de toda action e rota da tela oficial (guia 05). */
-export async function cloudGuard(): Promise<CloudGuard> {
+/**
+ * Sessão + liberação + tela: primeira linha de toda action e rota do WhatsApp oficial (guia 05). A tela é a da
+ * página que chama: `inboxOficial` (conversas e número) ou `campaigns` (campanhas oficiais). Sem a tela, a resposta
+ * é "unauthorized", como nas outras actions.
+ */
+export async function cloudGuard(screen: "inboxOficial" | "campaigns"): Promise<CloudGuard> {
   const ctx = await getOrgContext();
   if (!ctx) return { ok: false, error: "unauthorized" };
   if (!isWhatsappCloudEnabled(ctx.organizationId)) return { ok: false, error: "not_enabled" };
+  if (!canUseScreen(ctx, screen)) return { ok: false, error: "unauthorized" };
   return { ok: true, ctx };
 }
 

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** Download sob demanda de uma mídia recebida (quando a tela exibe uma mídia pendente). */
 export async function POST(req: Request) {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return guardResponse(g.error);
   let messageId = "";
   try {

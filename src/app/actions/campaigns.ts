@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { assertFeatureByModules } from "@/config/modules";
 import { enqueue, isQueueConfigured } from "@/lib/queue";
@@ -48,7 +49,7 @@ export async function createTemplate(
   input: TemplateInput,
 ): Promise<CampaignActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "campaigns")) return { ok: false, error: "unauthorized" };
 
   const parsed = templateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -82,7 +83,7 @@ export async function updateTemplate(
   input: TemplateInput,
 ): Promise<CampaignActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "campaigns")) return { ok: false, error: "unauthorized" };
 
   const parsed = templateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -119,7 +120,7 @@ export async function updateTemplate(
 
 export async function deleteTemplate(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "campaigns")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     await db.messageTemplate.deleteMany({ where: { id } });
@@ -137,7 +138,7 @@ export async function createCampaign(
   input: CampaignInput,
 ): Promise<CampaignActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "campaigns")) return { ok: false, error: "unauthorized" };
 
   const parsed = campaignSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -212,7 +213,7 @@ export async function countAudience(
   filter: AudienceFilter,
 ): Promise<number> {
   const ctx = await getOrgContext();
-  if (!ctx || !CHANNEL_KEYS.includes(channel as ChannelKey)) return 0;
+  if (!ctx || !canUseScreen(ctx, "campaigns") || !CHANNEL_KEYS.includes(channel as ChannelKey)) return 0;
   try {
     const db = tenantDb(ctx.organizationId);
     return await db.contact.count({ where: audienceWhere(channel as ChannelKey, filter) });
@@ -228,7 +229,7 @@ const CLOUD_ACTIVE_CHAIN_MS = 2 * 60 * 1000;
 /** Start (or resume) sending a campaign. */
 export async function startCampaign(id: string): Promise<{ ok: boolean; error?: string }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "campaigns")) return { ok: false, error: "unauthorized" };
 
   try {
     const db = tenantDb(ctx.organizationId);
@@ -314,7 +315,7 @@ export async function updateCampaign(
   input: CampaignUpdateInput,
 ): Promise<CampaignActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "campaigns")) return { ok: false, error: "unauthorized" };
 
   const parsed = campaignUpdateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -350,7 +351,7 @@ export async function updateCampaign(
 
 export async function deleteCampaign(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "campaigns")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     await db.campaign.deleteMany({ where: { id } });

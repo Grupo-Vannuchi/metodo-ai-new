@@ -50,7 +50,7 @@ type Owned =
 
 /** Sessão → liberação → conversa do número do usuário → número ativo. */
 async function ownedConversation(conversationId: string): Promise<Owned> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   const convo = await getOwnedCloudConversation(ctx.organizationId, ctx.userId, conversationId);
@@ -155,7 +155,7 @@ export async function sendCloudTemplate(
 
 /** Reage (ou remove a própria reação tocando no mesmo emoji). Até 30 dias. */
 export async function reactCloudMessage(messageId: string, emoji: string): Promise<CloudActionResult> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   const msg = await getOwnedCloudMessage(ctx.organizationId, ctx.userId, messageId);
@@ -176,7 +176,7 @@ export async function reactCloudMessage(messageId: string, emoji: string): Promi
 
 /** Zera o contador e manda o "lido" da última mensagem do cliente (até 30 dias). */
 export async function markCloudConversationRead(conversationId: string): Promise<{ ok: boolean }> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false };
   const { ctx } = g;
   const convo = await getOwnedCloudConversation(ctx.organizationId, ctx.userId, conversationId);
@@ -203,7 +203,7 @@ export async function startCloudConversation(input: {
   phone?: string;
   contactId?: string;
 }): Promise<{ ok: true; conversationId: string } | { ok: false; error: CloudActionError }> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return { ok: false, error: g.error };
   const { ctx } = g;
   const number = await getMyCloudNumber(ctx.organizationId, ctx.userId);
@@ -231,14 +231,14 @@ export async function startCloudConversation(input: {
 }
 
 export async function searchCloudContacts(q: string): Promise<{ id: string; name: string; phone: string | null }[]> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return [];
   return searchContactsWithPhone(g.ctx.organizationId, q);
 }
 
 /** Nome/empresa do contato da conversa, para sugerir as variáveis do modelo. */
 export async function cloudContactParams(conversationId: string): Promise<ParamContext | null> {
-  const g = await cloudGuard();
+  const g = await cloudGuard("inboxOficial");
   if (!g.ok) return null;
   const { ctx } = g;
   const convo = await getOwnedCloudConversation(ctx.organizationId, ctx.userId, conversationId);
