@@ -7,8 +7,9 @@
  * allowed when it is; private, link-local (cloud metadata) and NAT64 addresses are refused even with
  * loopback allowed, without connecting; only http/https; a redirect is followed and checked again (a hop to
  * a private address is refused, `allowHost` runs on every hop, a 303 turns a POST into a GET, credentials
- * don't follow to another host, too many redirects stop, maxRedirects 0 returns the 3xx); the header
- * timeout; the body cap, also after gzip; `res.url` is where it ended up.
+ * don't follow to another host, too many redirects stop, maxRedirects 0 returns the 3xx); a name that
+ * doesn't exist (a `.invalid` host, NXDOMAIN without internet); the deadline, for the whole call or, when
+ * streaming, only for the headers; the body cap, also after gzip; `res.url` is where it ended up.
  *
  * Run: npm run check:safe-fetch
  */
@@ -52,6 +53,20 @@ const server = http.createServer((req, res) => {
         return void res.end();
       case "/slow":
         return void setTimeout(() => res.end("late"), 2_000);
+      case "/drip": {
+        // Headers at once, then one byte every 100 ms: 8 bytes in ~800 ms.
+        res.writeHead(200, { "content-type": "text/plain" });
+        let n = 0;
+        const t = setInterval(() => {
+          if (n++ >= 8) {
+            clearInterval(t);
+            return void res.end();
+          }
+          res.write(".");
+        }, 100);
+        res.on("close", () => clearInterval(t));
+        return;
+      }
       case "/big":
         return void res.end(Buffer.alloc(64 * 1024, 120));
       case "/gzip-bomb":
@@ -151,8 +166,20 @@ async function main() {
       assert.equal(r.status, 302, "not followed, so never refused");
     });
 
-    await check("the wait for the headers is bounded", async () => {
+    await check("a name that doesn't exist is host_not_found (nothing to call)", async () => {
+      await refused(safeFetch("http://nao-existe.invalid/x", local), "host_not_found");
+    });
+
+    await check("the deadline covers the whole call: slow headers, and a body that drips", async () => {
       await refused(safeFetch(`${base}/slow`, { ...local, timeoutMs: 300 }), "timeout");
+      const drip = await safeFetch(`${base}/drip`, { ...local, timeoutMs: 300 });
+      assert.equal(drip.status, 200, "the headers came in time");
+      await assert.rejects(drip.text(), (e: unknown) => e instanceof SafeFetchError && e.code === "timeout", "the body didn't");
+    });
+
+    await check("a stream only bounds the headers: the dripping body completes", async () => {
+      const drip = await safeFetch(`${base}/drip`, { ...local, timeoutMs: 300, streaming: true });
+      assert.equal(await drip.text(), "........");
     });
 
     await check("the body is capped, also after decompression", async () => {

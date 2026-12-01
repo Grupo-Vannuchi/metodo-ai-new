@@ -32,6 +32,8 @@ export async function GET(req: Request): Promise<Response> {
     upstream = await safeFetch(u, {
       headers: { "User-Agent": UA },
       allowHost: (host) => isAllowedMediaHost(`https://${host}/`),
+      // A video may take minutes: the 30 s are for the headers; the body only can't go silent.
+      streaming: true,
       timeoutMs: 30_000,
       maxBytes: MAX_VIDEO_BYTES,
     });

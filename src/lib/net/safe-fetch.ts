@@ -24,9 +24,11 @@ import { isBlockedSmtpAddress } from "@/lib/email-broadcast/smtp/address";
  * - Redirects are followed by hand, up to `maxRedirects`, and each new location
  *   goes through the same checks (and `allowHost`, when given). A 303, or a
  *   301/302 to a POST, continues as a GET without the body, like a browser.
- * - `timeoutMs` bounds the wait for the response headers; once they arrive, the
- *   body must keep flowing (no 30 s of silence) and stay under `maxBytes`
- *   (counted after decompression). Over it, the body errors out.
+ * - `timeoutMs` is the deadline for the WHOLE call, every hop and the body
+ *   included, like `fetch` with `AbortSignal.timeout`. A media stream that may
+ *   take long (`streaming: true`, the downloader) only bounds the wait for the
+ *   headers. Either way the body must keep flowing (no 30 s of silence) and stay
+ *   under `maxBytes` (counted after decompression); past either, it errors out.
  * - Only http and https.
  *
  * Outside production, loopback (127.0.0.0/8, ::1) is allowed by default, as the
@@ -61,8 +63,10 @@ export type SafeFetchInit = {
   method?: string;
   headers?: Record<string, string>;
   body?: string | Buffer;
-  /** Wait for the response headers (default 15 s). */
+  /** Deadline for the whole call, body included (default 15 s); with `streaming`, only until the headers. */
   timeoutMs?: number;
+  /** A long download read as a stream: `timeoutMs` stops at the headers, the body only has the idle limit. */
+  streaming?: boolean;
   /** Largest body, after decompression (default 10 MB). */
   maxBytes?: number;
   /** Redirects to follow, each one checked again (default 5; 0 = return the 3xx as is). */
@@ -106,7 +110,8 @@ type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | dns.
 function guardedLookup(allowLoopback: boolean) {
   return (hostname: string, options: dns.LookupOptions, callback: LookupCallback) => {
     dns.lookup(hostname, { all: true }, (err, addresses) => {
-      if (err) return callback(Object.assign(new SafeFetchError("host_not_found"), { code: "ENOTFOUND" }), "");
+      // The SafeFetchError as it is: its `code` is what callers read (a DNS errno code would override it).
+      if (err) return callback(new SafeFetchError("host_not_found"), "");
       // One internal address is enough to refuse the name: it could be steered there.
       if (addresses.length === 0 || addresses.some((a) => !isAllowedAddress(a.address, allowLoopback))) {
         return callback(new SafeFetchError("blocked_host"), "");
@@ -159,7 +164,7 @@ function once(
   method: string,
   headers: Record<string, string>,
   body: string | Buffer | undefined,
-  timeoutMs: number,
+  deadline: AbortSignal,
   allowLoopback: boolean,
 ): Promise<http.IncomingMessage> {
   return new Promise((resolve, reject) => {
@@ -169,9 +174,8 @@ function once(
       headers: body !== undefined ? { ...headers, "content-length": String(Buffer.byteLength(body)) } : headers,
       lookup: guardedLookup(allowLoopback) as unknown as typeof dns.lookup,
     });
-    // The wait for the headers (the body has its own idle limit). An AbortSignal timer, like fetch's callers
-    // used, so the checks that watch the timeouts of the Evolution calls still see them.
-    const deadline = AbortSignal.timeout(timeoutMs);
+    // Until this hop's headers; safeFetch takes the deadline over for the body.
+    if (deadline.aborted) return reject(new SafeFetchError("timeout"));
     const onTimeout = () => req.destroy(new SafeFetchError("timeout"));
     deadline.addEventListener("abort", onTimeout, { once: true });
     req.on("response", (res) => {
@@ -192,6 +196,9 @@ export async function safeFetch(rawUrl: string | URL, init: SafeFetchInit = {}):
   const timeoutMs = init.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxBytes = init.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxRedirects = init.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
+  // One deadline for the call. An AbortSignal timer, like fetch's callers used, so the checks that watch the
+  // timeouts of the Evolution calls see them.
+  const deadline = AbortSignal.timeout(timeoutMs);
 
   let url: URL;
   try {
@@ -206,7 +213,7 @@ export async function safeFetch(rawUrl: string | URL, init: SafeFetchInit = {}):
 
   for (let hop = 0; ; hop++) {
     checkUrl(url, init, allowLoopback);
-    const res = await once(url, method, headers, body, timeoutMs, allowLoopback);
+    const res = await once(url, method, headers, body, deadline, allowLoopback);
     const status = res.statusCode ?? 0;
     const location = res.headers.location;
 
@@ -242,6 +249,19 @@ export async function safeFetch(rawUrl: string | URL, init: SafeFetchInit = {}):
     res.setTimeout(IDLE_MS, () => res.destroy(new SafeFetchError("timeout", "body")));
     res.on("error", (e) => limited.destroy(e));
     decoder?.on("error", (e) => limited.destroy(e));
+    // Over the size cap (or any error downstream), let go of the socket at once, not after the idle limit.
+    limited.on("error", () => res.destroy());
+    // The deadline also covers the body, unless this is a long stream.
+    if (!init.streaming) {
+      const onBodyTimeout = () => res.destroy(new SafeFetchError("timeout"));
+      if (deadline.aborted) onBodyTimeout();
+      else {
+        deadline.addEventListener("abort", onBodyTimeout, { once: true });
+        const release = () => deadline.removeEventListener("abort", onBodyTimeout);
+        limited.on("end", release);
+        limited.on("close", release);
+      }
+    }
 
     const outHeaders = new Headers();
     for (const [k, v] of Object.entries(res.headers)) {

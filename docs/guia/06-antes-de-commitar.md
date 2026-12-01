@@ -302,8 +302,9 @@ das automações, pelo Baixador e pela prospecção) contra servidores que o scr
 permitido, loopback, não), inclusive por IP mapeado em IPv6 e pelo nome `localhost`, sem chegar a conectar; só http e
 https; redirecionamento seguido à mão e conferido de novo (salto para endereço privado recusado, `allowHost` em todo salto,
 303 transforma POST em GET sem corpo, credenciais não vão para outro host, redirecionamentos demais param,
-`maxRedirects: 0` devolve o 3xx); espera dos cabeçalhos limitada; corpo com limite de tamanho, também depois de
-descompactar. Rode sempre que mexer em `src/lib/net/` ou em `src/lib/email-broadcast/smtp/address.ts`, cuja lista de
+`maxRedirects: 0` devolve o 3xx); nome que não existe (um host `.invalid`) chega como `host_not_found`; o prazo vale
+para a chamada inteira, corpo incluído (um corpo que pinga devagar estoura), e, com `streaming: true` (os vídeos do
+Baixador), só até os cabeçalhos; corpo com limite de tamanho, também depois de descompactar. Rode sempre que mexer em `src/lib/net/` ou em `src/lib/email-broadcast/smtp/address.ts`, cuja lista de
 faixas proibidas ela reaproveita.
 
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))

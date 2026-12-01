@@ -276,8 +276,10 @@ async function runAction(
   }
 
   if (action.type === "webhook") {
-    // An address a member typed: safeFetch never dials the platform's network, and the POST doesn't follow
-    // redirects. The answer is not read (only drained, up to a small cap).
+    // An address a member typed: safeFetch never dials the platform's network, on every hop. Redirects are
+    // followed as fetch did (a typed http:// answering 301 to https:// is common), each one checked again.
+    // The answer is not read (only drained, up to a small cap); a failure goes to the log without the URL,
+    // which may carry a token.
     const res = await safeFetch(action.url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -289,9 +291,10 @@ async function runAction(
       }),
       timeoutMs: 8000,
       maxBytes: 64 * 1024,
-      maxRedirects: 0,
+      maxRedirects: 3,
     });
     await res.arrayBuffer().catch(() => undefined);
+    if (!res.ok) console.warn("[automation] webhook status:", res.status);
     return;
   }
 }
