@@ -17,9 +17,14 @@ import { sendEmail, type SendEmailResult } from "@/lib/email/send";
  *   (LGPD) — the same exclusions as the mass e-mail;
  * - a per-company ceiling (LIMITS.tenantEmailPerHour / PerDay) holds, so a
  *   looping rule or a misused assistant can't burn the sender's reputation,
- *   which every customer's password reset depends on. The mass e-mail has its
- *   own monthly quota and domain rules; this is only for these one-off sends.
- *   Like every limiter here it lets the send through when Redis is down
+ *   which every customer's password reset depends on; and a ceiling across all
+ *   companies (tenantEmailAllPerHour / PerDay), because each new account brings
+ *   a new company with its own allowance: it is the sender that needs a cap.
+ *   Password resets and invitations don't pass here, so the cap never blocks a
+ *   sign-in. A cap that is hit is logged (`[tenant-email] limit:`, with the
+ *   company id, never the address): it is the abuse signal. The mass e-mail has
+ *   its own monthly quota and domain rules; this is only for these one-off
+ *   sends. Like every limiter here it lets the send through when Redis is down
  *   (src/lib/ratelimit.ts);
  * - the body is plain text, escaped into HTML (one paragraph per line), so a
  *   contact name or a typed "<a href>" can't become markup in our name.
@@ -60,11 +65,21 @@ export async function sendTenantEmail(
   ]);
   if (suppressed || optedOut) return { ok: false, error: "suppressed" };
 
-  // The hour first: a burst is turned away without spending the day's allowance.
-  const perHour = makeRateLimiter("tenant-email:hour", LIMITS.tenantEmailPerHour, HOUR);
-  if (perHour && !(await perHour.limit(organizationId)).success) return { ok: false, error: "rate_limited" };
-  const perDay = makeRateLimiter("tenant-email:day", LIMITS.tenantEmailPerDay, DAY);
-  if (perDay && !(await perDay.limit(organizationId)).success) return { ok: false, error: "rate_limited" };
+  // The company's own limits first (a company over them doesn't spend the shared cap), and in each pair the
+  // hour before the day (a burst doesn't spend the day's allowance).
+  const limits = [
+    { scope: "tenant-email:hour", limit: LIMITS.tenantEmailPerHour, window: HOUR, id: organizationId },
+    { scope: "tenant-email:day", limit: LIMITS.tenantEmailPerDay, window: DAY, id: organizationId },
+    { scope: "tenant-email:all-hour", limit: LIMITS.tenantEmailAllPerHour, window: HOUR, id: "all" },
+    { scope: "tenant-email:all-day", limit: LIMITS.tenantEmailAllPerDay, window: DAY, id: "all" },
+  ];
+  for (const l of limits) {
+    const limiter = makeRateLimiter(l.scope, l.limit, l.window);
+    if (limiter && !(await limiter.limit(l.id)).success) {
+      console.warn("[tenant-email] limit:", l.scope, organizationId);
+      return { ok: false, error: "rate_limited" };
+    }
+  }
 
   return sendEmail({ to, subject: oneLine(input.subject), html: textToHtml(input.text), text: input.text });
 }
