@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { hasModule } from "@/config/modules";
 import { isTrigger, isWhatsappTrigger, parseActions, parseConfig, ruleProblem } from "@/lib/automation/types";
@@ -24,7 +25,8 @@ type Guard = { error: "unauthorized" } | { ctx: OrgCtx };
 // Any member of the org (with CRM access to reach the page) can manage rules.
 async function guard(): Promise<Guard> {
   const ctx = await getOrgContext();
-  if (!ctx) return { error: "unauthorized" };
+  // The automations page lives in the CRM (automations/page.tsx requires the CRM screen and module).
+  if (!ctx || !canUseScreen(ctx, "crm")) return { error: "unauthorized" };
   return { ctx };
 }
 

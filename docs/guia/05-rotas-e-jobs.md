@@ -134,6 +134,11 @@ o módulo e a tela do CRM (`canUseScreen(ctx, "crm")`, como o painel de vendas),
 Financeiro pedem também a tela delas. Até 27/11/2026 a rota da pizza olhava só o módulo do Financeiro, e
 quem não tinha a tela lia os números dele pelo gráfico; e as pizzas do CRM não pediam a tela `crm`.
 
+A rota e a action de uma mesma tela pedem **a mesma checagem**: quando uma muda, a outra muda junto. O Baixador
+é o exemplo. A action `resolveDownload` e a rota [src/app/api/downloader/fetch/route.ts](../../src/app/api/downloader/fetch/route.ts),
+que faz o proxy do vídeo, pedem `canUseScreen(ctx, "downloader")` desde 01/12/2026. Antes, as duas olhavam só o
+módulo, e um membro fora da tela baixava pela URL da rota.
+
 Se a rota lê ou grava tabela de negócio, autenticar a sessão é só metade do trabalho — o
 isolamento entre organizações é assunto do [guia 03](03-multi-tenancy.md), não deste.
 

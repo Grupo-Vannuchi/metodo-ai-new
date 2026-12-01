@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext, hasRole } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 
 export type GoalResult = { ok: true } | { ok: false; error: "unauthorized" | "forbidden" | "invalid" | "unknown" };
@@ -13,7 +14,8 @@ export async function setGoal(input: {
   targetValue: number;
 }): Promise<GoalResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  // Goals live in the CRM (the menu shows them with the CRM screen; goals/page.tsx requires it).
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   if (!hasRole(ctx.role, "ADMIN")) return { ok: false, error: "forbidden" };
 
   const userId = (input.userId ?? "").trim();

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { encryptCredentials, decryptCredentials } from "@/lib/integrations/crypto";
 import { connectionState } from "@/lib/integrations/evolution-client";
@@ -32,7 +33,7 @@ export async function createConnection(
   input: ConnectionInput,
 ): Promise<ConnectionActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "connections")) return { ok: false, error: "unauthorized" };
 
   const parsed = connectionSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -105,7 +106,7 @@ export async function updateConnection(
   input: ConnectionUpdateInput,
 ): Promise<ConnectionActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "connections")) return { ok: false, error: "unauthorized" };
 
   const parsed = connectionUpdateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -166,7 +167,7 @@ export async function updateConnection(
  */
 export async function testConnection(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "connections")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);
@@ -215,7 +216,7 @@ export async function testConnection(id: string): Promise<{ ok: boolean }> {
 
 export async function deleteConnection(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "connections")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);
