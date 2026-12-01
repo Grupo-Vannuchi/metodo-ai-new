@@ -476,6 +476,11 @@ começa com `limits-db-`. Leva uns 25 s. Precisa do Postgres do Docker e de um `
 seja `localhost`, `127.0.0.1` ou `::1`. Vale para o Docker e para o serviço do CI. Os outros e2e têm a mesma trava, cada um no
 seu arquivo. Programa novo que grava no banco chama essa função logo depois de ler o `DATABASE_URL`.
 
+O mesmo vale para o Redis dos limitadores: os `check:*:db` chamam também `assertLocalRedis` (mesmo arquivo), que recusa um
+`UPSTASH_REDIS_REST_URL` que não seja local. Sem Redis o limitador deixa passar e não grava nada; com a Upstash de produção no
+`.env`, o `check:oauth:db` (que cria conta e conta o limite de cadastro) gravaria chaves de teste lá. O `check:limits:db` sobe o
+próprio Redis falso em 127.0.0.1.
+
 ## `check:isolation`
 
 Isolamento multi-tenant é [a regra inviolável nº 1 do `CLAUDE.md`](../../CLAUDE.md) e o

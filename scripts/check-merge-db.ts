@@ -20,12 +20,13 @@
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { assertLocalDatabase } from "./lib/local-db";
+import { assertLocalDatabase, assertLocalRedis } from "./lib/local-db";
 import { tenantDb } from "@/lib/tenant-db";
 import { mergeCompanyRecords, mergeContactRecords } from "@/lib/crm/merge-records";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:merge:db", connectionString);
+assertLocalRedis("check:merge:db");
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 const stamp = Date.now();
