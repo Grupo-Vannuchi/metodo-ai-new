@@ -398,3 +398,8 @@ Antes de considerar uma rota em `src/app/api/` pronta:
   basta — vale o [guia 03 (multi-tenancy)](03-multi-tenancy.md) também.
 - **Devolve uma página HTML inteira?** Use `documentHtmlHeaders()` e as regras de "Rota chamada pelo
   usuário logado", acima.
+- **Busca um endereço que alguém digitou ou que veio de fora?** (URL de mídia, link colado, webhook,
+  servidor próprio do cliente.) Use `safeFetch` de [src/lib/net/safe-fetch.ts](../../src/lib/net/safe-fetch.ts),
+  nunca `fetch`: ele recusa a rede interna da plataforma em cada redirecionamento e conecta no IP que
+  conferiu. Se a rota só aceita alguns domínios, passe a regra em `allowHost`, que vale para todos os
+  saltos (como faz `/api/downloader/fetch`, que antes conferia só a primeira URL).

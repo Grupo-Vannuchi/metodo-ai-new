@@ -1,16 +1,22 @@
 import { getOrgContext } from "@/lib/tenant";
 import { hasModule } from "@/config/modules";
 import { isAllowedMediaHost } from "@/lib/downloader";
+import { safeFetch } from "@/lib/net/safe-fetch";
 
 export const dynamic = "force-dynamic";
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
+/** The largest video the proxy streams. */
+const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
+
 /**
  * Download proxy: streams a resolved media URL back to the browser as an
  * attachment. Module-gated + host-allowlisted (anti-SSRF). Streaming from the
- * server keeps the same IP that resolved the (often IP-signed) URL.
+ * server keeps the same IP that resolved the (often IP-signed) URL. The
+ * allowlist holds on EVERY redirect, not just the first URL, and the address
+ * must be public (safeFetch).
  */
 export async function GET(req: Request): Promise<Response> {
   const ctx = await getOrgContext();
@@ -23,7 +29,14 @@ export async function GET(req: Request): Promise<Response> {
 
   let upstream: Response;
   try {
-    upstream = await fetch(u, { headers: { "User-Agent": UA }, cache: "no-store" });
+    upstream = await safeFetch(u, {
+      headers: { "User-Agent": UA },
+      allowHost: (host) => isAllowedMediaHost(`https://${host}/`),
+      // A video may take minutes: the 30 s are for the headers; the body only can't go silent.
+      streaming: true,
+      timeoutMs: 30_000,
+      maxBytes: MAX_VIDEO_BYTES,
+    });
   } catch {
     return new Response("Upstream error", { status: 502 });
   }

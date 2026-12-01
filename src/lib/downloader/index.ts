@@ -1,5 +1,6 @@
 import "server-only";
 import ytdl from "@distube/ytdl-core";
+import { safeFetch } from "@/lib/net/safe-fetch";
 
 /**
  * Video downloader resolvers (Node-only MVP): given a public link from YouTube,
@@ -55,12 +56,27 @@ export function isAllowedMediaHost(rawUrl: string): boolean {
   }
 }
 
-/** Detect the platform from a URL. */
+/** Whether `host` is `domain` or one of its subdomains. */
+function isHostOf(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+/**
+ * Detect the platform from a URL, by its HOST only (http/https): testing the whole URL let
+ * "http://10.0.0.5/x?.instagram.com" pass as Instagram.
+ */
 export function detectSource(url: string): MediaSource | null {
-  const h = url.toLowerCase();
-  if (/(?:^|\.)youtube\.com|youtu\.be/.test(h)) return "youtube";
-  if (/(?:^|\.)twitter\.com|(?:^|\.)x\.com/.test(h)) return "twitter";
-  if (/(?:^|\.)instagram\.com/.test(h)) return "instagram";
+  let host: string;
+  try {
+    const u = new URL(url.trim());
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    host = u.hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  if (isHostOf(host, "youtube.com") || isHostOf(host, "youtu.be")) return "youtube";
+  if (isHostOf(host, "twitter.com") || isHostOf(host, "x.com")) return "twitter";
+  if (isHostOf(host, "instagram.com")) return "instagram";
   return null;
 }
 
@@ -185,10 +201,12 @@ async function resolveTwitter(url: string): Promise<ResolveResult> {
 
 // ── Instagram ────────────────────────────────────────────────────────────────
 async function resolveInstagram(url: string): Promise<ResolveResult> {
-  const res = await fetch(url, {
+  // Every hop stays on Instagram (and on public addresses); a bounded wait and page size.
+  const res = await safeFetch(url, {
     headers: { "User-Agent": DESKTOP_UA, "Accept-Language": "en-US,en;q=0.9" },
-    cache: "no-store",
-    redirect: "follow",
+    allowHost: (host) => isHostOf(host, "instagram.com"),
+    timeoutMs: 15_000,
+    maxBytes: 5 * 1024 * 1024,
   });
   if (!res.ok) return { ok: false, error: res.status === 404 ? "not_found" : "failed" };
   const html = await res.text();

@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/lib/env";
+import { safeFetch } from "@/lib/net/safe-fetch";
 import { devGuardBlocks, parseDevAllowlist } from "@/lib/whatsapp/dev-guard";
 import {
   existsOnWhatsapp,
@@ -39,9 +40,17 @@ function base(creds: EvoCreds): string {
   return creds.baseUrl.replace(/\/$/, "");
 }
 
-function headers(creds: EvoCreds): HeadersInit {
+function headers(creds: EvoCreds): Record<string, string> {
   return { apikey: creds.apiKey, "Content-Type": "application/json" };
 }
+
+/**
+ * Evolution answers in JSON; the largest answer is a message's media as base64 (WhatsApp files up to ~100 MB
+ * become ~135 MB of text), so the cap sits above that.
+ */
+const EVO_MAX_BYTES = 200 * 1024 * 1024;
+/** Without a timeout of its own, a call waits this long for Evolution's headers. */
+const EVO_TIMEOUT_MS = 60_000;
 
 type Json = Record<string, unknown>;
 
@@ -53,11 +62,15 @@ async function req(
   timeoutMs?: number,
 ): Promise<{ ok: boolean; status: number; data: Json }> {
   try {
-    const res = await fetch(`${base(creds)}${path}`, {
+    // A company's own Evolution is an address someone typed: safeFetch never dials the platform's network,
+    // and doesn't follow redirects (an API that redirects is not one we call).
+    const res = await safeFetch(`${base(creds)}${path}`, {
       method,
       headers: headers(creds),
       body: body ? JSON.stringify(body) : undefined,
-      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
+      timeoutMs: timeoutMs ?? EVO_TIMEOUT_MS,
+      maxBytes: EVO_MAX_BYTES,
+      maxRedirects: 0,
     });
     const data = (await res.json().catch(() => ({}))) as Json;
     return { ok: res.ok, status: res.status, data };
