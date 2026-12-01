@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { prisma } from "@/lib/prisma";
 import { formatBrPhone, brPhoneKey } from "@/lib/phone";
@@ -60,7 +61,7 @@ type ContactRow = { name?: string; email?: string; phone?: string; role?: string
 
 export async function importContactsCsv(rows: ContactRow[], opts?: ImportOptions): Promise<ImportResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "contacts")) return { ok: false, error: "unauthorized" };
   if (!Array.isArray(rows) || rows.length === 0) return { ok: false, error: "empty" };
   if (rows.length > MAX_ROWS) return { ok: false, error: "too_many" };
 
@@ -181,7 +182,7 @@ type CompanyRow = {
 
 export async function importCompaniesCsv(rows: CompanyRow[], opts?: ImportOptions): Promise<ImportResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "companies")) return { ok: false, error: "unauthorized" };
   if (!Array.isArray(rows) || rows.length === 0) return { ok: false, error: "empty" };
   if (rows.length > MAX_ROWS) return { ok: false, error: "too_many" };
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 
 const folderSchema = z.object({ name: z.string().trim().min(1, "Informe um nome.").max(80) });
@@ -13,7 +14,7 @@ export type FolderResult =
 
 export async function createCompanyFolder(input: { name: string }): Promise<FolderResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "companies")) return { ok: false, error: "unauthorized" };
   const parsed = folderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
@@ -32,7 +33,7 @@ export async function createCompanyFolder(input: { name: string }): Promise<Fold
 
 export async function renameCompanyFolder(id: string, input: { name: string }): Promise<FolderResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "companies")) return { ok: false, error: "unauthorized" };
   const parsed = folderSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
@@ -49,7 +50,7 @@ export async function renameCompanyFolder(id: string, input: { name: string }): 
 /** Delete a folder. Its companies are kept and become unfiled (FK SET NULL). */
 export async function deleteCompanyFolder(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "companies")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     await db.companyFolder.deleteMany({ where: { id } });
@@ -64,7 +65,7 @@ export async function deleteCompanyFolder(id: string): Promise<{ ok: boolean }> 
 /** Move a company to a folder, or to "unfiled" when `folderId` is null. */
 export async function moveCompanyToFolder(companyId: string, folderId: string | null): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "companies")) return { ok: false };
   try {
     const db = tenantDb(ctx.organizationId);
     if (folderId) {

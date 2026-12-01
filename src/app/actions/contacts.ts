@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { findContactMatches } from "@/lib/queries/duplicates";
 import type { MatchActionResult } from "@/app/actions/companies";
@@ -42,7 +43,7 @@ const contactMatchSchema = z.object({
  */
 export async function checkContactMatches(input: { phone?: string; email?: string }): Promise<MatchActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   const parsed = contactMatchSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
@@ -57,7 +58,8 @@ export async function createContact(
   input: ContactInput,
 ): Promise<ContactActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  // Contacts screen (contact form) or CRM (the new-opportunity form creates the contact inline).
+  if (!ctx || !(canUseScreen(ctx, "contacts") || canUseScreen(ctx, "crm"))) return { ok: false, error: "unauthorized" };
 
   const parsed = contactSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -96,7 +98,7 @@ export async function updateContact(
   input: ContactInput,
 ): Promise<ContactActionResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "contacts")) return { ok: false, error: "unauthorized" };
 
   const parsed = contactSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
@@ -131,7 +133,7 @@ export async function updateContact(
 
 export async function deleteContact(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "contacts")) return { ok: false };
 
   try {
     const db = tenantDb(ctx.organizationId);

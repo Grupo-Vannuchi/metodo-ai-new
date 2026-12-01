@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { mergeCompanyRecords, mergeContactRecords } from "@/lib/crm/merge-records";
 
@@ -17,7 +18,7 @@ export type MergeResult =
 
 export async function mergeContacts(primaryId: string, loserIds: string[]): Promise<MergeResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "contacts")) return { ok: false, error: "unauthorized" };
 
   try {
     const outcome = await mergeContactRecords(tenantDb(ctx.organizationId), primaryId, loserIds);
@@ -32,7 +33,7 @@ export async function mergeContacts(primaryId: string, loserIds: string[]): Prom
 
 export async function mergeCompanies(primaryId: string, loserIds: string[]): Promise<MergeResult> {
   const ctx = await getOrgContext();
-  if (!ctx) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "companies")) return { ok: false, error: "unauthorized" };
 
   try {
     const outcome = await mergeCompanyRecords(tenantDb(ctx.organizationId), primaryId, loserIds);

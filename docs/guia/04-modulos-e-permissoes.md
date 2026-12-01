@@ -192,6 +192,15 @@ tela `crm`), as Propostas (`proposals.ts` e `proposal-templates.ts`, tela `propo
 (`extractions.ts`, tela `prospecting`; o "Enviar ao funil" pede também a tela `crm`, conferida antes de gravar
 qualquer coisa, e a página só carrega os funis, que mostram o botão, para quem tem o CRM). O quadro de Tarefas
 (`task-board.ts`) já conferia. Os anexos (rotas e exclusões) seguem a mesma tela da página onde aparecem.
+Também os Contatos (`contacts.ts`, `contact-folders.ts`, `mergeContacts`, `importContactsCsv`, tela `contacts`),
+as Empresas (`companies.ts`, `company-folders.ts`, `mergeCompanies`, `importCompaniesCsv`, tela `companies`) e as
+visões salvas do funil (`saved-views.ts`, tela `crm`). As ações em lote dos Contatos (`bulk.ts`) já conferiam.
+
+**Ação usada em mais de uma tela aceita qualquer uma delas, e diz por quê ao lado da guarda.** Criar contato
+aceita `contacts` ou `crm` (o formulário de nova oportunidade cria o contato ali mesmo); criar empresa,
+`companies` ou `crm`; a consulta de CNPJ, `companies`, `crm` ou `supplies` (o cadastro de fornecedor também a
+usa). As buscas de duplicado (`checkContactMatches`, `checkCompanyMatches`) só existem no formulário de nova
+oportunidade e pedem `crm`.
 
 **Exceção de propósito: a lista de tarefas.** `createTask`, `updateTask`, `toggleTask` e `deleteTask`
 (`tasks.ts`) conferem só a sessão e a empresa, porque a lista de tarefas (`TasksManager`) aparece dentro da
