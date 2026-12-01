@@ -4,7 +4,7 @@ import { orgHasFeature } from "@/lib/queries/modules";
 import { getChannelAdapter } from "@/lib/integrations/channels";
 import { loadEvoCredsById } from "@/lib/integrations/evolution-creds";
 import { parseActions, parseConfig, type RuleAction } from "@/lib/automation/types";
-import { sendEmail } from "@/lib/email/send";
+import { sendTenantEmail } from "@/lib/email/tenant-send";
 
 /**
  * The automation engine: given a CRM event, run every enabled rule that matches.
@@ -231,8 +231,10 @@ async function runAction(
   if (action.type === "send_email") {
     const to = opp.contact?.email;
     if (!to) return;
-    const text = render(action.body, opp);
-    await sendEmail({ to, subject: render(action.subject, opp), html: `<p>${text.replace(/\n/g, "<br>")}</p>`, text });
+    // Through the platform's sender on the company's behalf: escaped, limited per company, and never to a
+    // suppressed address or an opted-out contact (src/lib/email/tenant-send.ts).
+    const res = await sendTenantEmail(organizationId, { to, subject: render(action.subject, opp), text: render(action.body, opp) });
+    if (!res.ok) console.warn("[automation] send_email skipped:", res.error);
     return;
   }
 

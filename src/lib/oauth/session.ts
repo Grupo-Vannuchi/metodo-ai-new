@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { findUserIdByEmail, normalizeEmail } from "@/lib/user-email";
 import { slugify } from "@/lib/slug";
 import { createDefaultPipeline } from "@/lib/default-pipeline";
+import { signupIpAllowed, signupSlotAllowed } from "@/lib/signup-limits";
 import type { SessionPayload } from "@/lib/session";
 import type { OAuthProvider } from "@/lib/oauth/shared";
 import type { OAuthProfile } from "@/lib/oauth/providers";
@@ -34,7 +35,7 @@ async function firstMembership(userId: string): Promise<SessionPayload | null> {
 
 export type ResolveResult =
   | { ok: true; session: SessionPayload }
-  | { ok: false; error: "unverified" | "no_membership" };
+  | { ok: false; error: "unverified" | "no_membership" | "signup_limited" };
 
 export type LinkResult = { ok: true } | { ok: false; error: "taken" };
 
@@ -72,6 +73,8 @@ export async function linkOAuthAccount(
 export async function resolveOAuthSession(
   provider: OAuthProvider,
   profile: OAuthProfile,
+  /** The visitor's IP, for the sign-up brakes when this creates an account (null = no per-IP limit). */
+  ip: string | null = null,
 ): Promise<ResolveResult> {
   // 1. Existing linked account → just sign in.
   const account = await prisma.account.findUnique({
@@ -114,7 +117,9 @@ export async function resolveOAuthSession(
     return s ? { ok: true, session: s } : { ok: false, error: "no_membership" };
   }
 
-  // 3. Brand-new user → provision user + a default org (OWNER) + pipeline.
+  // 3. Brand-new user → provision user + a default org (OWNER) + pipeline. A new account by the sign-up
+  // form's brakes (src/lib/signup-limits.ts): signing in to an existing account above never counts.
+  if (!(await signupIpAllowed(ip)) || !(await signupSlotAllowed())) return { ok: false, error: "signup_limited" };
   const slug = await uniqueOrgSlug(profile.name);
   const session = await prisma.$transaction(async (tx) => {
     const org = await tx.organization.create({

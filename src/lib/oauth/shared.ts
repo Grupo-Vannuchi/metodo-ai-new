@@ -30,6 +30,8 @@ export function isOAuthProvider(value: string): value is OAuthProvider {
  */
 export function parseOAuthError(raw: string | undefined): { key: string; provider: string } | null {
   if (!raw) return null;
+  // A new account over the sign-up limits (src/lib/signup-limits.ts): the form's message.
+  if (raw === "signup_limited") return { key: "signup_limited", provider: "" };
   const m = /^([a-z]+)(_unverified)?$/.exec(raw);
   if (m && isOAuthProvider(m[1])) {
     return { key: m[2] ? "oauth_unverified" : "oauth", provider: OAUTH_LABELS[m[1]] };
