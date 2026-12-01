@@ -3,6 +3,19 @@ import type { ChannelAdapter, SendResult } from "./types";
 import { env } from "@/lib/env";
 import { normalizeWhatsappNumber } from "@/lib/phone";
 import { devGuardBlocks, parseDevAllowlist } from "@/lib/whatsapp/dev-guard";
+import { safeFetch, SafeFetchError } from "@/lib/net/safe-fetch";
+
+/**
+ * A company may point at its own Evolution (an address someone typed): safeFetch never dials the platform's
+ * network nor follows a redirect. The answers are a few hundred bytes of JSON.
+ */
+const EVO_SEND = { timeoutMs: 60_000, maxBytes: 1024 * 1024, maxRedirects: 0 } as const;
+
+/** A refusal before anything was sent: the address isn't one we call. */
+function refusedBeforeSending(e: unknown): boolean {
+  return e instanceof SafeFetchError && ["bad_url", "blocked_host", "host_not_found", "host_not_allowed"].includes(e.code);
+}
+const REFUSED_ADDRESS = "Endereço do servidor do WhatsApp não permitido.";
 
 type EvoResponse = { key?: { id?: string } };
 
@@ -47,7 +60,8 @@ const adapter: ChannelAdapter = {
     // Instance names may contain spaces (e.g. "METODO AI") — encode the segment.
     const url = `${creds.baseUrl.replace(/\/$/, "")}/message/sendText/${encodeURIComponent(creds.instance)}`;
     try {
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
+        ...EVO_SEND,
         method: "POST",
         headers: { apikey: creds.apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -75,6 +89,7 @@ const adapter: ChannelAdapter = {
       }
       return { ok: true, providerMessageId: data.key?.id };
     } catch (e) {
+      if (refusedBeforeSending(e)) return { ok: false, error: REFUSED_ADDRESS };
       return { ok: false, error: e instanceof Error ? e.message : "Erro Evolution" };
     }
   },
@@ -104,7 +119,8 @@ const adapter: ChannelAdapter = {
           fileName: input.fileName,
         };
     try {
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
+        ...EVO_SEND,
         method: "POST",
         headers: { apikey: creds.apiKey, "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -117,6 +133,7 @@ const adapter: ChannelAdapter = {
       }
       return { ok: true, providerMessageId: data.key?.id };
     } catch (e) {
+      if (refusedBeforeSending(e)) return { ok: false, error: REFUSED_ADDRESS };
       // No answer from Evolution (connection dropped, reset, refused): the file
       // may have gone out, so the caller must not offer a blind retry. Logged
       // without the phone so the hPanel log shows why a send failed. The cause
@@ -136,7 +153,8 @@ const adapter: ChannelAdapter = {
     if (held) return held;
     const url = `${creds.baseUrl.replace(/\/$/, "")}/message/sendReaction/${encodeURIComponent(creds.instance)}`;
     try {
-      const res = await fetch(url, {
+      const res = await safeFetch(url, {
+        ...EVO_SEND,
         method: "POST",
         headers: { apikey: creds.apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -152,6 +170,7 @@ const adapter: ChannelAdapter = {
       }
       return { ok: true, providerMessageId: data.key?.id };
     } catch (e) {
+      if (refusedBeforeSending(e)) return { ok: false, error: REFUSED_ADDRESS };
       return { ok: false, error: e instanceof Error ? e.message : "Erro Evolution" };
     }
   },

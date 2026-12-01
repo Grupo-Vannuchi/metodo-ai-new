@@ -5,6 +5,7 @@ import { getChannelAdapter } from "@/lib/integrations/channels";
 import { loadEvoCredsById } from "@/lib/integrations/evolution-creds";
 import { parseActions, parseConfig, type RuleAction } from "@/lib/automation/types";
 import { sendTenantEmail } from "@/lib/email/tenant-send";
+import { safeFetch } from "@/lib/net/safe-fetch";
 
 /**
  * The automation engine: given a CRM event, run every enabled rule that matches.
@@ -275,23 +276,22 @@ async function runAction(
   }
 
   if (action.type === "webhook") {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    try {
-      await fetch(action.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          opportunityId: opp.id,
-          title: opp.title,
-          value: Number(opp.value ?? 0),
-          contact: opp.contact ? { name: opp.contact.name, phone: opp.contact.phone, email: opp.contact.email } : null,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeout);
-    }
+    // An address a member typed: safeFetch never dials the platform's network, and the POST doesn't follow
+    // redirects. The answer is not read (only drained, up to a small cap).
+    const res = await safeFetch(action.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        opportunityId: opp.id,
+        title: opp.title,
+        value: Number(opp.value ?? 0),
+        contact: opp.contact ? { name: opp.contact.name, phone: opp.contact.phone, email: opp.contact.email } : null,
+      }),
+      timeoutMs: 8000,
+      maxBytes: 64 * 1024,
+      maxRedirects: 0,
+    });
+    await res.arrayBuffer().catch(() => undefined);
     return;
   }
 }

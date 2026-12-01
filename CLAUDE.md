@@ -110,6 +110,10 @@ aviso pro npm. `.nvmrc` é a fonte da verdade do major ([detalhe](docs/guia/06-a
 [src/lib/user-email.ts](src/lib/user-email.ts), nunca `prisma.user.findUnique({ where: { email } })`: contas antigas têm
 maiúsculas, e o `@unique` diferencia. Detalhe no README §3.2.
 
+**Endereço que alguém digitou** (servidor próprio de Evolution, webhook de automação, link colado, site
+de prospecção): busque com `safeFetch` de [src/lib/net/safe-fetch.ts](src/lib/net/safe-fetch.ts), nunca
+`fetch` — ele recusa a rede interna da plataforma em todo redirecionamento e conecta no IP que conferiu.
+
 **Webhooks em dev** exigem túnel (ngrok) com `NEXT_PUBLIC_SITE_URL` apontando pra ele; localhost não recebe webhook.
 
 ## Convenções

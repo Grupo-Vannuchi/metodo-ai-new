@@ -1,6 +1,5 @@
 import "server-only";
-import dns from "node:dns/promises";
-import net from "node:net";
+import { safeFetch } from "@/lib/net/safe-fetch";
 
 /**
  * Website enrichment for prospecting. Given a business website (discovered via
@@ -36,53 +35,18 @@ const EMPTY: SiteContacts = {
 const HOME_TIMEOUT_MS = 8_000;
 const LINK_TIMEOUT_MS = 5_000;
 const MAX_HTML_CHARS = 600_000;
+/** The page is cut at MAX_HTML_CHARS anyway; past this many bytes the download stops. */
+const MAX_HTML_BYTES = 2 * 1024 * 1024;
 const MAX_CONTACT_LINKS = 3;
 
 // ---------------------------------------------------------------- SSRF guard
 
-function ipv4ToInt(ip: string): number | null {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return null;
-  let n = 0;
-  for (const p of parts) {
-    const v = Number(p);
-    if (!Number.isInteger(v) || v < 0 || v > 255) return null;
-    n = n * 256 + v;
-  }
-  return n >>> 0;
-}
-
-function isPrivateIp(ip: string): boolean {
-  const v = net.isIP(ip);
-  if (v === 4) {
-    const n = ipv4ToInt(ip);
-    if (n === null) return true;
-    const inRange = (a: string, bits: number) =>
-      (n >>> (32 - bits)) === ((ipv4ToInt(a)! >>> (32 - bits)) >>> 0);
-    return (
-      inRange("10.0.0.0", 8) ||
-      inRange("172.16.0.0", 12) ||
-      inRange("192.168.0.0", 16) ||
-      inRange("127.0.0.0", 8) ||
-      inRange("169.254.0.0", 16) || // link-local
-      inRange("100.64.0.0", 10) || // CGNAT
-      inRange("0.0.0.0", 8)
-    );
-  }
-  if (v === 6) {
-    const lower = ip.toLowerCase();
-    return (
-      lower === "::1" ||
-      lower.startsWith("fe80") || // link-local
-      lower.startsWith("fc") ||
-      lower.startsWith("fd") || // unique local
-      lower === "::"
-    );
-  }
-  return true;
-}
-
-async function isSafeUrl(raw: string): Promise<boolean> {
+/**
+ * Whether a prospect's site may be fetched at all: http/https and not an obvious local name. The real guard
+ * is safeFetch (src/lib/net/safe-fetch.ts), on every hop and on the address it connects to; this only skips
+ * a doomed request early.
+ */
+function isSafeUrl(raw: string): boolean {
   let u: URL;
   try {
     u = new URL(raw);
@@ -91,14 +55,7 @@ async function isSafeUrl(raw: string): Promise<boolean> {
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return false;
   const host = u.hostname.toLowerCase();
-  if (!host || host === "localhost" || host.endsWith(".local")) return false;
-  if (net.isIP(host)) return !isPrivateIp(host);
-  try {
-    const addrs = await dns.lookup(host, { all: true });
-    return addrs.length > 0 && addrs.every((a) => !isPrivateIp(a.address));
-  } catch {
-    return false;
-  }
+  return Boolean(host) && host !== "localhost" && !host.endsWith(".local");
 }
 
 // ---------------------------------------------------------------- extraction
@@ -234,26 +191,29 @@ function extractContactLinks(html: string, base: string): string[] {
 }
 
 async function fetchHtml(url: string, timeoutMs: number): Promise<string | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
-      redirect: "follow",
+    // A site someone else controls: public addresses only, checked on every redirect, bounded wait and size.
+    const res = await safeFetch(url, {
       headers: {
         Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
         "User-Agent": "MetodoAI-Prospecting/1.0 (+https://metodoai.com.br)",
       },
-      signal: controller.signal,
+      timeoutMs,
+      maxBytes: MAX_HTML_BYTES,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await res.body?.cancel();
+      return null;
+    }
     const ct = res.headers.get("content-type") ?? "";
-    if (ct && !ct.includes("html") && !ct.includes("text")) return null;
+    if (ct && !ct.includes("html") && !ct.includes("text")) {
+      await res.body?.cancel();
+      return null;
+    }
     const text = await res.text();
     return text.slice(0, MAX_HTML_CHARS);
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -276,14 +236,14 @@ export async function enrichFromWebsite(rawWebsite: string): Promise<SiteContact
   if (!website) return EMPTY;
   const url = /^https?:\/\//i.test(website) ? website : `https://${website.replace(/^\/+/, "")}`;
 
-  if (!(await isSafeUrl(url))) return EMPTY;
+  if (!isSafeUrl(url)) return EMPTY;
   const home = await fetchHtml(url, HOME_TIMEOUT_MS);
   if (!home) return EMPTY;
 
   const agg = parse(home);
 
   for (const link of extractContactLinks(home, url)) {
-    if (!(await isSafeUrl(link))) continue;
+    if (!isSafeUrl(link)) continue;
     const html = await fetchHtml(link, LINK_TIMEOUT_MS);
     if (!html) continue;
     const p = parse(html);

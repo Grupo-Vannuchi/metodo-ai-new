@@ -295,6 +295,17 @@ carregar. Rode sempre que mexer em `channels/evolution.ts` ou em
 [src/app/api/inbox/messages/media/route.ts](../../src/app/api/inbox/messages/media/route.ts). Nasceu do envio
 que falhou em produção em 17/11/2026 sem deixar nenhuma linha no log.
 
+`npm run check:safe-fetch` cobre a busca de endereços que alguém digitou
+([src/lib/net/safe-fetch.ts](../../src/lib/net/safe-fetch.ts), usada pela Evolution própria de uma empresa, pelo webhook
+das automações, pelo Baixador e pela prospecção) contra servidores que o script sobe em 127.0.0.1, sem banco, internet nem
+`.env`: quais endereços podem ser discados (público sim; privado, link-local do metadado da nuvem, NAT64 e, fora do
+permitido, loopback, não), inclusive por IP mapeado em IPv6 e pelo nome `localhost`, sem chegar a conectar; só http e
+https; redirecionamento seguido à mão e conferido de novo (salto para endereço privado recusado, `allowHost` em todo salto,
+303 transforma POST em GET sem corpo, credenciais não vão para outro host, redirecionamentos demais param,
+`maxRedirects: 0` devolve o 3xx); espera dos cabeçalhos limitada; corpo com limite de tamanho, também depois de
+descompactar. Rode sempre que mexer em `src/lib/net/` ou em `src/lib/email-broadcast/smtp/address.ts`, cuja lista de
+faixas proibidas ela reaproveita.
+
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))
 contra um Redis falso da Upstash em 127.0.0.1 (o protocolo REST, inclusive o `/pipeline` que o cliente usa
 sozinho). Dentro do limite passa, acima bloqueia, cada identificador tem a própria contagem, e o Redis só vê o
