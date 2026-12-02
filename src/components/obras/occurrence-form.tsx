@@ -13,22 +13,27 @@ import { OCCURRENCE_KINDS, type OccurrenceFormValues } from "@/lib/validations/o
 const selectClass =
   "h-10 w-full rounded-lg border border-border bg-card px-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11";
 
-/** Register or edit an occurrence (spec §6). A new one opens its page, where the photos go (they need its id). */
+/**
+ * Register or edit an occurrence (spec §6). A new one opens its page, where the photos go (they need its id). An edit
+ * tells `onSaved` when a save starts (false) and when it went through (true): the "saved" notice lives outside this
+ * form, because the refresh after a save brings new values and remounts it (see OccurrenceEdit).
+ */
 export function OccurrenceForm({
   obraId,
   id,
   defaults,
   today,
+  onSaved,
 }: {
   obraId: string;
   id?: string;
   defaults: OccurrenceFormValues;
   today: string;
+  onSaved?: (saved: boolean) => void;
 }) {
   const t = useTranslations("obras.occurrences");
   const router = useRouter();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [impactValue, setImpactValue] = useState(defaults.impactValue ?? 0);
   const {
     register,
@@ -41,7 +46,7 @@ export function OccurrenceForm({
 
   async function onSubmit(values: OccurrenceFormValues) {
     setServerError(null);
-    setSaved(false);
+    onSaved?.(false);
     const payload = {
       ...values,
       impactDays: values.impactsSchedule ? Number(values.impactDays) || null : null,
@@ -53,7 +58,7 @@ export function OccurrenceForm({
       return;
     }
     if (id) {
-      setSaved(true);
+      onSaved?.(true);
       router.refresh();
     } else {
       router.push(`/app/obras/${obraId}/occurrences/${result.id}`);
@@ -128,11 +133,6 @@ export function OccurrenceForm({
           {serverError}
         </p>
       ) : null}
-      {saved ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("saved")}
-        </p>
-      ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={isSubmitting}>
           {id ? t("save") : t("create")}
@@ -142,5 +142,42 @@ export function OccurrenceForm({
         </Link>
       </div>
     </form>
+  );
+}
+
+/**
+ * The edit form of an occurrence's page. It remounts only when the saved content changes (a save, here or by someone
+ * else): resolving or adding a photo also touches updatedAt, and must not throw away what is being typed. The
+ * "saved" notice stays here, outside what remounts, so it survives the refresh that follows the save.
+ */
+export function OccurrenceEdit({
+  obraId,
+  id,
+  defaults,
+  today,
+}: {
+  obraId: string;
+  id: string;
+  defaults: OccurrenceFormValues;
+  today: string;
+}) {
+  const t = useTranslations("obras.occurrences");
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="flex flex-col gap-2">
+      <OccurrenceForm
+        key={JSON.stringify(defaults)}
+        obraId={obraId}
+        id={id}
+        defaults={defaults}
+        today={today}
+        onSaved={setSaved}
+      />
+      {saved ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("saved")}
+        </p>
+      ) : null}
+    </div>
   );
 }

@@ -474,7 +474,9 @@ tabela ou coluna nova direto no Supabase.
   `SELECT conname FROM pg_constraint WHERE conname IN ('obra_occurrences_obraId_fkey', 'obra_files_occurrenceId_fkey');`
   (2 linhas). Depois, o label `migration-aplicada` no PR.
 - **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
-- Sem ela, só as abas Ocorrências e Linha do tempo falham (o módulo está em prévia).
+- **Sem ela, a ficha de toda obra quebra ao abrir:** a aba Geral, que abre por padrão, conta as ocorrências abertas
+  (`openOccurrenceCount`), e as abas Ocorrências e Linha do tempo também leem a tabela nova. Por isso ela vai **antes**
+  do merge (o módulo está em prévia, então só as empresas de `PREVIEW_MODULES_ORG_IDS` seriam afetadas).
 
 ### E-mail: caixa de entrada por IMAP
 

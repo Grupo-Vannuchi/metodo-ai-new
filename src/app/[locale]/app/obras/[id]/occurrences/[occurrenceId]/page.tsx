@@ -5,7 +5,7 @@ import { guardArea } from "@/lib/page-guards";
 import { getOccurrence, listOccurrencePhotos } from "@/lib/queries/occurrences";
 import { brasiliaDay } from "@/lib/obras/dates";
 import { OCCURRENCE_PHOTOS_MAX } from "@/lib/obras/photo-rules";
-import { OccurrenceForm } from "@/components/obras/occurrence-form";
+import { OccurrenceEdit } from "@/components/obras/occurrence-form";
 import { OccurrenceActions } from "@/components/obras/occurrence-actions";
 import { OccurrencePhotos } from "@/components/obras/occurrence-photos";
 import { resolveLocale } from "@/i18n/routing";
@@ -52,15 +52,7 @@ export default async function OccurrencePage({
         resolved={occ.resolvedAt != null}
         canDelete={occ.createdById === ctx.userId || hasRole(ctx.role, "ADMIN")}
       />
-      {/* Remount only when the saved content changes (a save, here or by someone else): resolving or adding a photo
-          also touches updatedAt, and must not throw away what is being typed. */}
-      <OccurrenceForm
-        key={JSON.stringify(occ.values)}
-        obraId={id}
-        id={occ.id}
-        defaults={occ.values}
-        today={brasiliaDay()}
-      />
+      <OccurrenceEdit obraId={id} id={occ.id} defaults={occ.values} today={brasiliaDay()} />
       <OccurrencePhotos obraId={id} occurrenceId={occ.id} initial={photos} max={OCCURRENCE_PHOTOS_MAX} />
     </div>
   );
