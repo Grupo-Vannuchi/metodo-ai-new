@@ -2,6 +2,7 @@
  * Rules of the RDO photos (spec §5), pure: used by the upload route, the device-side reduction and check:obras.
  */
 export const RDO_PHOTOS_MAX = 20;
+export const OCCURRENCE_PHOTOS_MAX = 10;
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 export const PHOTO_MAX_SIDE = 1600;
 export const PHOTO_QUALITY = 0.7;
