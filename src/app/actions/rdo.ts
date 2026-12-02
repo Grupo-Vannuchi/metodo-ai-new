@@ -16,6 +16,7 @@ import {
 import { RDO_MOVES, type RdoMove } from "@/lib/obras/rdo-status";
 import { brasiliaDay, dayToDate, dateToDay, isDay, isFutureDay } from "@/lib/obras/dates";
 import { transition } from "@/lib/status/transition";
+import { deleteMedia } from "@/lib/storage/blob";
 
 type Err =
   | "unauthorized"
@@ -266,10 +267,10 @@ export async function previousDayLines(
 }
 
 type RdoWithLines = Prisma.RdoGetPayload<{
-  include: { labor: true; equipment: true; obra: { select: { code: true } } };
+  include: { labor: true; equipment: true; obra: { select: { code: true } }; photos: { select: { id: true } } };
 }>;
 
-/** What the approval keeps as proof (spec §5): it survives a reopening. Photo ids come with the photos (PR 2b). */
+/** What the approval keeps as proof (spec §5): it survives a reopening. `photoIds` are the active photos. */
 function approvedSnapshot(rdo: RdoWithLines): Prisma.InputJsonValue {
   return {
     fields: {
@@ -303,7 +304,7 @@ function approvedSnapshot(rdo: RdoWithLines): Prisma.InputJsonValue {
       quantity: e.quantity,
       hours: e.hours == null ? null : Number(e.hours),
     })),
-    photoIds: [],
+    photoIds: rdo.photos.map((p) => p.id),
   };
 }
 
@@ -366,7 +367,16 @@ async function move(id: string, m: RdoMove, opts: { version?: number; note?: str
   try {
     const rdo = await db.rdo.findFirst({
       where: { id },
-      include: { labor: true, equipment: true, obra: { select: { code: true } } },
+      include: {
+        labor: true,
+        equipment: true,
+        obra: { select: { code: true } },
+        photos: {
+          where: { organizationId: org, kind: "PHOTO", deletedAt: null },
+          orderBy: { createdAt: "asc" },
+          select: { id: true },
+        },
+      },
     });
     if (!rdo) return fail("not_found");
     if (rdo.status !== rule.from) return fail("conflict");
@@ -427,9 +437,56 @@ export async function reopenRdo(id: string, note: string): Promise<RdoResult> {
 }
 
 /**
+ * Remove a photo of a DRAFT RDO (spec §5), by anyone with the screen (like editing the RDO). The row always stays,
+ * with deletedAt (the month's limit still counts it, and the file route answers 404); the file leaves storage unless
+ * an approval snapshot lists this photo (a photo added after the last approval and removed before the next one is in
+ * no snapshot, so its file goes). Under the RDO's row lock: a submission in between makes this `locked`.
+ */
+export async function removeRdoPhoto(photoId: string): Promise<{ ok: true } | { ok: false; error: Err }> {
+  const ctx = await screenContext();
+  if (!ctx) return fail("unauthorized");
+  const db = tenantDb(ctx.organizationId);
+  try {
+    const photo = await db.obraFile.findFirst({
+      where: { id: photoId, kind: "PHOTO", deletedAt: null, rdoId: { not: null } },
+      select: { rdoId: true, obraId: true, url: true },
+    });
+    if (!photo?.rdoId) return fail("not_found");
+    const rdoId = photo.rdoId;
+    const out = await db.$transaction(async (tx) => {
+      const lock = await tx.rdo.updateMany({ where: { id: rdoId, status: "DRAFT" }, data: { updatedAt: new Date() } });
+      if (lock.count === 0) return "locked" as const;
+      const inSnapshot =
+        (await tx.statusTransition.count({
+          where: {
+            entity: "Rdo",
+            entityId: rdoId,
+            to: "APPROVED",
+            snapshot: { path: ["photoIds"], array_contains: [photoId] },
+          },
+        })) > 0;
+      const gone = await tx.obraFile.updateMany({
+        where: { id: photoId, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      if (gone.count === 0) return "not_found" as const;
+      return inSnapshot ? ("keep" as const) : ("drop" as const);
+    });
+    if (out === "locked" || out === "not_found") return fail(out);
+    if (out === "drop") await deleteMedia(photo.url).catch(() => {});
+    revalidateRdo(photo.obraId, rdoId);
+    return { ok: true };
+  } catch (error) {
+    console.error("[rdo] remove photo failed", error);
+    return fail("unknown");
+  }
+}
+
+/**
  * Delete an RDO that was NEVER submitted (spec §5), by its author or ADMIN+; the lines go in cascade. Once
  * submitted, the way is returning or reopening. `submittedAt: null` is also in the delete, so a submission that
- * lands in between is never deleted.
+ * lands in between is never deleted. Its photos stay as removed rows (deletedAt, detached) and their files leave
+ * storage.
  */
 export async function deleteRdo(id: string): Promise<{ ok: true; obraId: string } | { ok: false; error: Err }> {
   const ctx = await screenContext();
@@ -443,8 +500,21 @@ export async function deleteRdo(id: string): Promise<{ ok: true; obraId: string 
     if (!rdo) return fail("not_found");
     if (rdo.submittedAt) return fail("locked");
     if (rdo.createdById !== ctx.userId && !hasRole(ctx.role, "ADMIN")) return fail("forbidden");
-    const res = await db.rdo.deleteMany({ where: { id, submittedAt: null } });
-    if (res.count === 0) return fail("locked");
+    const now = new Date();
+    // Under the RDO's row lock: an upload waiting on it finds no RDO and removes its own file.
+    const files = await db.$transaction(async (tx) => {
+      const lock = await tx.rdo.updateMany({ where: { id, submittedAt: null }, data: { updatedAt: now } });
+      if (lock.count === 0) return null;
+      const photos = await tx.obraFile.findMany({ where: { rdoId: id, deletedAt: null }, select: { url: true } });
+      // The rows stay (the month's limit counts them), detached: obra_files.rdoId → rdos is RESTRICT.
+      await tx.obraFile.updateMany({ where: { rdoId: id, deletedAt: null }, data: { deletedAt: now } });
+      await tx.obraFile.updateMany({ where: { rdoId: id }, data: { rdoId: null } });
+      await tx.rdo.deleteMany({ where: { id, submittedAt: null } });
+      return photos;
+    });
+    if (!files) return fail("locked");
+    // Never submitted = never approved: no snapshot points to these files.
+    for (const f of files) await deleteMedia(f.url).catch(() => {});
     revalidateRdo(rdo.obraId);
     return { ok: true, obraId: rdo.obraId };
   } catch (error) {
