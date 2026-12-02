@@ -179,7 +179,18 @@ Sem o módulo, ou para um membro cujo template deixa o CRM de fora, o painel é 
 ([src/components/dashboard/modules-home.tsx](../../src/components/dashboard/modules-home.tsx)): só os
 módulos instalados que a pessoa pode abrir, cada um apontando para a primeira tela liberada.
 
-**Toda server action repete a permissão da tela dela.** O `layout.tsx` só protege a página: a action é
+**Toda página confere a própria tela, antes de ler dados.** O `layout.tsx` **não** protege a página: o Next
+renderiza a página em paralelo com o layout, então os dados que ela lê vão no payload mesmo quando o layout
+redireciona, e numa navegação o layout pode nem rodar (o navegador diz que já o tem). Provado em 02/12/2026: um
+membro sem a tela do Financeiro recebia os lançamentos de `/app/finance/entries`. Por isso, cada área tem **uma**
+guarda em [src/lib/page-guards.ts](../../src/lib/page-guards.ts) (`AREA_GUARDS`: a tela e o módulo), e o layout e
+**todas** as páginas da área chamam `await guardArea(ctx, "<área>", locale)` logo depois do `requireOrgContext`.
+Antes dela, só `params`, `searchParams`, `requireOrgContext` e `getTranslations`: nenhuma consulta, nem num
+`Promise.all`, nem sem `await` (ela correria junto com a guarda). Página nova numa área nova: acrescente a área em
+`AREA_GUARDS`. Página fora de área (o mural, as Conversas) confere a tela nela mesma com `requireScreen`. O
+`npm run check:page-guards` barra página sem guarda, guarda diferente da do layout e leitura antes da guarda.
+
+**Toda server action repete a permissão da tela dela.** O `layout.tsx` não protege nem a página: a action é
 chamada pelo id, sem carregar a página, por qualquer pessoa logada na empresa. Por isso ela abre com
 
 ```ts

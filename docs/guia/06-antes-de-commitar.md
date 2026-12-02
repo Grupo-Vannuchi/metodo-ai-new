@@ -11,9 +11,10 @@ npm run typecheck && npm run lint && npm run build && npm run check:isolation &&
 
 São as mesmas cinco checagens que o CI roda em todo push/PR para `dev` e `main`, mas **em outra
 ordem** e com dois passos a mais no meio — ver [.github/workflows/ci.yml](../../.github/workflows/ci.yml):
-`typecheck` → `lint` → `check:node` → `check:devguard` → `prisma migrate deploy` → `build` →
-`check:isolation`. O `check:devguard` (a trava de desenvolvimento do WhatsApp, ver abaixo) roda só no CI:
-não entra nas cinco do commit, mas um PR que a quebre não fica verde. Rodar
+`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `prisma migrate deploy` → `build` →
+`check:isolation`. O `check:devguard` (a trava de desenvolvimento do WhatsApp) e o `check:page-guards` (a guarda de
+tela em cada página), ver abaixo, rodam só no CI: não entram nas cinco do commit, mas um PR que os quebre não fica
+verde. Rodar
 local antes de commitar não é redundância: é descobrir a falha em segundos, na sua máquina, em vez
 de minutos depois, na fila do CI.
 
@@ -264,6 +265,16 @@ traz o alias `@/`. A falsa serve também `connectionState` (padrão `open`) e `f
 usa; cada rota tem uma resposta padrão, o teste troca a que quiser (`set`) e a falsa guarda método, caminho, query e
 corpo de toda chamada. Rode sempre que mexer em `src/lib/integrations/evolution-client.ts`, em
 `scripts/shims/fake-evolution.ts`, em `src/lib/whatsapp/group-add/` ou em `src/lib/queries/whatsapp-group-add.ts`.
+
+`npm run check:page-guards` ([scripts/check-page-guards.ts](../../scripts/check-page-guards.ts)) confere que toda
+página de `/app` confere a própria tela antes de ler dados (o porquê está no guia 04, "Toda página confere a própria
+tela"). Puro, só lê os arquivos. Para cada pasta de `src/app/[locale]/app`: se o `layout.tsx` chama
+`guardArea(ctx, "x"` (ou `requireScreen(ctx, "s"`), toda página e todo layout aninhado chamam a mesma coisa; pasta
+sem esse layout exige a conferência em cada página, salvo as de `NO_SCREEN` (Loja, "Meus itens", Configurações, com
+o motivo). Antes da guarda, só `params`, `searchParams`, `requireOrgContext` e `getTranslations`, e nada importado da
+camada de dados (queries, `prisma`, `tenantDb`, actions), nem sem `await`. Tem autoteste: uma página boa passa, e
+guarda depois do `Promise.all`, consulta disparada antes da guarda, `tenantDb` antes e guarda ausente são pegos.
+Roda no CI. Falhou: ponha `await guardArea(ctx, "<área>", locale)` logo depois do `requireOrgContext`.
 
 `npm run check:devguard` cobre a trava de desenvolvimento do WhatsApp
 ([src/lib/whatsapp/dev-guard.ts](../../src/lib/whatsapp/dev-guard.ts)): em produção nada é segurado;
@@ -626,7 +637,7 @@ checagens localmente antes, em vez de descobrir no PR.
 GitHub — push direto é rejeitado, e a única forma de levar código até lá é por Pull Request.
 Conferido na configuração real do repositório: a proteção exige que o check `validate` do CI
 ([.github/workflows/ci.yml](../../.github/workflows/ci.yml) — as mesmas cinco checagens deste
-guia, mais o `check:devguard` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
+guia, mais o `check:devguard`, o `check:page-guards` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
 merge, bloqueia force-push e deleção da branch, e vale até para admin (`enforce_admins`). Ela
 **não** exige aprovação humana configurada — o gate é o CI, não um revisor. Isso não dispensa pedir
 revisão quando fizer sentido; só significa que o GitHub não vai impedir o merge por falta dela.
@@ -643,8 +654,8 @@ O runbook completo — o que o pipeline faz, o procedimento de migração e o hi
 
 ## Resumo
 
-- Os cinco comandos rodam no CI, na mesma composição mas em ordem diferente e com `check:devguard` e
-  `prisma migrate deploy` no meio; rodar local antes só adianta o feedback.
+- Os cinco comandos rodam no CI, na mesma composição mas em ordem diferente e com `check:devguard`,
+  `check:page-guards` e `prisma migrate deploy` no meio; rodar local antes só adianta o feedback.
 - `typecheck`/`build` pegam erro de tipo e de compilação de verdade; `.next/` velho engana o
   `typecheck` — reinicie o dev server se a linha apontada não existir no seu editor.
 - `lint`: 4 avisos conhecidos hoje (3 sobre `watch()`, 1 var não usada) — nenhum bloqueia; um

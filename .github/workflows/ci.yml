@@ -82,6 +82,11 @@ jobs:
       - name: Trava de desenvolvimento do WhatsApp
         run: npm run check:devguard
 
+      # Cada pagina de /app confere a tela antes de ler dados: o layout nao decide se a pagina renderiza (os dados da
+      # pagina iam no payload mesmo com o layout redirecionando). Puro: so le os arquivos.
+      - name: Guarda de tela nas paginas
+        run: npm run check:page-guards
+
       - name: Aplicar migrations
         run: npx prisma migrate deploy
 
