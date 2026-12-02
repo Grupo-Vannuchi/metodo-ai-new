@@ -9,10 +9,21 @@
  * Run: npm run check:obras
  */
 import assert from "node:assert/strict";
-import { brasiliaDay, brasiliaYear2, isDay, dayToDate, dateToDay, formatDay, daysSince } from "../src/lib/obras/dates";
+import {
+  brasiliaDay,
+  brasiliaYear2,
+  isDay,
+  dayToDate,
+  dateToDay,
+  formatDay,
+  daysSince,
+  isFutureDay,
+} from "../src/lib/obras/dates";
 import { formatObraCode, nextObraCode } from "../src/lib/obras/code";
 import { obraSchema } from "../src/lib/validations/obra";
 import { MODULES, MODULE_BY_ID, MODULE_PRESETS, isModuleOffered, monthlyTotal } from "../src/config/modules";
+import { RDO_MOVES, movesFrom, isEditable } from "../src/lib/obras/rdo-status";
+import { rdoSchema, EMPTY_RDO, toRdoInput } from "../src/lib/validations/rdo";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -103,6 +114,38 @@ check("no package carries a preview module; Completo = every finished module, at
   assert.deepEqual([...completo.modules].sort(), finished.map((m) => m.id).sort());
   // R$ 602 on 01/12/2026 (the 9 finished modules): Obras must not raise it on the site, the Loja or the onboarding.
   assert.equal(monthlyTotal(completo.modules), finished.reduce((sum, m) => sum + m.priceMonthly, 0));
+});
+
+check("RDO moves: who does what, and only a draft is edited", () => {
+  assert.deepEqual(movesFrom("DRAFT", false), ["submit"]);
+  assert.deepEqual(movesFrom("SUBMITTED", false), []);
+  assert.deepEqual(movesFrom("SUBMITTED", true), ["approve", "return"]);
+  assert.deepEqual(movesFrom("APPROVED", true), ["reopen"]);
+  assert.equal(RDO_MOVES.return.note && RDO_MOVES.reopen.note && !RDO_MOVES.submit.note, true);
+  assert.equal(isEditable("DRAFT") && !isEditable("SUBMITTED") && !isEditable("APPROVED"), true);
+});
+
+check("a future day is refused, in Brasília (22:00 on 01/12 is still 01/12)", () => {
+  const at22 = new Date("2026-12-02T01:00:00Z");
+  assert.equal(isFutureDay("2026-12-01", at22), false);
+  assert.equal(isFutureDay("2026-12-02", at22), true);
+  assert.equal(isFutureDay("2026-11-30", at22), false);
+});
+
+check("RDO validation: function × quantity, never a CPF; limits", () => {
+  const ok = (v: object) => rdoSchema.safeParse({ ...toRdoInput(EMPTY_RDO), ...v }).success;
+  assert.equal(ok({}), true);
+  assert.equal(ok({ labor: [{ role: "Pedreiro", quantity: 4 }] }), true);
+  assert.equal(ok({ labor: [{ role: "Pedreiro", quantity: 0 }] }), false);
+  assert.equal(ok({ labor: [{ role: "Servente 123.456.789-09", quantity: 1 }] }), false);
+  assert.equal(ok({ labor: [{ role: "Servente 12345678909", quantity: 1 }] }), false);
+  assert.equal(ok({ labor: Array.from({ length: 51 }, () => ({ role: "Servente", quantity: 1 })) }), false);
+  assert.equal(ok({ equipment: [{ name: "Betoneira", quantity: 1, hours: 6.5 }] }), true);
+  assert.equal(ok({ equipment: [{ name: "Betoneira", quantity: 1, hours: 25 }] }), false);
+  assert.equal(ok({ weatherMorning: "RAIN", workableMorning: false }), true);
+  assert.equal(ok({ weatherMorning: "SNOW" }), false);
+  assert.equal(ok({ workStart: "07:00", productiveHours: 8 }), true);
+  assert.equal(ok({ date: "2026-02-30" }), false);
 });
 
 console.log(`\n${passed} verificações do módulo Obras passaram.`);

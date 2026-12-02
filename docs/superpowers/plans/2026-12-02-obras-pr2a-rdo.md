@@ -572,6 +572,15 @@ migration cria e a contagem de chaves; auditor.
 
 ---
 
+## Ajustes do auditor (aprovação de 091620c)
+
+1. A chave da cópia local é `obra-rdo:<rdoId>` (a data pode mudar enquanto o RDO nunca foi enviado).
+2. No `conflict`, o salvamento automático **pausa** até a pessoa escolher uma das três opções da faixa.
+3. No ponta a ponta, mais dois casos: MEMBER sem a tela `obras` → `unauthorized` nas actions; RDO de outra empresa →
+   `not_found` no `saveRdo` e no `approveRdo`.
+4. Aviso do envio: destinatários pelos memberships OWNER/ADMIN (prisma cru, com `organizationId`), menos quem enviou;
+   no teste, um autor ADMIN não recebe o próprio aviso.
+
 ## Autorrevisão
 
 - **Pontos que o auditor vai cobrar:**

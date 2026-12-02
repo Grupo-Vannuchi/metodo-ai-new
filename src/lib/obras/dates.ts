@@ -56,3 +56,8 @@ export function daysSince(start: Date | null, now: Date = new Date()): number | 
   const diff = Math.floor((dayToDate(brasiliaDay(now)).getTime() - start.getTime()) / DAY_MS);
   return diff < 0 ? null : diff;
 }
+
+/** True when day "AAAA-MM-DD" is after today in Brasília (an RDO never has a future date). */
+export function isFutureDay(day: string, now: Date = new Date()): boolean {
+  return day > brasiliaDay(now);
+}
