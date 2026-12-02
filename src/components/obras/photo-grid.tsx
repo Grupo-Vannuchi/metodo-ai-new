@@ -6,8 +6,7 @@ import { Camera, ImagePlus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { compressPhoto, PhotoError } from "@/lib/obras/compress-photo";
-import { RDO_PHOTOS_MAX, type RdoPhoto } from "@/lib/obras/photo-rules";
-import { removeRdoPhoto } from "@/app/actions/rdo";
+import type { RdoPhoto } from "@/lib/obras/photo-rules";
 
 type Sent = { ok: true; photo: RdoPhoto } | { ok: false; error: string; retry: boolean };
 type Failed = { key: number; name: string; error: string; blob: Blob | null; takenAt: number | null };
@@ -48,27 +47,31 @@ async function send(url: string, blob: Blob, name: string, takenAt: number | nul
 }
 
 /**
- * The photos of an RDO (spec §5): reduced on the device and sent one at a time, apart from the form's autosave. Two
- * ways in, the same queue: "Take photo" opens the camera (`capture`, one at a time; some Android versions show only
- * the system photo picker for a plain `multiple` input) and "From gallery" picks several. A photo that failed on the
- * network keeps its reduced copy in memory for "Try again", and leaving the page while photos are going up or
- * waiting for that asks first. Added and removed only while DRAFT (the server checks again). `onBusy` lets the
- * editor hold the submission while photos are still going up.
+ * The photos of an RDO or an occurrence (spec §5 and §6): reduced on the device and sent one at a time, apart from
+ * any form save. Two ways in, the same queue: "Take photo" opens the camera (`capture`, one at a time; some Android
+ * versions show only the system photo picker for a plain `multiple` input) and "From gallery" picks several. A photo
+ * that failed on the network keeps its reduced copy in memory for "Try again", and leaving the page while photos are
+ * going up or waiting for that asks first. The server decides what can change (an RDO only while DRAFT). `onBusy`
+ * lets the RDO editor hold the submission while photos are still going up.
  */
-export function RdoPhotos({
+export function PhotoGrid({
   obraId,
-  rdoId,
+  uploadUrl,
   initial,
   editable,
+  max,
+  remove,
   onBusy,
 }: {
   obraId: string;
-  rdoId: string;
+  uploadUrl: string;
   initial: RdoPhoto[];
   editable: boolean;
-  onBusy: (busy: boolean) => void;
+  max: number;
+  remove: (photoId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onBusy?: (busy: boolean) => void;
 }) {
-  const t = useTranslations("obras.rdo.photos");
+  const t = useTranslations("obras.photos");
   const confirm = useConfirm();
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
@@ -78,10 +81,9 @@ export function RdoPhotos({
   const [failed, setFailed] = useState<Failed[]>([]);
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const uploadUrl = `/api/obras/${obraId}/rdo/${rdoId}/photos`;
   const fileUrl = (id: string) => `/api/obras/${obraId}/files/${id}`;
 
-  useEffect(() => onBusy(progress !== null), [progress, onBusy]);
+  useEffect(() => onBusy?.(progress !== null), [progress, onBusy]);
 
   // Photos going up or waiting for "Try again" would be lost on leaving: ask first.
   const unsent = progress !== null || failed.some((f) => f.blob);
@@ -113,7 +115,7 @@ export function RdoPhotos({
     setMessage(null);
     for (const [i, file] of files.entries()) {
       setProgress({ current: i + 1, total: files.length });
-      if (active.current >= RDO_PHOTOS_MAX) {
+      if (active.current >= max) {
         fail(file.name, "count");
         continue;
       }
@@ -137,25 +139,25 @@ export function RdoPhotos({
     setProgress(null);
   }
 
-  async function remove(id: string) {
+  async function removePhoto(id: string) {
     const ok = await confirm({ description: t("removeConfirm"), confirmLabel: t("remove"), variant: "danger" });
     if (!ok) return;
-    const r = await removeRdoPhoto(id);
+    const r = await remove(id);
     if (r.ok) {
       active.current -= 1;
       setPhotos((p) => p.filter((x) => x.id !== id));
     } else {
-      setMessage(t(`error.${r.error}`));
+      setMessage(t(`error.${r.error}`, { max }));
     }
   }
 
-  const full = photos.length >= RDO_PHOTOS_MAX;
+  const full = photos.length >= max;
 
   return (
     <section className="rounded-xl border border-border bg-card p-4">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-medium">
-          {t("title")} · {photos.length}/{RDO_PHOTOS_MAX}
+          {t("title")} · {photos.length}/{max}
         </h2>
         {editable ? (
           <div className="flex flex-wrap gap-2">
@@ -198,7 +200,7 @@ export function RdoPhotos({
           </div>
         ) : null}
       </div>
-      {editable ? <p className="mb-3 text-xs text-muted-foreground">{t("hint")}</p> : null}
+      {editable ? <p className="mb-3 text-xs text-muted-foreground">{t("hint", { max })}</p> : null}
       {progress ? (
         <p role="status" className="mb-2 text-xs text-muted-foreground">
           {t("sending", progress)}
@@ -213,7 +215,7 @@ export function RdoPhotos({
         <ul className="mb-3 flex flex-col gap-1">
           {failed.map((f) => (
             <li key={f.key} className="flex flex-wrap items-center gap-2 text-xs text-amber-600">
-              <span>{t("failed", { name: f.name, reason: t(`error.${f.error}`) })}</span>
+              <span>{t("failed", { name: f.name, reason: t(`error.${f.error}`, { max }) })}</span>
               {f.blob ? (
                 <button type="button" className="underline" disabled={progress !== null} onClick={() => void retry(f)}>
                   {t("retry")}
@@ -249,7 +251,7 @@ export function RdoPhotos({
                 <button
                   type="button"
                   aria-label={t("remove")}
-                  onClick={() => void remove(p.id)}
+                  onClick={() => void removePhoto(p.id)}
                   className="absolute right-1 top-1 rounded-full bg-black/60 p-1.5 text-white"
                 >
                   <Trash2 className="size-3.5" />

@@ -6,10 +6,14 @@ import { canUseScreen } from "@/lib/access";
 import { guardArea } from "@/lib/page-guards";
 import { getObra, listObraDocuments } from "@/lib/queries/obras";
 import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
+import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences";
+import { listObraTimeline } from "@/lib/queries/obra-timeline";
 import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
 import { ObraDocuments } from "@/components/obras/obra-documents";
 import { RdoList } from "@/components/obras/rdo-list";
 import { RdoNew } from "@/components/obras/rdo-new";
+import { OccurrenceList } from "@/components/obras/occurrence-list";
+import { ObraTimeline } from "@/components/obras/obra-timeline";
 import { OBRA_STATUS_STYLE } from "@/components/obras/status-style";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
@@ -19,7 +23,7 @@ import { resolveLocale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["geral", "rdo", "documentos"] as const;
+const TABS = ["geral", "rdo", "ocorrencias", "documentos", "linha"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ObraPage({
@@ -27,7 +31,7 @@ export default async function ObraPage({
   searchParams,
 }: {
   params: Promise<{ locale: string; id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; antes?: string }>;
 }) {
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
@@ -46,6 +50,10 @@ export default async function ObraPage({
   const documents = tab === "documentos" ? await listObraDocuments(ctx.organizationId, id) : [];
   const rdos = tab === "rdo" ? await listRdos(ctx.organizationId, id) : [];
   const stats = tab === "geral" ? await obraRdoStats(ctx.organizationId, id) : null;
+  const occurrences = tab === "ocorrencias" ? await listOccurrences(ctx.organizationId, id) : [];
+  const before = sp.antes && !Number.isNaN(Date.parse(sp.antes)) ? new Date(sp.antes) : null;
+  const timeline = tab === "linha" ? await listObraTimeline(ctx.organizationId, id, before) : null;
+  const openOccurrences = tab === "geral" ? await openOccurrenceCount(ctx.organizationId, id) : 0;
   const open = obra.status !== "DONE" && obra.status !== "ARCHIVED";
 
   const days = daysSince(obra.startDate);
@@ -95,14 +103,14 @@ export default async function ObraPage({
         ) : null}
       </div>
 
-      <nav className="flex gap-1 border-b border-border" aria-label={t("tabs.label")}>
+      <nav className="flex gap-1 overflow-x-auto border-b border-border" aria-label={t("tabs.label")}>
         {TABS.map((k) => (
           <Link
             key={k}
             href={k === "geral" ? `/app/obras/${obra.id}` : `/app/obras/${obra.id}?tab=${k}`}
             aria-current={tab === k ? "page" : undefined}
             className={cn(
-              "-mb-px border-b-2 px-4 py-2 text-sm font-medium max-md:py-3",
+              "-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium max-md:py-3",
               tab === k ? "border-brand text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
@@ -113,7 +121,7 @@ export default async function ObraPage({
 
       {tab === "geral" ? (
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
             {(
               [
                 [t("general.daysElapsed"), days != null ? String(days) : t("general.notStarted")],
@@ -125,6 +133,7 @@ export default async function ObraPage({
                     ? t("general.rdoLaborValue", { last: stats.lastLabor, avg: stats.avgLabor7 ?? 0 })
                     : "—",
                 ],
+                [t("general.occurrencesOpen"), String(openOccurrences)],
               ] as [string, string][]
             ).map(([label, value]) => (
               <div key={label} className="rounded-xl border border-border bg-card p-4">
@@ -158,6 +167,10 @@ export default async function ObraPage({
           <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />
           <RdoList obraId={obra.id} rows={rdos} />
         </div>
+      ) : tab === "ocorrencias" ? (
+        <OccurrenceList obraId={obra.id} rows={occurrences} canCreate={open} />
+      ) : tab === "linha" ? (
+        <ObraTimeline obraId={obra.id} events={timeline?.events ?? []} next={timeline?.next ?? null} />
       ) : (
         <ObraDocuments
           obraId={obra.id}

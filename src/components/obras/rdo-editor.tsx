@@ -20,8 +20,8 @@ import {
 } from "@/lib/validations/rdo";
 import type { RdoMove } from "@/lib/obras/rdo-status";
 import type { RdoView, RdoOptions } from "@/lib/queries/rdos";
-import type { RdoPhoto } from "@/lib/obras/photo-rules";
-import { RdoPhotos } from "@/components/obras/rdo-photos";
+import { RDO_PHOTOS_MAX, type RdoPhoto } from "@/lib/obras/photo-rules";
+import { PhotoGrid } from "@/components/obras/photo-grid";
 import {
   saveRdo,
   previousDayLines,
@@ -30,6 +30,7 @@ import {
   returnRdo,
   reopenRdo,
   deleteRdo,
+  removeRdoPhoto,
 } from "@/app/actions/rdo";
 
 type SaveState = "saved" | "pending" | "saving" | "offline" | "error" | "conflict";
@@ -690,7 +691,15 @@ export function RdoEditor({
         </div>
       </fieldset>
 
-      <RdoPhotos obraId={rdo.obraId} rdoId={rdo.id} initial={photos} editable={editable} onBusy={setPhotosBusy} />
+      <PhotoGrid
+        obraId={rdo.obraId}
+        uploadUrl={`/api/obras/${rdo.obraId}/rdo/${rdo.id}/photos`}
+        initial={photos}
+        editable={editable}
+        max={RDO_PHOTOS_MAX}
+        remove={removeRdoPhoto}
+        onBusy={setPhotosBusy}
+      />
 
       {rdo.history.length > 0 ? (
         <section className="rounded-xl border border-border bg-card p-4">
