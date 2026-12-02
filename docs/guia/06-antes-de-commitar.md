@@ -343,8 +343,10 @@ E quais respostas do Supabase Storage contam como "o arquivo não existe" (`isMi
 banco, rede nem `.env`: o dia e o ano em America/Sao_Paulo (às 22h de Brasília, o UTC já é o dia seguinte), o valor
 gravado numa coluna `@db.Date` (meia-noite UTC do dia) e a exibição sem pular um dia, os dias decorridos, o código
 "0001/26" (o maior do ano + 1), a validação do formulário da obra e a vitrine de módulos: módulo em prévia só para as
-empresas liberadas e nunca dentro de um pacote (o "Completo" soma só os módulos prontos). Rode sempre que mexer em
-`src/lib/obras/`, `src/lib/validations/obra.ts` ou no registro de módulos.
+empresas liberadas e nunca dentro de um pacote (o "Completo" soma só os módulos prontos). Do RDO: os movimentos
+permitidos e quem faz cada um, a data futura recusada no dia de Brasília (o caso das 22h) e a validação (função ×
+quantidade, nunca um CPF; os limites de linhas). Rode sempre que mexer em `src/lib/obras/`,
+`src/lib/validations/obra.ts`, `src/lib/validations/rdo.ts` ou no registro de módulos.
 
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))
 contra um Redis falso da Upstash em 127.0.0.1 (o protocolo REST, inclusive o `/pipeline` que o cliente usa
