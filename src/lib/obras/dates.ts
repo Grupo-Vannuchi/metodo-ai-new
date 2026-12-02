@@ -61,3 +61,8 @@ export function daysSince(start: Date | null, now: Date = new Date()): number | 
 export function isFutureDay(day: string, now: Date = new Date()): boolean {
   return day > brasiliaDay(now);
 }
+
+/** The instant the current Brasília month began: 00:00 of day 1 in Brasília = 03:00 UTC (no DST since 2019). */
+export function brasiliaMonthStart(now: Date = new Date()): Date {
+  return new Date(`${brasiliaDay(now).slice(0, 7)}-01T03:00:00Z`);
+}

@@ -45,6 +45,8 @@ export const LIMITS: {
   companiesPerAccount: number;
   /** Columns of the Tasks kanban per org. */
   taskBoardColumnsMax: number;
+  /** RDO photos per org per Brasília month, removed ones included (a backstop against an upload loop or bug). */
+  obraPhotosPerMonth: number;
   /** E-mails per hour the platform's own sender sends on an org's behalf (automations, AI assistant). */
   tenantEmailPerHour: number;
   /** The same, per 24 h (sliding window). */
@@ -73,6 +75,7 @@ export const LIMITS: {
   whatsappAgentDailyLimit: 2_000,
   companiesPerAccount: 5,
   taskBoardColumnsMax: 20,
+  obraPhotosPerMonth: 3_000,
   tenantEmailPerHour: 50,
   tenantEmailPerDay: 300,
   tenantEmailAllPerHour: 200,
