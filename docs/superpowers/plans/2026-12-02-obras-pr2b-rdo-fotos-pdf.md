@@ -35,8 +35,8 @@ canvas do navegador para reduzir a foto (sem biblioteca nova).
 1. **Foto removida vira "lápide".** A spec §5 diz "se o RDO nunca foi aprovado, apaga de verdade (linha e depois o
    arquivo)" e, no mesmo parágrafo, que o limite do mês conta "inclusive as removidas". As duas coisas não cabem juntas
    (linha apagada some da contagem). Proposta: a linha **sempre** fica, com `deletedAt`; o **arquivo** sai do
-   armazenamento quando o RDO nunca foi aprovado (ninguém mais o abre: `deletedAt` = 404) e fica quando já foi (o
-   snapshot aponta para ele). Excluir um RDO nunca enviado faz o mesmo com as fotos dele (`deletedAt` + `rdoId` nulo,
+   armazenamento quando nenhum snapshot de aprovação lista a foto (ninguém mais o abre: `deletedAt` = 404) e fica
+   quando algum lista (ajuste 1 do auditor). Excluir um RDO nunca enviado faz o mesmo com as fotos dele (`deletedAt` + `rdoId` nulo,
    arquivos apagados). A spec §5 é corrigida no mesmo PR.
 2. **Chave estrangeira `obra_files.rdoId → rdos.id` (RESTRICT)**, que o PR 1 deixou para "quando a tabela do RDO
    chegar". Migration de uma linha. Sem ela aplicada, o app funciona igual (o Prisma consulta a relação sem a chave);
@@ -77,7 +77,8 @@ canvas do navegador para reduzir a foto (sem biblioteca nova).
 | `src/lib/obras/compress-photo.ts` (novo) | redução no navegador |
 | `src/components/obras/rdo-photos.tsx` (novo) | grade, envio em fila, nova tentativa, remoção |
 | `src/components/obras/rdo-editor.tsx`, `src/app/[locale]/app/obras/[id]/rdo/[rdoId]/page.tsx` | fotos e botão PDF |
-| `src/messages/*.json` | `obras.rdo.photos.*`, `obras.rdo.pdf` |
+| `src/messages/*.json` | `obras.rdo.photos.*`, `obras.rdo.pdf` (25 chaves) |
+| `src/lib/print-document.ts` | só o comentário do topo (três documentos) |
 | guias 04/05/06, README §1/§7/§8, `CLAUDE.md`, spec §5 | documentação |
 
 ---
@@ -433,9 +434,9 @@ de `reopenRdo`:
 ```ts
 /**
  * Remove a photo of a DRAFT RDO (spec §5), by anyone with the screen (like editing the RDO). The row always stays,
- * with deletedAt (the month's limit still counts it, and the file route answers 404); the file leaves storage only
- * when the RDO was never approved, because an approval snapshot keeps pointing to it. Under the RDO's row lock: a
- * submission in between makes this `locked`.
+ * with deletedAt (the month's limit still counts it, and the file route answers 404); the file leaves storage unless
+ * an approval snapshot lists this photo (a photo added after the last approval and removed before the next one is in
+ * no snapshot, so its file goes). Under the RDO's row lock: a submission in between makes this `locked`.
  */
 export async function removeRdoPhoto(photoId: string): Promise<{ ok: true } | { ok: false; error: Err }> {
   const ctx = await screenContext();
@@ -451,14 +452,21 @@ export async function removeRdoPhoto(photoId: string): Promise<{ ok: true } | { 
     const out = await db.$transaction(async (tx) => {
       const lock = await tx.rdo.updateMany({ where: { id: rdoId, status: "DRAFT" }, data: { updatedAt: new Date() } });
       if (lock.count === 0) return "locked" as const;
-      const approvedOnce =
-        (await tx.statusTransition.count({ where: { entity: "Rdo", entityId: rdoId, to: "APPROVED" } })) > 0;
+      const inSnapshot =
+        (await tx.statusTransition.count({
+          where: {
+            entity: "Rdo",
+            entityId: rdoId,
+            to: "APPROVED",
+            snapshot: { path: ["photoIds"], array_contains: [photoId] },
+          },
+        })) > 0;
       const gone = await tx.obraFile.updateMany({
         where: { id: photoId, deletedAt: null },
         data: { deletedAt: new Date() },
       });
       if (gone.count === 0) return "not_found" as const;
-      return approvedOnce ? ("keep" as const) : ("drop" as const);
+      return inSnapshot ? ("keep" as const) : ("drop" as const);
     });
     if (out === "locked" || out === "not_found") return fail(out);
     if (out === "drop") await deleteMedia(photo.url).catch(() => {});
@@ -470,6 +478,11 @@ export async function removeRdoPhoto(photoId: string): Promise<{ ok: true } | { 
   }
 }
 ```
+
+Se o filtro de JSON (`path` + `array_contains`) não rodar no engine `client` (erro no ponta a ponta, casos 8, 9 e 9b),
+trocar `inSnapshot` por "existe aprovação depois da foto": ler `createdAt` da foto no `findFirst` e contar
+`{ entity: "Rdo", entityId: rdoId, to: "APPROVED", createdAt: { gt: photo.createdAt } }`. Dá o mesmo resultado aqui
+(a foto ativa agora esteve ativa em toda aprovação posterior a ela) e vai registrado no PR.
 
 - [ ] **Step 5: `deleteRdo` com as fotos** — trocar o miolo do `try` (depois do `forbidden`) por:
 
@@ -770,7 +783,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 }
 ```
 
-- [ ] **Step 5:** `npm run check:documents` → todos `✓`; `npm run typecheck`. Commit
+- [ ] **Step 5: comentário do `src/lib/print-document.ts`** (ajuste 6 do auditor), que passa a valer para três
+documentos:
+
+```ts
+/**
+ * The HTML documents the app serves itself as whole pages: the proposal (/api/proposals/[id]/document), the
+ * payslip (/api/hr/payroll/items/[id]/payslip) and the RDO (/api/obras/[id]/rdo/[rdoId]/document). All of them may
+ * carry the auto-print script below, and all are served with DOCUMENT_CSP, which runs that script and no other.
+ */
+```
+
+- [ ] **Step 6:** `npm run check:documents` → todos `✓`; `npm run typecheck`. Commit
 `[Obras] - Adiciona o PDF do RDO`.
 
 ---
@@ -857,7 +881,7 @@ export async function compressPhoto(file: File): Promise<Blob> {
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Camera, Trash2, X } from "lucide-react";
+import { Camera, ImagePlus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { compressPhoto, PhotoError } from "@/lib/obras/compress-photo";
@@ -903,9 +927,12 @@ async function send(url: string, blob: Blob, name: string, takenAt: number | nul
 }
 
 /**
- * The photos of an RDO (spec §5): reduced on the device and sent one at a time, apart from the form's autosave. A
- * photo that failed on the network keeps its reduced copy in memory for "Try again". Added and removed only while
- * DRAFT (the server checks again). `onBusy` lets the editor hold the submission while photos are still going up.
+ * The photos of an RDO (spec §5): reduced on the device and sent one at a time, apart from the form's autosave. Two
+ * ways in, the same queue: "Take photo" opens the camera (`capture`, one at a time; some Android versions show only
+ * the system photo picker for a plain `multiple` input) and "From gallery" picks several. A photo that failed on the
+ * network keeps its reduced copy in memory for "Try again", and leaving the page while photos are going up or
+ * waiting for that asks first. Added and removed only while DRAFT (the server checks again). `onBusy` lets the
+ * editor hold the submission while photos are still going up.
  */
 export function RdoPhotos({
   obraId,
@@ -922,7 +949,8 @@ export function RdoPhotos({
 }) {
   const t = useTranslations("obras.rdo.photos");
   const confirm = useConfirm();
-  const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
   const active = useRef(initial.length);
   const [photos, setPhotos] = useState(initial);
@@ -933,6 +961,15 @@ export function RdoPhotos({
   const fileUrl = (id: string) => `/api/obras/${obraId}/files/${id}`;
 
   useEffect(() => onBusy(progress !== null), [progress, onBusy]);
+
+  // Photos going up or waiting for "Try again" would be lost on leaving: ask first (ajuste 3 do auditor).
+  const unsent = progress !== null || failed.some((f) => f.blob);
+  useEffect(() => {
+    if (!unsent) return;
+    const leave = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", leave);
+    return () => window.removeEventListener("beforeunload", leave);
+  }, [unsent]);
 
   function fail(name: string, error: string, blob: Blob | null = null, takenAt: number | null = null) {
     setFailed((f) => [...f, { key: ++seq.current, name, error, blob, takenAt }]);
@@ -948,9 +985,9 @@ export function RdoPhotos({
     }
   }
 
-  async function onPick(list: FileList | null) {
-    const files = Array.from(list ?? []);
-    if (input.current) input.current.value = ""; // the same file can be picked again
+  async function onPick(el: HTMLInputElement) {
+    const files = Array.from(el.files ?? []);
+    el.value = ""; // the same file can be picked again
     if (files.length === 0 || progress) return;
     setMessage(null);
     for (const [i, file] of files.entries()) {
@@ -998,26 +1035,44 @@ export function RdoPhotos({
           {t("title")} · {photos.length}/{RDO_PHOTOS_MAX}
         </h2>
         {editable ? (
-          <>
+          <div className="flex flex-wrap gap-2">
             <input
-              ref={input}
+              ref={camera}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={(e) => void onPick(e.currentTarget)}
+            />
+            <input
+              ref={gallery}
               type="file"
               accept="image/*"
               multiple
               hidden
-              onChange={(e) => void onPick(e.target.files)}
+              onChange={(e) => void onPick(e.currentTarget)}
             />
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={progress !== null || photos.length >= RDO_PHOTOS_MAX}
-              onClick={() => input.current?.click()}
+              onClick={() => camera.current?.click()}
             >
               <Camera className="size-4" />
-              {t("add")}
+              {t("camera")}
             </Button>
-          </>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={progress !== null || photos.length >= RDO_PHOTOS_MAX}
+              onClick={() => gallery.current?.click()}
+            >
+              <ImagePlus className="size-4" />
+              {t("gallery")}
+            </Button>
+          </div>
         ) : null}
       </div>
       {editable ? <p className="mb-3 text-xs text-muted-foreground">{t("hint")}</p> : null}
@@ -1127,7 +1182,8 @@ linha dos dois arquivos:
 | `pdf` | PDF | PDF |
 | `photos.title` | Fotos | Photos |
 | `photos.hint` | Até 20 por RDO. As fotos são reduzidas no aparelho antes de subir. | Up to 20 per report. Photos are reduced on the device before uploading. |
-| `photos.add` | Adicionar fotos | Add photos |
+| `photos.camera` | Tirar foto | Take photo |
+| `photos.gallery` | Da galeria | From gallery |
 | `photos.empty` | Nenhuma foto ainda. | No photos yet. |
 | `photos.sending` | Enviando {current} de {total}… | Sending {current} of {total}… |
 | `photos.remove` | Remover foto | Remove photo |
@@ -1145,11 +1201,11 @@ linha dos dois arquivos:
 | `photos.error.invalid` | Escolha uma foto para enviar. | Choose a photo to send. |
 | `photos.error.not_found` | RDO ou foto não encontrado. | Report or photo not found. |
 | `photos.error.forbidden` | Você não tem acesso às obras. | You don't have access to construction sites. |
-| `photos.error.unauthorized` | Você não tem acesso às obras. | You don't have access to construction sites. |
+| `photos.error.unauthorized` | Sua sessão expirou ou você perdeu o acesso às obras. Entre de novo. | Your session expired or you lost access to construction sites. Sign in again. |
 | `photos.error.network` | Sem conexão. A foto não subiu. | No connection. The photo was not sent. |
 | `photos.error.unknown` | Não foi possível enviar agora. Tente de novo. | Could not send right now. Try again. |
 
-24 chaves novas de cada lado (3926 → 3950); conferir a paridade com o script de contagem.
+25 chaves novas de cada lado (3926 → 3951); conferir a paridade com o script de contagem.
 
 - [ ] **Step 6:** as cinco checagens + `check:obras` + `check:documents` + `check:page-guards`. Commit
 `[Obras] - Adiciona as fotos e o botão de PDF na tela do RDO`.
@@ -1191,6 +1247,8 @@ Verificações:
 8. o dono aprova → o snapshot tem `photoIds` igual às fotos ativas, na ordem de envio;
 9. o dono reabre; o membro remove uma foto → `deletedAt`, mas o arquivo **continua** no disco (o snapshot aponta para
    ele), e a rota de arquivo → 404;
+   9b. no mesmo RDO reaberto, o membro sobe uma foto nova e a remove → o arquivo **sai** do disco (nenhum snapshot a
+   lista);
 10. `removeRdoPhoto` com a foto de outra empresa → `not_found`; membro sem a tela → `unauthorized`;
 11. excluir um RDO nunca enviado com 2 fotos → o RDO some; as duas linhas ficam com `deletedAt` e `rdoId` nulo; os
     arquivos saem do disco; a contagem do mês continua com elas;
@@ -1204,12 +1262,14 @@ Verificações:
   - sem a conferência dos bytes (`mime` = declarado) → falha o 2;
   - sem `deletedAt: null` na contagem das 20 → falha o 4;
   - com `deletedAt: null` na contagem do mês → falha o 6;
-  - sem o `approvedOnce` (sempre apaga o arquivo) → falha o 9;
-  - sem o `photoIds` no snapshot (lista vazia) → falha o 8.
+  - sem o `inSnapshot` (sempre apaga o arquivo) → falha o 9;
+  - sem o `photoIds` no snapshot (lista vazia) → falha o 8;
+  - sem `status: "DRAFT"` na trava do `removeRdoPhoto` → falha o 7.
 
 - [ ] **Step 3: tela no celular (360 px)** no Chrome de automação, **só com a autorização do Eduardo** e no servidor
-local: abrir um RDO de teste, subir 2 fotos de verdade (uma grande, para ver a redução), remover uma, abrir o PDF.
-Prints em `scratchpad/prints/obras/`.
+local: abrir um RDO de teste, subir 2 fotos de verdade pela galeria (uma grande, para ver a redução), remover uma,
+abrir o PDF. Prints em `scratchpad/prints/obras/`. O PR registra que esse teste **não prova a câmera** (o
+`capture="environment"`): quem prova é o celular de verdade, no canteiro.
 
 - [ ] **Step 4: documentação**
   - guia 05: na "Rota que entrega um arquivo privado", as fotos do RDO pela mesma rota; o upload de foto
@@ -1217,8 +1277,8 @@ Prints em `scratchpad/prints/obras/`.
     conferidos, 2 MB, 20 ativas, limite do mês, trava do RDO; na "Rota que devolve uma página HTML inteira", o PDF do
     RDO (`/api/obras/[id]/rdo/[rdoId]/document`, tela `obras`);
   - guia 04: no parágrafo do RDO, as fotos (quem tem a tela sobe e remove em `DRAFT`; a remoção deixa a linha com
-    `deletedAt`; o arquivo só sai se o RDO nunca foi aprovado; `photoIds` no snapshot; `obraPhotosPerMonth` em
-    `limits.ts`);
+    `deletedAt`; o arquivo só fica se um snapshot de aprovação lista a foto; `photoIds` no snapshot;
+    `obraPhotosPerMonth` em `limits.ts`);
   - guia 06: `check:obras` (bytes, redução, data do aparelho, mês de Brasília) e `check:documents` (o RDO);
   - README §1 (linha do módulo Obras: "Obras, documentos e o diário de obra (RDO) com fotos e PDF"), §7 (fotos e PDF no
     lugar de "fotos e PDF vêm no PR 2b") e §8:
@@ -1234,13 +1294,40 @@ Prints em `scratchpad/prints/obras/`.
 - Sem ela, o app funciona igual: a chave é proteção a mais.
 ```
 
-  - `CLAUDE.md`: "3926 hoje" → "3950 hoje";
-  - spec §5, "Remover foto": a linha sempre fica com `deletedAt`; o arquivo sai do armazenamento quando o RDO nunca foi
-    aprovado; excluir RDO nunca enviado desliga as fotos (`rdoId` nulo) e apaga os arquivos. §9: `count` (20) e
+  - `CLAUDE.md`: "3926 hoje" → "3951 hoje";
+  - spec §5, "Remover foto": a linha sempre fica com `deletedAt`; o arquivo sai do armazenamento quando nenhum snapshot
+    de aprovação lista a foto; excluir RDO nunca enviado desliga as fotos (`rdoId` nulo) e apaga os arquivos. §9: `count` (20) e
     `quota` (mês).
 
 - [ ] **Step 5:** as cinco checagens + `check:obras` + `check:documents` + `check:page-guards`; push; PR em rascunho
-com o que a migration faz, a contagem de chaves e o resultado do ponta a ponta e das mutações; auditor.
+com o que a migration faz, a contagem de chaves, o resultado do ponta a ponta e das mutações, e a seção "Para depois,
+se o teste no canteiro pedir" com as três notas do auditor (abaixo); auditor.
+
+---
+
+## Ajustes do auditor (aprovação de c532925)
+
+As 9 decisões foram aceitas. Ajustes, já incorporados nas tasks acima:
+
+1. **O arquivo só fica se um snapshot aponta para ele** (Task 3, Step 4): `inSnapshot` pelo filtro de JSON
+   (`snapshot.photoIds` contém o id), com a alternativa "aprovação depois da foto" se o filtro não rodar no engine
+   `client`. Caso 9b no ponta a ponta.
+2. **Dois botões** (Task 5, Step 2): "Tirar foto" (`capture="environment"`, uma por vez) e "Da galeria" (`multiple`),
+   na mesma fila. i18n: `photos.add` sai, entram `photos.camera` e `photos.gallery` (25 chaves, 3951). O PR registra
+   que o teste a 360 px não prova a câmera.
+3. **Sair da página com fotos na fila pergunta antes** (Task 5, Step 2): o `beforeunload` fica no próprio
+   `RdoPhotos`, ligado enquanto há foto subindo ou esperando "Tentar de novo" (o do editor continua cuidando do
+   texto). O efeito é o pedido: a pessoa não perde as fotos em silêncio.
+4. **`photos.error.unauthorized`** fala de sessão expirada (Task 5, Step 5).
+5. **Mutação 7**: sem `status: "DRAFT"` na trava do `removeRdoPhoto` → falha o caso 7 (Task 6, Step 2).
+6. **Comentário do `print-document.ts`** para os três documentos (Task 4, Step 5).
+
+**Para depois, se o teste no canteiro pedir** (vai no PR, sem mudança agora):
+- a grade baixa as fotos inteiras a cada visita (`private, no-store`, e a CDN reescreve para `no-cache`): até
+  20 × ~400 KB por abertura no 4G. Se pesar, ETag/304 ou miniatura;
+- "Tentar de novo" depois de um timeout pode duplicar uma foto que o servidor já gravou. É aceitável, porque a pessoa
+  remove a repetida;
+- foto de 50 a 108 MP em Android barato pode estourar a memória no `createImageBitmap`. Vigiar no teste de campo.
 
 ---
 
