@@ -44,6 +44,7 @@
     "check:safe-fetch": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-safe-fetch.ts",
     "check:upload-guards": "tsx scripts/check-upload-guards.ts",
     "check:private-files": "tsx scripts/check-private-files.ts",
+    "check:obras": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-obras.ts",
     "check:mcp": "tsx scripts/check-mcp.ts",
     "check:mcp:e2e": "tsx --env-file=.env scripts/check-mcp-e2e.ts",
     "email:dominio": "tsx --env-file=.env scripts/email-domain.ts",

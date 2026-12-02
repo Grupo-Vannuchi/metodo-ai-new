@@ -31,7 +31,8 @@ export type ModuleId =
   | "inbox"
   | "ia"
   | "tasks"
-  | "downloader";
+  | "downloader"
+  | "obras";
 
 export type ModuleCategory = "comercial" | "operacao" | "atendimento" | "ia" | "produtividade";
 
@@ -54,6 +55,9 @@ export type ModuleDef = {
   unlocks: Feature[];
   /** Gateable screen keys this module owns (see config/screens.ts). */
   screens: string[];
+  /** Still being built: out of the public catalog (site, onboarding, Loja, packages) and installable only by the
+   *  companies in PREVIEW_MODULES_ORG_IDS (src/lib/modules/preview.ts). Remove the flag when the module is ready. */
+  preview?: boolean;
 };
 
 /**
@@ -110,6 +114,19 @@ export const MODULES: ModuleDef[] = [
     integratesWith: ["finance"],
     unlocks: ["supplies"],
     screens: ["supplies"],
+  },
+  {
+    id: "obras",
+    name: "Obras",
+    tagline: "Cadastro das obras e documentos, com diário de obra (RDO) a caminho.",
+    icon: "HardHat",
+    priceMonthly: 149,
+    category: "operacao",
+    dependsOn: [],
+    integratesWith: ["supplies", "finance", "hr", "crm", "tasks"],
+    unlocks: [],
+    screens: ["obras"],
+    preview: true,
   },
   {
     id: "marketing",
@@ -181,8 +198,6 @@ export const MODULE_BY_ID: Record<ModuleId, ModuleDef> = Object.fromEntries(
   MODULES.map((m) => [m.id, m]),
 ) as Record<ModuleId, ModuleDef>;
 
-export const ALL_MODULE_IDS: ModuleId[] = MODULES.map((m) => m.id);
-
 /** feature → the module that unlocks it (built from MODULES[].unlocks). */
 export const FEATURE_MODULE: Partial<Record<Feature, ModuleId>> = Object.fromEntries(
   MODULES.flatMap((m) => m.unlocks.map((f) => [f, m.id])),
@@ -221,6 +236,11 @@ export const SCREEN_MODULE: Record<string, ModuleId> = Object.fromEntries(
   MODULES.flatMap((m) => m.screens.map((s) => [s, m.id])),
 );
 
+/** Whether a module is offered to a company: every finished module, a preview one only where allowed. */
+export function isModuleOffered(m: Pick<ModuleDef, "preview">, previewAllowed: boolean): boolean {
+  return !m.preview || previewAllowed;
+}
+
 /** Store "packages" — the old plans reborn as presets that pre-select modules. */
 export type ModulePreset = { id: string; name: string; tagline: string; modules: ModuleId[] };
 
@@ -241,7 +261,8 @@ export const MODULE_PRESETS: ModulePreset[] = [
     id: "completo",
     name: "Completo",
     tagline: "Tudo do Método, com IA.",
-    modules: [...ALL_MODULE_IDS],
+    // Every FINISHED module: a preview one never rides in a package (its price or its install).
+    modules: MODULES.filter((m) => !m.preview).map((m) => m.id),
   },
 ];
 
@@ -317,6 +338,16 @@ export const MODULE_DETAILS: Record<ModuleId, ModuleDetail> = {
       { title: "Manutenção", desc: "Ordens e acompanhamento de manutenções." },
       { title: "Equipamentos de clientes", desc: "Rastreie máquinas e itens instalados na base de clientes." },
       { title: "Indicadores", desc: "Painéis de giro, custo e desempenho de suprimentos." },
+    ],
+  },
+  obras: {
+    overview:
+      "Gestão de obras do escritório ao canteiro. Cadastre cada obra com cliente, responsáveis, endereço, prazos e documentos; o diário de obra (RDO) pelo celular, as ocorrências e a ligação com compras, financeiro e tarefas chegam nas próximas versões.",
+    niche: "Construtoras, incorporadoras e prestadores de serviço de engenharia com obras em andamento.",
+    features: [
+      { title: "Cadastro de obras", desc: "Código sequencial, cliente, responsável técnico, encarregado, ART e endereço com CEP." },
+      { title: "Documentos", desc: "Contratos, projetos e alvarás guardados de forma privada em cada obra." },
+      { title: "Situação da obra", desc: "Em andamento, paralisada, concluída ou arquivada, sem perder o histórico." },
     ],
   },
   marketing: {

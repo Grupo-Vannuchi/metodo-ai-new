@@ -1,0 +1,199 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getOrgContext, hasRole } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
+import { tenantDb } from "@/lib/tenant-db";
+import { prisma } from "@/lib/prisma";
+import { deleteMedia } from "@/lib/storage/blob";
+import { obraSchema, type ObraInput, type ObraParsed } from "@/lib/validations/obra";
+import { nextObraCode } from "@/lib/obras/code";
+import { brasiliaYear2, dayToDate } from "@/lib/obras/dates";
+
+export type ObraActionResult =
+  | { ok: true; id: string }
+  | { ok: false; error: "unauthorized" | "forbidden" | "invalid" | "not_found" | "unknown" };
+
+const orNull = (s?: string | null) => (s && s.trim() ? s.trim() : null);
+
+const isUniqueViolation = (e: unknown) =>
+  typeof e === "object" && e !== null && "code" in e && (e as { code?: unknown }).code === "P2002";
+
+/** Screen first (guide 04), then the role: creating and editing an obra is OWNER/ADMIN (spec §1). */
+async function adminContext() {
+  const ctx = await getOrgContext();
+  if (!ctx || !canUseScreen(ctx, "obras")) return { error: "unauthorized" as const };
+  if (!hasRole(ctx.role, "ADMIN")) return { error: "forbidden" as const };
+  return { ctx };
+}
+
+type Refs = {
+  companyId: string | null;
+  contactId: string | null;
+  opportunityId: string | null;
+  technicalLeadId: string | null;
+  foremanId: string | null;
+};
+
+/**
+ * Every NEW id the form sends is checked against the company before saving (spec §2): client, contact and
+ * opportunity through tenantDb; technical lead and foreman must be members. Null when any of them is not this
+ * company's, so the action answers "invalid" without telling whether the record exists elsewhere. An id equal to the
+ * one the obra already has (`stored`, on edit) passes as is: it was checked when saved, and the person may have left
+ * the company or the client may have been removed since; editing anything else must not fail because of it.
+ */
+async function resolveRefs(organizationId: string, v: ObraParsed, stored?: Refs): Promise<Refs | null> {
+  const refs: Refs = {
+    companyId: orNull(v.companyId),
+    contactId: orNull(v.contactId),
+    opportunityId: orNull(v.opportunityId),
+    technicalLeadId: orNull(v.technicalLeadId),
+    foremanId: orNull(v.foremanId),
+  };
+  const isNew = (k: keyof Refs) => refs[k] !== null && refs[k] !== (stored?.[k] ?? null);
+  const db = tenantDb(organizationId);
+  const people = (["technicalLeadId", "foremanId"] as const).filter(isNew).map((k) => refs[k] as string);
+  const [company, contact, opportunity, members] = await Promise.all([
+    isNew("companyId") ? db.company.findFirst({ where: { id: refs.companyId! }, select: { id: true } }) : true,
+    isNew("contactId") ? db.contact.findFirst({ where: { id: refs.contactId! }, select: { id: true } }) : true,
+    isNew("opportunityId")
+      ? db.opportunity.findFirst({ where: { id: refs.opportunityId! }, select: { id: true } })
+      : true,
+    people.length > 0
+      ? prisma.membership.findMany({ where: { organizationId, userId: { in: people } }, select: { userId: true } })
+      : [],
+  ]);
+  if (!company || !contact || !opportunity) return null;
+  const memberIds = new Set(members.map((m) => m.userId));
+  if (people.some((id) => !memberIds.has(id))) return null;
+  return refs;
+}
+
+/** The fields both create and update write (the origin and the status are handled by each action). */
+function toData(v: ObraParsed) {
+  return {
+    name: v.name.trim(),
+    artNumber: orNull(v.artNumber),
+    zip: orNull(v.zip),
+    street: orNull(v.street),
+    number: orNull(v.number),
+    complement: orNull(v.complement),
+    neighborhood: orNull(v.neighborhood),
+    city: orNull(v.city),
+    uf: orNull(v.uf)?.toUpperCase() ?? null,
+    startDate: v.startDate ? dayToDate(v.startDate) : null,
+    endDate: v.endDate ? dayToDate(v.endDate) : null,
+    workStart: orNull(v.workStart),
+    workEnd: orNull(v.workEnd),
+    contractValue: v.contractValue == null ? null : Math.round(v.contractValue * 100) / 100,
+    notes: orNull(v.notes),
+  };
+}
+
+/** New obra, always ACTIVE, with the next code of the Brasília year (a new try when two creations race). */
+export async function createObra(input: ObraInput): Promise<ObraActionResult> {
+  const gate = await adminContext();
+  if (!gate.ctx) return { ok: false, error: gate.error };
+  const { ctx } = gate;
+  const parsed = obraSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" };
+
+  try {
+    const org = ctx.organizationId;
+    const refs = await resolveRefs(org, parsed.data);
+    if (!refs) return { ok: false, error: "invalid" };
+    const db = tenantDb(org);
+    const yy = brasiliaYear2();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const codes = await db.obra.findMany({ where: { code: { endsWith: `/${yy}` } }, select: { code: true } });
+      try {
+        const obra = await db.obra.create({
+          data: {
+            organizationId: org,
+            code: nextObraCode(
+              codes.map((c) => c.code),
+              yy,
+            ),
+            status: "ACTIVE",
+            createdById: ctx.userId,
+            ...refs,
+            ...toData(parsed.data),
+          },
+          select: { id: true },
+        });
+        revalidatePath("/app/obras");
+        return { ok: true, id: obra.id };
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
+    }
+    return { ok: false, error: "unknown" };
+  } catch (error) {
+    console.error("[obras] create failed", error);
+    return { ok: false, error: "unknown" };
+  }
+}
+
+/** Edit an obra (status included: archiving is status ARCHIVED; an obra is never deleted). The origin stays. */
+export async function updateObra(id: string, input: ObraInput): Promise<ObraActionResult> {
+  const gate = await adminContext();
+  if (!gate.ctx) return { ok: false, error: gate.error };
+  const { ctx } = gate;
+  const parsed = obraSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" };
+
+  try {
+    const org = ctx.organizationId;
+    const db = tenantDb(org);
+    const current = await db.obra.findFirst({
+      where: { id },
+      select: { companyId: true, contactId: true, opportunityId: true, technicalLeadId: true, foremanId: true },
+    });
+    if (!current) return { ok: false, error: "not_found" };
+    const refs = await resolveRefs(org, { ...parsed.data, opportunityId: undefined }, current);
+    if (!refs) return { ok: false, error: "invalid" };
+    const res = await db.obra.updateMany({
+      where: { id },
+      data: {
+        companyId: refs.companyId,
+        contactId: refs.contactId,
+        technicalLeadId: refs.technicalLeadId,
+        foremanId: refs.foremanId,
+        ...toData(parsed.data),
+        ...(parsed.data.status ? { status: parsed.data.status } : {}),
+      },
+    });
+    if (res.count === 0) return { ok: false, error: "not_found" };
+    revalidatePath("/app/obras");
+    revalidatePath(`/app/obras/${id}`);
+    return { ok: true, id };
+  } catch (error) {
+    console.error("[obras] update failed", error);
+    return { ok: false, error: "unknown" };
+  }
+}
+
+/** Delete a document of an obra, for real (row first, then the file): by whoever sent it, or ADMIN+ (spec §6). */
+export async function deleteObraDocument(
+  fileId: string,
+): Promise<{ ok: true } | { ok: false; error: "unauthorized" | "forbidden" | "not_found" | "unknown" }> {
+  const ctx = await getOrgContext();
+  if (!ctx || !canUseScreen(ctx, "obras")) return { ok: false, error: "unauthorized" };
+
+  try {
+    const db = tenantDb(ctx.organizationId);
+    const file = await db.obraFile.findFirst({
+      where: { id: fileId, kind: "DOCUMENT" },
+      select: { url: true, obraId: true, uploadedById: true },
+    });
+    if (!file) return { ok: false, error: "not_found" };
+    if (file.uploadedById !== ctx.userId && !hasRole(ctx.role, "ADMIN")) return { ok: false, error: "forbidden" };
+    await db.obraFile.deleteMany({ where: { id: fileId } });
+    await deleteMedia(file.url).catch(() => {});
+    revalidatePath(`/app/obras/${file.obraId}`);
+    return { ok: true };
+  } catch (error) {
+    console.error("[obras] delete document failed", error);
+    return { ok: false, error: "unknown" };
+  }
+}

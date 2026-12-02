@@ -97,7 +97,7 @@ export function OnboardingWizard({ orgName }: { orgName: string }) {
         <div>
           <p className="mb-2 text-sm font-semibold text-muted-foreground">{t("orPick")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            {MODULES.map((m) => {
+            {MODULES.filter((m) => !m.preview).map((m) => {
               const Icon = ICONS[m.icon] ?? Boxes;
               const on = selected.has(m.id);
               return (

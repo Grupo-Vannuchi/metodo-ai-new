@@ -154,7 +154,8 @@ isolamento entre organizações é assunto do [guia 03](03-multi-tenancy.md), n�
 **Rota que entrega um arquivo privado** (hoje, o documento de funcionário,
 [src/app/api/hr/documents/[id]/route.ts](../../src/app/api/hr/documents/[id]/route.ts), e, desde 01/12/2026, os
 anexos de oportunidade, proposta e tarefa, em `/api/{opportunities,proposals,tasks}/[id]/attachments/[attachmentId]`,
-com as telas `crm`, `proposals` e `tasks`):
+com as telas `crm`, `proposals` e `tasks`; e os documentos da obra, em `/api/obras/[id]/files/[fileId]`, com a
+tela `obras`, que também responde 404 ao arquivo com `deletedAt`):
 - confira a mesma permissão da tela, e não só o login. Para o RH, isso é `canUseScreen(ctx, "hr")`
   ([src/lib/access.ts](../../src/lib/access.ts): o módulo e a tela, como no `hr/layout.tsx`). As três
   rotas do RH fazem isso: os dois documentos e o holerite
@@ -174,7 +175,9 @@ com as telas `crm`, `proposals` e `tasks`):
 
 A tela aponta para essa rota, nunca para o arquivo, e a consulta da tela não manda a coluna `url` ao navegador.
 Arquivo novo que não pode ser aberto só com o link vai para `putPrivate`, não para `putMedia`, que grava no
-bucket público. O upload confere a mesma tela que a rota de download (403 `forbidden`), e a exclusão também.
+bucket público. O upload confere a mesma tela que a rota de download (403 `forbidden`), e a exclusão também. O upload da obra
+(`POST /api/obras/[id]/files`) confere a tela `obras` antes da linha, acha a obra pelo `tenantDb` (404 para a de outra
+empresa) e aceita só PDF, Office, texto e imagem, até 10 MB.
 
 **Rota que devolve uma página HTML inteira** (hoje, o documento da proposta e o holerite): ela roda na
 origem do app, com a sessão de quem abre. Antes de tudo, confira a tela de quem abre, como a página que leva até

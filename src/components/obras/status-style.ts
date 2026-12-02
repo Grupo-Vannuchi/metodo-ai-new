@@ -1,0 +1,7 @@
+/** Pill colors of the obra status (list and record). */
+export const OBRA_STATUS_STYLE: Record<string, string> = {
+  ACTIVE: "bg-green-500/10 text-green-600",
+  PAUSED: "bg-amber-500/10 text-amber-600",
+  DONE: "bg-brand/10 text-brand",
+  ARCHIVED: "bg-muted text-muted-foreground",
+};

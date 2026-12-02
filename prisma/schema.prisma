@@ -2980,3 +2980,95 @@ model EmailSenderAccount {
   @@unique([organizationId, provider])
   @@map("email_sender_accounts")
 }
+
+// ---------------------------------------------------------------------------
+// Obras (construction sites), stage 1 (docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md). An obra is never
+// deleted, only ARCHIVED. companyId/contactId/opportunityId/technicalLeadId/foremanId are plain ids without FK (the
+// FinanceEntry pattern): src/app/actions/obras.ts checks each one against the company before saving.
+// ---------------------------------------------------------------------------
+
+enum ObraStatus {
+  ACTIVE
+  PAUSED
+  DONE
+  ARCHIVED
+}
+
+model Obra {
+  id              String     @id @default(cuid())
+  organizationId  String
+  /// "0001/26": sequential per company and Brasília year (src/lib/obras/code.ts).
+  code            String
+  name            String
+  status          ObraStatus @default(ACTIVE)
+  companyId       String?
+  contactId       String?
+  /// userId of the technical lead (a member of the company).
+  technicalLeadId String?
+  /// userId of the foreman (a member of the company).
+  foremanId       String?
+  artNumber       String?
+  zip             String?
+  street          String?
+  number          String?
+  complement      String?
+  neighborhood    String?
+  city            String?
+  uf              String?
+  latitude        Float?
+  longitude       Float?
+  /// Planned start: UTC midnight of the Brasília day.
+  startDate       DateTime?  @db.Date
+  /// Planned end: UTC midnight of the Brasília day.
+  endDate         DateTime?  @db.Date
+  /// "07:00"
+  workStart       String?
+  workEnd         String?
+  contractValue   Decimal?   @db.Decimal(14, 2)
+  notes           String?
+  /// Origin, when the obra came from a CRM opportunity. Set only on creation.
+  opportunityId   String?
+  createdById     String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  files ObraFile[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+  @@map("obras")
+}
+
+enum ObraFileKind {
+  DOCUMENT
+  PHOTO
+}
+
+/// Documents of the obra (and, from PR 2 on, photos of the RDO and of occurrences), always in private storage.
+model ObraFile {
+  id             String       @id @default(cuid())
+  organizationId String
+  obraId         String
+  /// PR 2 (RDO photos). No FK yet: the RDO table comes with it.
+  rdoId          String?
+  /// PR 3 (occurrence photos). No FK yet.
+  occurrenceId   String?
+  kind           ObraFileKind
+  name           String
+  mime           String
+  size           Int
+  /// `private:` reference; served only by /api/obras/[id]/files/[fileId].
+  url            String
+  /// Date and time given by the device (compression strips EXIF). PR 2.
+  takenAt        DateTime?
+  /// Logical removal (a photo of an RDO that was approved once). A row with it is always 404.
+  deletedAt      DateTime?
+  uploadedById   String?
+  createdAt      DateTime     @default(now())
+
+  obra Obra @relation(fields: [obraId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, obraId])
+  @@index([organizationId, rdoId])
+  @@map("obra_files")
+}

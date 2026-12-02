@@ -328,6 +328,13 @@ de uma URL pública antiga para o comando de mudança: só a origem exata do pr�
 `/api/media/`, nunca outro projeto com o mesmo formato, e nunca com `%`, `?`, `#`, `\`, `..`, `.` ou pedaço vazio.
 E quais respostas do Supabase Storage contam como "o arquivo não existe" (`isMissingObjectAnswer`): só o objeto ausente; um bucket ausente ou renomeado, ou qualquer outra resposta, é erro, para o envio de e-mail não cair em silêncio na cópia pública. Rode sempre que mexer nesse arquivo ou em [src/lib/storage/serve.ts](../../src/lib/storage/serve.ts).
 
+`npm run check:obras` cobre as partes puras do módulo Obras ([scripts/check-obras.ts](../../scripts/check-obras.ts)), sem
+banco, rede nem `.env`: o dia e o ano em America/Sao_Paulo (às 22h de Brasília, o UTC já é o dia seguinte), o valor
+gravado numa coluna `@db.Date` (meia-noite UTC do dia) e a exibição sem pular um dia, os dias decorridos, o código
+"0001/26" (o maior do ano + 1), a validação do formulário da obra e a vitrine de módulos: módulo em prévia só para as
+empresas liberadas e nunca dentro de um pacote (o "Completo" soma só os módulos prontos). Rode sempre que mexer em
+`src/lib/obras/`, `src/lib/validations/obra.ts` ou no registro de módulos.
+
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))
 contra um Redis falso da Upstash em 127.0.0.1 (o protocolo REST, inclusive o `/pipeline` que o cliente usa
 sozinho). Dentro do limite passa, acima bloqueia, cada identificador tem a própria contagem, e o Redis só vê o

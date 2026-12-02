@@ -1,6 +1,6 @@
 # MétodoAI
 
-Plataforma **SaaS modular** de CRM/ERP multi-tenant para PMEs brasileiras: o cliente instala só os módulos que precisa (CRM, Financeiro, RH, Suprimentos, Marketing, Atendimento WhatsApp, IA, Tarefas, Baixador) e cada um soma na mensalidade. Uma conta pode ter **várias empresas**, com dados isolados.
+Plataforma **SaaS modular** de CRM/ERP multi-tenant para PMEs brasileiras: o cliente instala só os módulos que precisa (CRM, Financeiro, RH, Suprimentos, Obras (em prévia), Marketing, Atendimento WhatsApp, IA, Tarefas, Baixador) e cada um soma na mensalidade. Uma conta pode ter **várias empresas**, com dados isolados.
 
 > **Este README é o documento de handoff.** Foi escrito para um dev novo conseguir rodar, entender a arquitetura e fazer deploy do zero. Leia a seção **Runbook de produção** com atenção — ela concentra o conhecimento operacional que mais dá dor de cabeça.
 
@@ -32,6 +32,7 @@ O MétodoAI **deixou de ser um SaaS de planos fixos** e virou uma **plataforma m
 | `ia` | Inteligência Artificial | — | Copiloto no sistema + agente que responde no WhatsApp |
 | `tasks` | Tarefas | tasks | To-do da equipe (grátis) |
 | `downloader` | Baixador | downloader | Baixa vídeos IG/X/YouTube por link (MVP, ver §7) |
+| `obras` | Obras | obras | Obras e documentos; o diário de obra (RDO) vem no próximo PR. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
 
 ---
 
@@ -176,6 +177,7 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 | `META_GRAPH_VERSION` | não | versão da Graph API (padrão `v26.0`) |
 | `WHATSAPP_CLOUD_ORG_IDS` | não | empresas liberadas para a tela oficial (ids separados por vírgula); vazio = ninguém |
 | `WHATSAPP_UNLIMITED_NUMBERS_ORG_IDS` | não | empresas (ids separados por vírgula) **sem limite** de números de WhatsApp conectados: as do Grupo Vannuchi. As outras seguem `LIMITS.whatsappNumbersLimit` (10). Vazia = todas com o limite. Mudou, reinicie o app. Leitor único: `src/lib/whatsapp/numbers-limit.ts` |
+| `PREVIEW_MODULES_ORG_IDS` | não | empresas (ids separados por vírgula) que veem e instalam os módulos ainda em construção (hoje, Obras): as do grupo. Fora da lista, o módulo não aparece no site, nas boas-vindas, na Loja nem nos pacotes, e não instala. Vazia = ninguém. Mudou, reinicie o app. Leitor único: `src/lib/modules/preview.ts` |
 | `WHATSAPP_DEV_ALLOWED_NUMBERS` | só fora de produção | números (ou JIDs de grupo), separados por vírgula, que podem receber WhatsApp em desenvolvimento; vazia = nada sai. Ignorada em produção. Trava em `src/lib/whatsapp/dev-guard.ts` |
 | `WHATSAPP_GROUP_ADD_ORG_IDS` | p/ grupos do WhatsApp | empresas (ids separados por vírgula) que veem o "Adicionar a grupo do WhatsApp" durante o piloto; **vazia = ninguém**. Chave em `src/lib/whatsapp/group-add/pilot.ts` |
 | `ANTHROPIC_API_KEY` | p/ IA | copiloto + agente WhatsApp |
@@ -235,6 +237,7 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
   `src/lib/tasks/board-core.ts` (`npm run check:tasks`).
 - **Prospecção:** Google Places com **chave do próprio cliente (BYO)**, assíncrona via QStash, descarte LGPD.
 - **Baixador (MVP frágil):** `src/lib/downloader/` — YouTube via `@distube/ytdl-core` (quebra quando o YouTube muda; atualizar a lib ajuda), X via endpoint de syndication, Instagram via `og:video` (só público). Download passa por `/api/downloader/fetch` (proxy com allowlist de host anti-SSRF, gateado por módulo). **Se o YouTube for crítico, migrar para `yt-dlp` numa VPS é o caminho estável.**
+- **Obras (em prévia):** tela `obras`; spec e planos em `docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md` e `docs/superpowers/plans/2026-12-01-obras-pr1.md` (roteiro de 8 etapas). Criar e editar obra é de OWNER/ADMIN (`src/app/actions/obras.ts`, que confere contra a empresa todo id novo do formulário); quem tem a tela vê todas as obras e envia documentos, sempre no armazenamento privado (`/api/obras/[id]/files`). Obra não se apaga: arquiva. Datas `@db.Date` são meia-noite UTC do dia de Brasília (`src/lib/obras/dates.ts`). Em prévia: `preview: true` em `modules.ts` + `PREVIEW_MODULES_ORG_IDS` (§6); quando a etapa estiver pronta para clientes, tira-se a flag. Teste puro: `npm run check:obras`.
 
 ---
 
@@ -400,6 +403,19 @@ tabela ou coluna nova direto no Supabase.
   código atual da produção continua funcionando com ela.
 - **Não** use `migrate deploy`.
 - **Sem ela, o deploy derruba o login de todo mundo:** a sessão é conferida contra essa coluna a cada pedido.
+
+**Antes do merge da branch `feature/obras-etapa-1` (módulo Obras, PR 1):**
+- Aplicar no Supabase `prisma/migrations/20261201185513_obras/migration.sql`:
+  `npx prisma db execute --file prisma/migrations/20261201185513_obras/migration.sql --schema prisma/schema.prisma`;
+  depois, `npx prisma migrate resolve --applied 20261201185513_obras`.
+- Ela só **cria**: os tipos `ObraStatus` e `ObraFileKind`, as tabelas `obras` e `obra_files`, quatro índices
+  (`obras_organizationId_code_key` único, `obras_organizationId_status_idx`, `obra_files_organizationId_obraId_idx`,
+  `obra_files_organizationId_rdoId_idx`) e a chave `obra_files_obraId_fkey` (RESTRICT). Não mexe em nenhuma tabela que já
+  existe nem apaga nada. Conferir depois com `SELECT count(*) FROM obras;` (deve dar 0).
+- **Não** use `migrate deploy`.
+- Sem ela, só as telas de Obras falham (o resto do app não lê essas tabelas, e o módulo está em prévia).
+- **Depois do deploy:** preencher `PREVIEW_MODULES_ORG_IDS` no hPanel com os ids das empresas do grupo e reiniciar o
+  app. Vazia, o módulo não aparece para ninguém.
 
 ### E-mail: caixa de entrada por IMAP
 

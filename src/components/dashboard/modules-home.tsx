@@ -8,6 +8,7 @@ import {
   MessageCircle,
   Sparkles,
   CheckSquare,
+  HardHat,
   Boxes,
   Store,
   ArrowRight,
@@ -26,6 +27,7 @@ const ICONS: Record<string, LucideIcon> = {
   MessageCircle,
   Sparkles,
   CheckSquare,
+  HardHat,
 };
 
 /** Screens whose page is not at `/app/<screen>` (see components/app/app-nav.tsx). */

@@ -90,7 +90,7 @@ export async function ModulesGrid() {
         <h3 className="text-center text-sm font-semibold uppercase tracking-wide text-muted-foreground">{t("catalog")}</h3>
         <p className="mx-auto mt-2 max-w-xl text-center text-sm text-muted-foreground">{t("baseNote")}</p>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {MODULES.map((m) => {
+          {MODULES.filter((m) => !m.preview).map((m) => {
             const Icon = ICONS[m.icon] ?? Boxes;
             return (
               <div key={m.id} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">

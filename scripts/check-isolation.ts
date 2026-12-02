@@ -493,10 +493,47 @@ async function main() {
       "official WhatsApp conversation list scoped to org B excludes org A's",
     );
 
+    // 19) Obras and their files are tenant-scoped too; the same code may exist in two companies.
+    const obraA = await prisma.obra.create({
+      data: { organizationId: orgA.id, code: "0001/26", name: `ISO-OBRA-A-${stamp}` },
+    });
+    await prisma.obra.create({
+      data: { organizationId: orgB.id, code: "0001/26", name: `ISO-OBRA-B-${stamp}` },
+    });
+    await prisma.obraFile.create({
+      data: {
+        organizationId: orgA.id,
+        obraId: obraA.id,
+        kind: "DOCUMENT",
+        name: "a.pdf",
+        mime: "application/pdf",
+        size: 1,
+        url: "private:iso/a.pdf",
+      },
+    });
+    const obrasB = await prisma.obra.findMany({ where: { organizationId: orgB.id } });
+    assert(
+      obrasB.length === 1 && obrasB[0].name === `ISO-OBRA-B-${stamp}`,
+      "obra list scoped to org B excludes org A's obra (same code in both)",
+    );
+    const obraFilesB = await prisma.obraFile.findMany({ where: { organizationId: orgB.id } });
+    assert(obraFilesB.length === 0, "obra file list scoped to org B excludes org A's file");
+    const wrongObraUpdate = await prisma.obra.updateMany({
+      where: { id: obraA.id, organizationId: orgB.id },
+      data: { name: "HACKED" },
+    });
+    assert(wrongObraUpdate.count === 0, "updating org A's obra with org B filter affects 0 rows");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
     // org), so remove them explicitly before the orgs.
+    await prisma.obraFile.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    await prisma.obra.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
     // Cascades to whatsapp_cloud_conversations (and their messages).
     await prisma.whatsappCloudNumber.deleteMany({
       where: { organizationId: { in: created.orgs } },
