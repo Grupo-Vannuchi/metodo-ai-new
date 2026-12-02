@@ -7,6 +7,7 @@ import { CampaignEditForm } from "@/components/campaigns/campaign-edit-form";
 import { CloudCampaignRenameForm } from "@/components/campaigns/cloud-campaign-rename-form";
 import { type ChannelKey } from "@/lib/integrations/channels/meta";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function EditCampaignPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "campaigns", locale);
   const t = await getTranslations("campaigns");
 
   const data = await getCampaign(ctx.organizationId, id);

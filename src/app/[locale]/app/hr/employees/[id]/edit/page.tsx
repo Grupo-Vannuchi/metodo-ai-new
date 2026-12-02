@@ -5,6 +5,7 @@ import { employeeFormOptions, getEmployee } from "@/lib/queries/hr";
 import { EmployeeForm, type EmployeeFormDefaults } from "@/components/hr/employee-form";
 import { canLinkEmployeeLogins } from "@/lib/hr/permissions";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function EditEmployeePage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "hr", locale);
   const t = await getTranslations("hr");
 
   const [options, employee] = await Promise.all([

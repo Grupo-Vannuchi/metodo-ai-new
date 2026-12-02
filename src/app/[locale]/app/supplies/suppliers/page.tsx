@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { listSuppliers } from "@/lib/queries/suppliers";
 import { SuppliersManager } from "@/components/supplies/suppliers-manager";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ export default async function SuppliersPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.suppliers");
   const suppliers = await listSuppliers(ctx.organizationId);
 

@@ -14,6 +14,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { getSupplyIndicators } from "@/lib/queries/supply-indicators";
 import { resolveLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +65,7 @@ function Tile({
 export default async function SuppliesPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies");
   const tk = await getTranslations("supplies.kpi");
   const intlLocale = await getLocale();

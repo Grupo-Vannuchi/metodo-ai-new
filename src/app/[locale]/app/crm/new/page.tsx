@@ -8,6 +8,7 @@ import { listMembers } from "@/lib/queries/organizations";
 import { NewOpportunityForm } from "@/components/crm/new-opportunity-form";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export default async function NewOpportunityPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "crm", locale);
   const t = await getTranslations("crm.board");
 
   const { pipeline: pid, contactId, companyId } = await searchParams;

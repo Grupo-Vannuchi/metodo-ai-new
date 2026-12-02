@@ -21,6 +21,7 @@ import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
 import { needsOutcomeReason } from "@/lib/crm/opportunity-status";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,7 @@ export default async function OpportunityViewPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "crm", locale);
   const t = await getTranslations("crm.opportunity");
   const tf = await getTranslations("finance");
   const canFinance = hasFeatureByModules(ctx.modules, "finance");

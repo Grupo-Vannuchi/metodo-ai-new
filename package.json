@@ -38,6 +38,7 @@
     "check:group-add": "tsx scripts/check-whatsapp-group-add.ts",
     "check:group-add:e2e": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-whatsapp-group-add-e2e.ts",
     "check:devguard": "tsx scripts/check-whatsapp-dev-guard.ts",
+    "check:page-guards": "tsx scripts/check-page-guards.ts",
     "check:crm-matches": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-crm-matches.ts",
     "check:inbox-media": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-inbox-media-send.ts",
     "check:ratelimit": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-ratelimit.ts",

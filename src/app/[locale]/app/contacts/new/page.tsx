@@ -4,6 +4,7 @@ import { companyOptions } from "@/lib/queries/companies";
 import { ContactForm } from "@/components/crm/contact-form";
 import { emptyContactForm } from "@/lib/contact-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function NewContactPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "contacts", locale);
   const t = await getTranslations("crm.contacts");
 
   const companies = await companyOptions(ctx.organizationId);

@@ -5,6 +5,7 @@ import { getCompany } from "@/lib/queries/companies";
 import { CompanyForm } from "@/components/crm/company-form";
 import { companyToForm } from "@/lib/company-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function EditCompanyPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "companies", locale);
   const t = await getTranslations("crm.companies");
 
   const company = await getCompany(ctx.organizationId, id);

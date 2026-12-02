@@ -7,6 +7,7 @@ import { TaskDetail } from "@/components/tasks/task-detail";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function TaskViewPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "tasks", locale);
   const t = await getTranslations("tasks");
 
   const task = await getTask(ctx.organizationId, id);

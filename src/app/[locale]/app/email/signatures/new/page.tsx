@@ -5,12 +5,14 @@ import { MAX_SIGNATURES } from "@/lib/email-broadcast/signature";
 import { SignatureForm } from "@/components/email/signature-form";
 import { Link, redirect } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewEmailSignaturePage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "email", locale);
   const t = await getTranslations("emailBroadcast");
   const existing = await listEmailSignatures(ctx.organizationId);
   if (existing.length >= MAX_SIGNATURES) redirect({ href: "/app/email/signatures", locale });

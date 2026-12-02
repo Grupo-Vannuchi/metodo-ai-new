@@ -36,6 +36,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { LIMITS } from "@/config/limits";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,7 @@ export default async function EmailPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "email", locale);
   const t = await getTranslations("emailBroadcast");
   const format = await getFormatter();
   const microsoftEnabled = microsoftMailConfigured();

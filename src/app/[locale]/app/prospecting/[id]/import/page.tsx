@@ -5,6 +5,7 @@ import { listPipelinesWithStages } from "@/lib/queries/pipelines";
 import { productServiceOptions } from "@/lib/queries/crm";
 import { resolveLocale } from "@/i18n/routing";
 import { ImportForm } from "@/components/prospecting/import-form";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,7 @@ export default async function ImportProspectingPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
-  await requireScreen(ctx, "prospecting", locale);
-  await requireModule(ctx, "marketing", locale);
+  await guardArea(ctx, "prospecting", locale);
   // This page only sends leads to the CRM funnel (sendLeadsToFunnel checks the same).
   await requireScreen(ctx, "crm", locale);
   await requireModule(ctx, "crm", locale);

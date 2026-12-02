@@ -10,6 +10,7 @@ import { DuplicatesModal } from "@/components/crm/duplicates-modal";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export default async function CompaniesPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "companies", locale);
   const t = await getTranslations("crm.companies");
 
   const [{ columns }, dupes] = await Promise.all([

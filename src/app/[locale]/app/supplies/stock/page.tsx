@@ -9,6 +9,7 @@ import {
 } from "@/lib/queries/stock";
 import { StockClient } from "@/components/supplies/stock-client";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function StockPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.stock");
   const initialMove = (await searchParams)?.move ?? null;
 

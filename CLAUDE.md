@@ -59,6 +59,7 @@ Nunca consulte tabela de negócio sem esse filtro.
 
 - [src/config/modules.ts](src/config/modules.ts) — módulos, telas, features, preços (`hasModule`, `hasFeatureByModules`, `assertFeatureByModules`, `availableScreens`).
 - [src/config/screens.ts](src/config/screens.ts) — telas gateáveis. [src/lib/access.ts](src/lib/access.ts) resolve permissão por membro (`requireScreen`, `requireModule`).
+- [src/lib/page-guards.ts](src/lib/page-guards.ts) — a guarda de cada área (`guardArea`). **Toda página** chama ela logo depois do `requireOrgContext` e antes de ler dados: o layout **não** protege a página (`npm run check:page-guards`, guia 04).
 - [src/config/limits.ts](src/config/limits.ts) — limites globais (não existem mais planos).
 - Gating cross-módulo: o **server** resolve `hasModule(...)` e passa como prop pro client — nunca o inverso.
 - Desinstalar módulo = `OrganizationModule` vira `DORMANT`, **nunca apagar**.

@@ -10,6 +10,7 @@ import { Link } from "@/i18n/navigation";
 import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export default async function ClosedOpportunitiesPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "crm", locale);
   const t = await getTranslations("crm.closed");
   const to = await getTranslations("crm.opportunity");
   const tc = await getTranslations("crm.common");

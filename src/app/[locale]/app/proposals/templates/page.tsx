@@ -8,6 +8,7 @@ import { DeleteTemplateButton } from "@/components/proposals/delete-template-but
 import { UseTemplateButton } from "@/components/proposals/use-template-button";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function ProposalTemplatesPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "proposals", locale);
   const t = await getTranslations("proposalTemplates");
 
   const templates = await listProposalTemplates(ctx.organizationId);

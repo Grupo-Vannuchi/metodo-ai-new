@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { CHANNEL_META, type ChannelKey } from "@/lib/integrations/channels/meta";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function TemplatesPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "campaigns", locale);
   const t = await getTranslations("campaigns");
 
   const templates = await listTemplates(ctx.organizationId);

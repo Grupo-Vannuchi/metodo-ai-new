@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { getAsset, assetFormOptions } from "@/lib/queries/assets";
 import { AssetForm } from "@/components/supplies/asset-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function EditAssetPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const [asset, options] = await Promise.all([getAsset(ctx.organizationId, id), assetFormOptions(ctx.organizationId)]);
   if (!asset) notFound();
 

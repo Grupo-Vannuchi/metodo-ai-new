@@ -1,9 +1,7 @@
 import { requireOrgContext } from "@/lib/tenant";
-import { requireScreen } from "@/lib/access";
-import { hasFeatureByModules } from "@/config/modules";
 import { FinanceNav } from "@/components/finance/finance-nav";
-import { redirect } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 /** Guard for /app/finance: screen-access (template) + plan feature (PLUS+). */
 export default async function FinanceLayout({
@@ -15,10 +13,7 @@ export default async function FinanceLayout({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
-  await requireScreen(ctx, "finance", locale);
-  if (!hasFeatureByModules(ctx.modules, "finance")) {
-    redirect({ href: "/app/loja", locale });
-  }
+  await guardArea(ctx, "finance", locale);
 
   return (
     <div className="flex flex-col gap-6">

@@ -12,6 +12,7 @@ import { Link } from "@/i18n/navigation";
 import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ export default async function EmployeeDetailPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "hr", locale);
   const t = await getTranslations("hr");
 
   const [employee, documents, payments, timeOff] = await Promise.all([

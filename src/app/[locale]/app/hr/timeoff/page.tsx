@@ -9,6 +9,7 @@ import { TimeOffToolbar } from "@/components/hr/time-off-toolbar";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function TimeOffPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "hr", locale);
   const t = await getTranslations("hr");
 
   const sp = await searchParams;
