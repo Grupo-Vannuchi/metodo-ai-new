@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireOrgContext, hasRole } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { guardArea } from "@/lib/page-guards";
-import { getRdoView, rdoOptions } from "@/lib/queries/rdos";
+import { getRdoView, listRdoPhotos, rdoOptions } from "@/lib/queries/rdos";
 import { movesFrom } from "@/lib/obras/rdo-status";
 import { brasiliaDay } from "@/lib/obras/dates";
 import { RdoEditor } from "@/components/obras/rdo-editor";
@@ -21,8 +21,9 @@ export default async function RdoPage({
   const ctx = await requireOrgContext(locale);
   // Repeated from the layout on purpose (it does not decide whether this page renders).
   await guardArea(ctx, "obras", locale);
-  const [rdo, options] = await Promise.all([
+  const [rdo, photos, options] = await Promise.all([
     getRdoView(ctx.organizationId, id, rdoId),
+    listRdoPhotos(ctx.organizationId, id, rdoId),
     rdoOptions(ctx.organizationId, canUseScreen(ctx, "supplies")),
   ]);
   if (!rdo) notFound();
@@ -33,6 +34,7 @@ export default async function RdoPage({
       // A refresh after a conflict brings a newer version: remount with it (the local copy decides what to show).
       key={rdo.version}
       rdo={rdo}
+      photos={photos}
       options={options}
       moves={movesFrom(rdo.status, isAdmin)}
       canDelete={!rdo.submittedAt && (rdo.createdById === ctx.userId || isAdmin)}
