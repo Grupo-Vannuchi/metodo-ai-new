@@ -317,8 +317,11 @@ Ordem: apaga a linha no banco primeiro, os arquivos no armazenamento depois.
 - O servidor confere os **bytes iniciais** (JPEG, PNG ou WebP) para `kind = PHOTO`, não só o tipo declarado.
 - HEIC: se o canvas não decodificar, mostra o erro; o original nunca sobe.
 - `takenAt` vem do aparelho, à parte (a compressão apaga o EXIF).
-- Remover foto: só em `DRAFT`. Se o RDO **nunca foi aprovado**, apaga de verdade (linha e depois o arquivo); se já foi
-  aprovado alguma vez, só `deletedAt` (o snapshot continua apontando para ela).
+- Remover foto: só em `DRAFT`. A linha **sempre** fica, com `deletedAt` (o limite do mês conta as removidas, e a rota
+  de arquivo responde 404). O arquivo sai do armazenamento quando **nenhum snapshot de aprovação lista a foto**, e fica
+  quando algum lista. Excluir um RDO nunca enviado faz o mesmo com as fotos dele: linhas com `deletedAt` e `rdoId` nulo
+  (a chave `obra_files.rdoId → rdos` é RESTRICT), arquivos apagados. *(Ajustado no PR 2b, 02/12/2026: a versão
+  anterior mandava apagar a linha, o que tirava a foto da contagem do mês.)*
 
 **Clima.** Manhã, tarde e noite (claro, nublado, chuva, tempestade) + praticável, **preenchidos por quem faz o RDO**.
 O clima automático ficou fora: a API gratuita do Open-Meteo é só para uso não comercial (o nosso é comercial) e
@@ -376,8 +379,8 @@ avisa o autor, com o motivo.
 - Editar RDO fora de `DRAFT`: `locked`. Salvamento ou transição que outra pessoa já fez: `conflict`. Data futura ou
   data alterada depois do envio: `invalid`. RDO novo em obra concluída ou arquivada: `closed`. Excluir RDO já enviado:
   `locked`.
-- Upload acima do limite ou tipo não aceito (inclusive bytes que não batem com o tipo): `size`/`type`; foto além de 20
-  ou do limite do mês: `count`.
+- Upload acima do limite ou tipo não aceito (inclusive bytes que não batem com o tipo): `size`/`type`; foto além de 20:
+  `count`; além do limite do mês: `quota`.
 
 ## 10. Testes
 

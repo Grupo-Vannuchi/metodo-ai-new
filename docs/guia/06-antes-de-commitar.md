@@ -34,15 +34,18 @@ falha em português, conferindo que o texto de cada motivo de pausa e de falha, 
 banco nem rede. Rode sempre que mexer em `src/lib/email-broadcast/`.
 
 `npm run check:documents` ([scripts/check-documents.ts](../../scripts/check-documents.ts)) confere as páginas HTML que o
-app serve inteiras, a proposta e o holerite. Cobre:
+app serve inteiras, a proposta, o holerite e o RDO. Cobre:
 - o sanitizador de texto rico ([src/lib/proposals/sanitize.ts](../../src/lib/proposals/sanitize.ts)), que o e-mail em massa
   também usa: nenhuma marcação hostil sai executável, o HTML normal do editor fica como está, e rodar duas vezes não muda nada;
 - a `Content-Security-Policy` desses documentos ([src/lib/print-document.ts](../../src/lib/print-document.ts)): libera pelo
   hash só o script de impressão automática;
-- uma proposta renderizada com seções hostis: sai só com esse script.
+- uma proposta renderizada com seções hostis: sai só com esse script;
+- um RDO ([src/lib/obras/rdo-document.ts](../../src/lib/obras/rdo-document.ts)) com valores hostis no nome da obra, no
+  cliente, na função e nas atividades: sai com tudo escapado, só com esse script quando pede impressão e sem nenhum
+  quando não pede, e com as fotos apontando para a rota de arquivo privado da obra.
 
 Não usa banco, rede nem `.env`. Rode sempre que mexer no sanitizador, em `print-document.ts` ou nos renderizadores da
-proposta e do holerite.
+proposta, do holerite e do RDO.
 
 `npm run check:tasks` faz o mesmo para as regras puras do kanban de Tarefas
 ([src/lib/tasks/board-core.ts](../../src/lib/tasks/board-core.ts): distribuição inicial por data no
@@ -345,7 +348,10 @@ gravado numa coluna `@db.Date` (meia-noite UTC do dia) e a exibição sem pular 
 "0001/26" (o maior do ano + 1), a validação do formulário da obra e a vitrine de módulos: módulo em prévia só para as
 empresas liberadas e nunca dentro de um pacote (o "Completo" soma só os módulos prontos). Do RDO: os movimentos
 permitidos e quem faz cada um, a data futura recusada no dia de Brasília (o caso das 22h) e a validação (função ×
-quantidade, nunca um CPF; os limites de linhas). Rode sempre que mexer em `src/lib/obras/`,
+quantidade, nunca um CPF; os limites de linhas). Das fotos do RDO: o tipo pelos bytes iniciais (JPEG, PNG e WebP; GIF,
+HTML, WAV e assinatura cortada recusados), o tamanho na redução no aparelho (lado maior 1600 px, sem ampliar), a data
+do aparelho (só entre 2000 e amanhã) e o início do mês de Brasília (03:00 UTC do dia 1; às 23h30 de 30/11 em Brasília
+ainda é novembro), que o limite do mês usa. Rode sempre que mexer em `src/lib/obras/`,
 `src/lib/validations/obra.ts`, `src/lib/validations/rdo.ts` ou no registro de módulos.
 
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))

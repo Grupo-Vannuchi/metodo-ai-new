@@ -32,7 +32,7 @@ O MétodoAI **deixou de ser um SaaS de planos fixos** e virou uma **plataforma m
 | `ia` | Inteligência Artificial | — | Copiloto no sistema + agente que responde no WhatsApp |
 | `tasks` | Tarefas | tasks | To-do da equipe (grátis) |
 | `downloader` | Baixador | downloader | Baixa vídeos IG/X/YouTube por link (MVP, ver §7) |
-| `obras` | Obras | obras | Obras e documentos; o diário de obra (RDO) vem no próximo PR. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
+| `obras` | Obras | obras | Obras, documentos e o diário de obra (RDO) com fotos e PDF. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
 
 ---
 
@@ -237,7 +237,7 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
   `src/lib/tasks/board-core.ts` (`npm run check:tasks`).
 - **Prospecção:** Google Places com **chave do próprio cliente (BYO)**, assíncrona via QStash, descarte LGPD.
 - **Baixador (MVP frágil):** `src/lib/downloader/` — YouTube via `@distube/ytdl-core` (quebra quando o YouTube muda; atualizar a lib ajuda), X via endpoint de syndication, Instagram via `og:video` (só público). Download passa por `/api/downloader/fetch` (proxy com allowlist de host anti-SSRF, gateado por módulo). **Se o YouTube for crítico, migrar para `yt-dlp` numa VPS é o caminho estável.**
-- **Obras (em prévia):** tela `obras`; spec e planos em `docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md` e `docs/superpowers/plans/2026-12-01-obras-pr1.md` (roteiro de 8 etapas). Criar e editar obra é de OWNER/ADMIN (`src/app/actions/obras.ts`, que confere contra a empresa todo id novo do formulário); quem tem a tela vê todas as obras e envia documentos, sempre no armazenamento privado (`/api/obras/[id]/files`). Obra não se apaga: arquiva. Datas `@db.Date` são meia-noite UTC do dia de Brasília (`src/lib/obras/dates.ts`). Em prévia: `preview: true` em `modules.ts` + `PREVIEW_MODULES_ORG_IDS` (§6); quando a etapa estiver pronta para clientes, tira-se a flag. Teste puro: `npm run check:obras`. **RDO** (plano `docs/superpowers/plans/2026-12-02-obras-pr2a-rdo.md`): um por obra por dia de Brasília (`getOrCreateRdo`), salvo com versão (`saveRdo`), estados só por `src/lib/status/transition.ts` (histórico em `status_transitions`, snapshot na aprovação), avisos no sino, cópia local no aparelho até o servidor confirmar; fotos e PDF vêm no PR 2b.
+- **Obras (em prévia):** tela `obras`; spec e planos em `docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md` e `docs/superpowers/plans/2026-12-01-obras-pr1.md` (roteiro de 8 etapas). Criar e editar obra é de OWNER/ADMIN (`src/app/actions/obras.ts`, que confere contra a empresa todo id novo do formulário); quem tem a tela vê todas as obras e envia documentos, sempre no armazenamento privado (`/api/obras/[id]/files`). Obra não se apaga: arquiva. Datas `@db.Date` são meia-noite UTC do dia de Brasília (`src/lib/obras/dates.ts`). Em prévia: `preview: true` em `modules.ts` + `PREVIEW_MODULES_ORG_IDS` (§6); quando a etapa estiver pronta para clientes, tira-se a flag. Teste puro: `npm run check:obras`. **RDO** (plano `docs/superpowers/plans/2026-12-02-obras-pr2a-rdo.md`): um por obra por dia de Brasília (`getOrCreateRdo`), salvo com versão (`saveRdo`), estados só por `src/lib/status/transition.ts` (histórico em `status_transitions`, snapshot na aprovação), avisos no sino, cópia local no aparelho até o servidor confirmar; **fotos** do RDO (plano `docs/superpowers/plans/2026-12-02-obras-pr2b-rdo-fotos-pdf.md`): reduzidas no aparelho, até 20 ativas por RDO e `obraPhotosPerMonth` por empresa contando as removidas (a foto removida fica como linha com `deletedAt`; o arquivo só fica se um snapshot de aprovação a lista), tipo conferido pelos bytes, rota própria `POST /api/obras/[id]/rdo/[rdoId]/photos`; **PDF** do RDO em `/api/obras/[id]/rdo/[rdoId]/document` (`?format=pdf` abre a impressão).
 
 ---
 
@@ -445,6 +445,20 @@ tabela ou coluna nova direto no Supabase.
   já existe nem apaga nada. Conferir num editor separado com `SELECT count(*) FROM rdos;` (deve dar 0).
 - **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
 - Sem ela, só a aba RDO e as telas de RDO falham (o módulo está em prévia).
+- **Aplicada no Supabase em 02/12/2026** pelo SQL Editor (BEGIN/COMMIT), conferida com `SELECT count(*) FROM rdos;`.
+
+**Antes do merge da branch `feature/obras-rdo-fotos` (módulo Obras, PR 2b: fotos e PDF do RDO):**
+- Num editor do SQL Editor, conferir antes `SELECT count(*) FROM obra_files WHERE "rdoId" IS NOT NULL;` (deve dar 0:
+  nenhuma linha aponta para um RDO ainda, então a chave entra sem conflito).
+- Aplicar `prisma/migrations/20261202170505_obras_rdo_photos/migration.sql` num editor vazio: `BEGIN;`, o arquivo
+  inteiro e `COMMIT;` (guia 07).
+- Ela só acrescenta a chave `obra_files_rdoId_fkey` (`obra_files.rdoId` → `rdos.id`, RESTRICT). Não cria nem apaga
+  tabela. Conferir num editor separado com
+  `SELECT conname FROM pg_constraint WHERE conname = 'obra_files_rdoId_fkey';` (1 linha) e pôr o label
+  `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- Sem ela, o app funciona igual: o Prisma lê a relação sem a chave, que é só proteção a mais (um RDO não some com
+  fotos penduradas).
 
 ### E-mail: caixa de entrada por IMAP
 
