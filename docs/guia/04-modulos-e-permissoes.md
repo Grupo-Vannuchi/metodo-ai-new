@@ -255,6 +255,16 @@ a uma tela, decida em quais telas a lista de tarefas deve aparecer.
   ligaria de novo. Salvar a ficha sem mudar o vínculo vale para todos com a tela; o MEMBER vê o campo
   só para leitura.
 
+**Obras** (tela `obras`, módulo em prévia). O layout de `/app/obras` e **cada página** chamam `requireScreen` +
+`requireModule`: o layout não roda de novo na navegação nem decide se a página renderiza (documentação do Next,
+"Layouts and auth checks"). Quem tem a tela vê todas as obras da empresa e envia documentos. Criar e editar obra
+(`createObra`, `updateObra` em [src/app/actions/obras.ts](../../src/app/actions/obras.ts)) pede OWNER/ADMIN
+(`forbidden`); excluir documento é de quem o enviou ou de OWNER/ADMIN. Obra não se apaga: arquiva
+(`status = ARCHIVED`). Todo id novo do formulário é conferido contra a empresa (cliente, contato e oportunidade
+pelo `tenantDb`; responsável técnico e encarregado como membros), e um id que a obra já tem passa na edição, para
+um responsável que saiu da empresa não travar a obra. O valor do contrato só aparece para OWNER/ADMIN ou para quem
+tem a tela `finance`.
+
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
 o inverso. Real, em

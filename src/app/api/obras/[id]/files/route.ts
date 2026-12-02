@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
-import { putPrivate } from "@/lib/storage/blob";
+import { deleteMedia, putPrivate } from "@/lib/storage/blob";
 import { canUseScreen } from "@/lib/access";
 import { declaredTooLarge } from "@/lib/http/upload-size";
 
@@ -63,8 +63,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const safeName = (file.name || "documento").replace(/[^\w.\-]+/g, "_").slice(0, 120) || "documento";
   const key = `obras/${id}/${randomUUID()}-${safeName}`;
 
+  let storedRef: string | null = null;
   try {
     const stored = await putPrivate(key, buffer, mime);
+    storedRef = stored.ref;
     const document = await db.obraFile.create({
       data: {
         organizationId: ctx.organizationId,
@@ -81,6 +83,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     revalidatePath(`/app/obras/${id}`);
     return Response.json({ ok: true, document });
   } catch (error) {
+    // The row failed after the file was stored: remove the file so it is not left orphaned in storage.
+    if (storedRef) await deleteMedia(storedRef).catch(() => {});
     console.error("[obras] upload failed", error);
     return Response.json({ ok: false, error: "unknown" }, { status: 500 });
   }

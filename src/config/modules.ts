@@ -198,8 +198,6 @@ export const MODULE_BY_ID: Record<ModuleId, ModuleDef> = Object.fromEntries(
   MODULES.map((m) => [m.id, m]),
 ) as Record<ModuleId, ModuleDef>;
 
-export const ALL_MODULE_IDS: ModuleId[] = MODULES.map((m) => m.id);
-
 /** feature → the module that unlocks it (built from MODULES[].unlocks). */
 export const FEATURE_MODULE: Partial<Record<Feature, ModuleId>> = Object.fromEntries(
   MODULES.flatMap((m) => m.unlocks.map((f) => [f, m.id])),
