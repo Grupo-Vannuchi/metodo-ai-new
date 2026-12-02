@@ -256,12 +256,29 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 ### Migrações (Supabase) — processo MANUAL
 Nunca rode `prisma migrate dev`, `migrate deploy` ou `migrate reset` contra produção: a tabela
 `_prisma_migrations` do Supabase não tem o histórico completo, então o Prisma toma por pendentes
-migrations já aplicadas e tenta rodá-las de novo. As migrations são aplicadas manualmente, uma a uma:
-```bash
-# com DATABASE_URL apontando pro Supabase:
-npx prisma db execute --file prisma/migrations/<nome>/migration.sql --schema prisma/schema.prisma
-npx prisma migrate resolve --applied <nome>
-```
+migrations já aplicadas e tenta rodá-las de novo. As migrations são aplicadas à mão, uma a uma, **antes do merge**
+do PR que as traz. O passo a passo está no [guia 07](docs/guia/07-como-trabalhamos.md) ("Mudou o banco?"). Em resumo:
+
+- **Caminho principal: o SQL Editor do Supabase.** Num editor vazio, `BEGIN;`, o `migration.sql` inteiro e `COMMIT;`,
+  e Run: tudo ou nada. Confira num editor **separado** com um `SELECT` na tabela ou coluna nova. Exceção: migration
+  com `ALTER TYPE … ADD VALUE` (valor novo de enum) roda sem o `BEGIN`/`COMMIT`: o valor novo não pode ser usado na
+  mesma transação.
+- **Pelo terminal**, só com as **duas** variáveis apontando para o Supabase. O schema tem
+  `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: trocar só a `DATABASE_URL` manda o
+  comando, em silêncio, para a `DIRECT_URL` do `.env` local, o banco do seu computador (aconteceu em 02/12/2026, sem
+  dano). O `Read-Host` deixa a senha fora do histórico do PowerShell, e o `prisma.cmd` passa pela política de execução
+  do Windows, que bloqueia o `npx.ps1`:
+  ```powershell
+  $env:DATABASE_URL = Read-Host "URL do Supabase (pooler)"
+  $env:DIRECT_URL = Read-Host "URL do Supabase (conexão direta, porta 5432)"
+  ([uri]$env:DATABASE_URL).Host; ([uri]$env:DIRECT_URL).Host   # PARE se algum for localhost
+  .\node_modules\.bin\prisma.cmd db execute --file prisma/migrations/<pasta>/migration.sql --schema prisma/schema.prisma
+  .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta>   # opcional: só registro
+  Remove-Item Env:DATABASE_URL, Env:DIRECT_URL
+  ```
+- O `migrate resolve --applied` é **opcional**: só registra na `_prisma_migrations`, que a produção não usa (ela nunca
+  roda `migrate deploy`).
+
 **Trava no GitHub (desde 27/11/2026):** um PR que muda `prisma/migrations/` só fica com o check
 `migration-aplicada` verde depois de receber o label `migration-aplicada`, que se põe quando a
 migration já foi aplicada e conferida no Supabase (guia 07). Migration que precisa entrar **depois**
