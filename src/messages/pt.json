@@ -3463,6 +3463,9 @@
     "mute": "Silenciar som",
     "unmute": "Ativar som",
     "kind": {
+      "RDO_SUBMITTED": "{actor} enviou um RDO para aprovação",
+      "RDO_RETURNED": "{actor} devolveu um RDO: {name}",
+      "RDO_REOPENED": "{actor} reabriu um RDO: {name}",
       "TASK_OVERDUE": "{count, plural, one {# tarefa atrasada} other {# tarefas atrasadas}}",
       "TASK_TODAY": "{count, plural, one {# tarefa para hoje} other {# tarefas para hoje}}",
       "TASK_REMINDER": "{count, plural, one {# lembrete de tarefa} other {# lembretes de tarefa}}",
@@ -4375,6 +4378,7 @@
     "filterAllPeople": "Todos os responsáveis",
     "statusFilter": {
       "CURRENT": "Não arquivadas",
+      "AWAITING": "Aguardando aprovação",
       "ACTIVE": "Em andamento",
       "PAUSED": "Paralisadas",
       "DONE": "Concluídas",
@@ -4399,11 +4403,17 @@
     "tabs": {
       "label": "Seções da obra",
       "geral": "Geral",
+      "rdo": "RDO",
       "documentos": "Documentos"
     },
     "general": {
       "daysElapsed": "Dias decorridos",
       "notStarted": "Não iniciada",
+      "rdoTotal": "RDOs",
+      "rdoAwaiting": "Aguardando aprovação",
+      "rdoLabor": "Efetivo (último · média de 7)",
+      "rdoLaborValue": "{last} · {avg}",
+      "rdoLast": "Último RDO: {day}",
       "client": "Cliente",
       "contact": "Contato",
       "technicalLead": "Responsável técnico",
@@ -4452,6 +4462,125 @@
       "cancel": "Cancelar",
       "save": "Salvar",
       "create": "Criar obra"
+    },
+    "rdo": {
+      "empty": "Nenhum RDO ainda. Comece pelo RDO de hoje.",
+      "numberDay": "RDO nº {number} · {day}",
+      "laborCount": "{count, plural, =0 {sem mão de obra} one {# pessoa} other {# pessoas}}",
+      "by": "por {name}",
+      "status": {
+        "DRAFT": "Rascunho",
+        "SUBMITTED": "Aguardando aprovação",
+        "APPROVED": "Aprovado"
+      },
+      "closedHint": "Obra concluída ou arquivada: não recebe RDO novo.",
+      "today": "RDO de hoje",
+      "otherDay": "RDO de outro dia",
+      "open": "Abrir",
+      "title": "RDO nº {number}",
+      "save": {
+        "saved": "Tudo salvo.",
+        "pending": "Alterações a salvar…",
+        "saving": "Salvando…",
+        "offline": "Sem conexão: suas mudanças estão guardadas neste aparelho.",
+        "error": "Não foi possível salvar. Confira os campos.",
+        "conflict": "Salvamento pausado: escolha uma opção acima."
+      },
+      "sentBy": "Enviado por {name}",
+      "approvedBy": "aprovado por {name} em {day}",
+      "conflict": {
+        "title": "Alguém editou este RDO. Há alterações suas não enviadas.",
+        "see": "Ver a versão nova",
+        "reapply": "Reaplicar as minhas",
+        "discard": "Descartar as minhas",
+        "discardConfirm": "Descartar as alterações que não foram enviadas? Elas não voltam.",
+        "mine": "Minhas alterações (para copiar)"
+      },
+      "section": {
+        "day": "Dia e horário",
+        "weather": "Clima",
+        "labor": "Mão de obra",
+        "equipment": "Equipamentos",
+        "notes": "Atividades e registros"
+      },
+      "date": "Data",
+      "workStart": "Início do expediente",
+      "workEnd": "Fim do expediente",
+      "productiveHours": "Horas produtivas",
+      "period": {
+        "morning": "Manhã",
+        "afternoon": "Tarde",
+        "night": "Noite"
+      },
+      "weatherLabel": "clima",
+      "weather": {
+        "CLEAR": "Claro",
+        "CLOUDY": "Nublado",
+        "RAIN": "Chuva",
+        "STORM": "Tempestade"
+      },
+      "workable": "Praticável",
+      "yes": "sim",
+      "no": "não",
+      "labor": {
+        "hint": "Registre função e quantidade, não nomes de pessoas. Não é controle de ponto.",
+        "role": "Função (ex.: pedreiro)",
+        "company": "Empresa",
+        "ownOrOther": "Própria ou outra",
+        "add": "Adicionar função"
+      },
+      "quantity": "Quantidade",
+      "remove": "Remover",
+      "copy": {
+        "button": "Copiar do dia anterior",
+        "none": "Não há RDO anterior nesta obra.",
+        "confirm": "Substituir a mão de obra e os equipamentos pelos do RDO de {day}?"
+      },
+      "equipment": {
+        "asset": "Ativo",
+        "other": "Outro equipamento",
+        "name": "Equipamento",
+        "hours": "Horas",
+        "add": "Adicionar equipamento"
+      },
+      "text": {
+        "activitiesDone": "Atividades executadas",
+        "activitiesStopped": "Atividades paralisadas",
+        "materialsReceived": "Materiais recebidos",
+        "materialsUsed": "Materiais utilizados",
+        "visits": "Visitas",
+        "comments": "Comentários"
+      },
+      "history": {
+        "title": "Histórico",
+        "line": "{when} · {from} → {to} · {name}",
+        "reason": "Motivo: {note}"
+      },
+      "move": {
+        "submit": "Enviar para aprovação",
+        "approve": "Aprovar",
+        "return": "Devolver",
+        "reopen": "Reabrir"
+      },
+      "confirm": {
+        "submit": "Enviar este RDO para aprovação? Depois de enviado, ele só volta a ser editado se for devolvido.",
+        "approve": "Aprovar este RDO? A versão aprovada fica guardada no histórico."
+      },
+      "reason": "Motivo (quem preencheu vai receber)",
+      "saveFirst": "Ainda há alterações sendo salvas. Tente de novo em alguns segundos.",
+      "delete": "Excluir RDO",
+      "deleteConfirm": "Excluir este RDO? Só um RDO nunca enviado pode ser excluído.",
+      "error": {
+        "unauthorized": "Você não tem acesso às obras.",
+        "forbidden": "Só administradores aprovam, devolvem e reabrem RDO, e só o autor ou um administrador exclui.",
+        "invalid": "Confira os campos (a data não pode ser futura, e a função não pode ter nomes ou CPF).",
+        "not_found": "RDO ou obra não encontrado.",
+        "closed": "Esta obra está concluída ou arquivada e não recebe RDO novo.",
+        "locked": "Este RDO não está mais em rascunho. A página foi atualizada.",
+        "conflict": "Alguém mudou este RDO antes de você. Atualize a página.",
+        "duplicate": "Já existe um RDO desta obra nesse dia.",
+        "unknown": "Não foi possível concluir agora. Tente de novo."
+      }
     },
     "documents": {
       "title": "Documentos",

@@ -237,7 +237,7 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
   `src/lib/tasks/board-core.ts` (`npm run check:tasks`).
 - **Prospecção:** Google Places com **chave do próprio cliente (BYO)**, assíncrona via QStash, descarte LGPD.
 - **Baixador (MVP frágil):** `src/lib/downloader/` — YouTube via `@distube/ytdl-core` (quebra quando o YouTube muda; atualizar a lib ajuda), X via endpoint de syndication, Instagram via `og:video` (só público). Download passa por `/api/downloader/fetch` (proxy com allowlist de host anti-SSRF, gateado por módulo). **Se o YouTube for crítico, migrar para `yt-dlp` numa VPS é o caminho estável.**
-- **Obras (em prévia):** tela `obras`; spec e planos em `docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md` e `docs/superpowers/plans/2026-12-01-obras-pr1.md` (roteiro de 8 etapas). Criar e editar obra é de OWNER/ADMIN (`src/app/actions/obras.ts`, que confere contra a empresa todo id novo do formulário); quem tem a tela vê todas as obras e envia documentos, sempre no armazenamento privado (`/api/obras/[id]/files`). Obra não se apaga: arquiva. Datas `@db.Date` são meia-noite UTC do dia de Brasília (`src/lib/obras/dates.ts`). Em prévia: `preview: true` em `modules.ts` + `PREVIEW_MODULES_ORG_IDS` (§6); quando a etapa estiver pronta para clientes, tira-se a flag. Teste puro: `npm run check:obras`.
+- **Obras (em prévia):** tela `obras`; spec e planos em `docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md` e `docs/superpowers/plans/2026-12-01-obras-pr1.md` (roteiro de 8 etapas). Criar e editar obra é de OWNER/ADMIN (`src/app/actions/obras.ts`, que confere contra a empresa todo id novo do formulário); quem tem a tela vê todas as obras e envia documentos, sempre no armazenamento privado (`/api/obras/[id]/files`). Obra não se apaga: arquiva. Datas `@db.Date` são meia-noite UTC do dia de Brasília (`src/lib/obras/dates.ts`). Em prévia: `preview: true` em `modules.ts` + `PREVIEW_MODULES_ORG_IDS` (§6); quando a etapa estiver pronta para clientes, tira-se a flag. Teste puro: `npm run check:obras`. **RDO** (plano `docs/superpowers/plans/2026-12-02-obras-pr2a-rdo.md`): um por obra por dia de Brasília (`getOrCreateRdo`), salvo com versão (`saveRdo`), estados só por `src/lib/status/transition.ts` (histórico em `status_transitions`, snapshot na aprovação), avisos no sino, cópia local no aparelho até o servidor confirmar; fotos e PDF vêm no PR 2b.
 
 ---
 
@@ -433,6 +433,18 @@ tabela ou coluna nova direto no Supabase.
 - Sem ela, só as telas de Obras falham (o resto do app não lê essas tabelas, e o módulo está em prévia).
 - **Depois do deploy:** preencher `PREVIEW_MODULES_ORG_IDS` no hPanel com os ids das empresas do grupo e reiniciar o
   app. Vazia, o módulo não aparece para ninguém.
+- **Aplicada no Supabase em 02/12/2026** pelo SQL Editor (BEGIN/COMMIT), conferida com `SELECT count(*) FROM obras;`.
+
+**Antes do merge da branch `feature/obras-rdo` (módulo Obras, PR 2a: RDO):**
+- Aplicar no Supabase `prisma/migrations/20261202144646_obras_rdo/migration.sql` pelo **SQL Editor**: num editor vazio,
+  `BEGIN;`, o arquivo inteiro e `COMMIT;` (guia 07). Ela não tem `ALTER TYPE … ADD VALUE`, então vai inteira na
+  transação.
+- Ela só **cria**: os tipos `RdoStatus` e `RdoWeather`, as tabelas `rdos`, `rdo_labor`, `rdo_equipment` e
+  `status_transitions`, os índices (com os únicos `rdos_obraId_number_key` e `rdos_obraId_date_key`) e as chaves das
+  tabelas novas (`rdos` → `obras` RESTRICT; `rdo_labor` e `rdo_equipment` → `rdos` CASCADE). Não mexe em tabela que
+  já existe nem apaga nada. Conferir num editor separado com `SELECT count(*) FROM rdos;` (deve dar 0).
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- Sem ela, só a aba RDO e as telas de RDO falham (o módulo está em prévia).
 
 ### E-mail: caixa de entrada por IMAP
 

@@ -24,6 +24,7 @@ export const AREA_GUARDS = {
   email: { screen: "email", module: "marketing" },
   finance: { screen: "finance", module: "finance" },
   hr: { screen: "hr", module: "hr" },
+  obras: { screen: "obras", module: "obras" },
   proposals: { screen: "proposals", module: "crm" },
   prospecting: { screen: "prospecting", module: "marketing" },
   supplies: { screen: "supplies", module: "supplies" },

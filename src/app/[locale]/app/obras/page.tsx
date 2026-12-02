@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Plus } from "lucide-react";
 import { requireOrgContext, hasRole } from "@/lib/tenant";
-import { requireModule, requireScreen } from "@/lib/access";
+import { guardArea } from "@/lib/page-guards";
 import { listObras, obraFilterOptions } from "@/lib/queries/obras";
 import { OBRA_STATUS_FILTERS, type ObraStatusFilter } from "@/lib/validations/obra";
 import { formatDay } from "@/lib/obras/dates";
@@ -25,8 +25,7 @@ export default async function ObrasPage({
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
   // Repeated from the layout on purpose (it does not decide whether this page renders).
-  await requireScreen(ctx, "obras", locale);
-  await requireModule(ctx, "obras", locale);
+  await guardArea(ctx, "obras", locale);
   const t = await getTranslations("obras");
 
   const sp = await searchParams;

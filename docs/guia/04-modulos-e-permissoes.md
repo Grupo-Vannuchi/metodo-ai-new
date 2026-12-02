@@ -266,8 +266,8 @@ a uma tela, decida em quais telas a lista de tarefas deve aparecer.
   ligaria de novo. Salvar a ficha sem mudar o vínculo vale para todos com a tela; o MEMBER vê o campo
   só para leitura.
 
-**Obras** (tela `obras`, módulo em prévia). O layout de `/app/obras` e **cada página** chamam `requireScreen` +
-`requireModule`: o layout não roda de novo na navegação nem decide se a página renderiza (documentação do Next,
+**Obras** (tela `obras`, módulo em prévia). O layout de `/app/obras` e **cada página** chamam
+`guardArea(ctx, "obras", locale)`: o layout não roda de novo na navegação nem decide se a página renderiza (documentação do Next,
 "Layouts and auth checks"). Quem tem a tela vê todas as obras da empresa e envia documentos. Criar e editar obra
 (`createObra`, `updateObra` em [src/app/actions/obras.ts](../../src/app/actions/obras.ts)) pede OWNER/ADMIN
 (`forbidden`); excluir documento é de quem o enviou ou de OWNER/ADMIN. Obra não se apaga: arquiva
@@ -275,6 +275,15 @@ a uma tela, decida em quais telas a lista de tarefas deve aparecer.
 pelo `tenantDb`; responsável técnico e encarregado como membros), e um id que a obra já tem passa na edição, para
 um responsável que saiu da empresa não travar a obra. O valor do contrato só aparece para OWNER/ADMIN ou para quem
 tem a tela `finance`.
+
+**RDO** ([src/app/actions/rdo.ts](../../src/app/actions/rdo.ts)). Quem tem a tela `obras` abre o RDO do dia, edita o
+rascunho, envia e exclui o que nunca foi enviado (o próprio; OWNER/ADMIN excluem qualquer um). Aprovar, devolver e
+reabrir pedem OWNER/ADMIN (`forbidden`); devolver e reabrir pedem motivo. Os movimentos permitidos ficam em
+[src/lib/obras/rdo-status.ts](../../src/lib/obras/rdo-status.ts), e toda mudança de status passa por
+[src/lib/status/transition.ts](../../src/lib/status/transition.ts): `updateMany` condicional (status de origem e, no
+envio, a versão vista), `version + 1` e a linha do `StatusTransition` na mesma transação; na aprovação, o snapshot
+do conteúdo. Salvar também exige a versão (`conflict` quando outra pessoa salvou antes). Os avisos não vão para quem
+agiu. As opções de fornecedor e de ativo só aparecem para quem tem a tela `supplies`.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca

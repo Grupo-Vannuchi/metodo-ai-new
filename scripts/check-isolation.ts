@@ -524,10 +524,43 @@ async function main() {
     });
     assert(wrongObraUpdate.count === 0, "updating org A's obra with org B filter affects 0 rows");
 
+    // 20) RDOs, their lines and the status history are tenant-scoped too.
+    const rdoA = await prisma.rdo.create({
+      data: { organizationId: orgA.id, obraId: obraA.id, number: 1, date: new Date("2026-12-01T00:00:00Z") },
+    });
+    await prisma.rdoLabor.create({ data: { organizationId: orgA.id, rdoId: rdoA.id, role: "Pedreiro", quantity: 3 } });
+    await prisma.rdoEquipment.create({
+      data: { organizationId: orgA.id, rdoId: rdoA.id, name: "Betoneira", quantity: 1 },
+    });
+    await prisma.statusTransition.create({
+      data: { organizationId: orgA.id, entity: "Rdo", entityId: rdoA.id, from: "DRAFT", to: "SUBMITTED" },
+    });
+    const rdoCounts: [string, number][] = [
+      ["RDO", await prisma.rdo.count({ where: { organizationId: orgB.id } })],
+      ["RDO labor", await prisma.rdoLabor.count({ where: { organizationId: orgB.id } })],
+      ["RDO equipment", await prisma.rdoEquipment.count({ where: { organizationId: orgB.id } })],
+      ["status transition", await prisma.statusTransition.count({ where: { organizationId: orgB.id } })],
+    ];
+    for (const [label, count] of rdoCounts) {
+      assert(count === 0, `${label} list scoped to org B excludes org A's rows`);
+    }
+    const wrongRdo = await prisma.rdo.updateMany({
+      where: { id: rdoA.id, organizationId: orgB.id },
+      data: { status: "APPROVED" },
+    });
+    assert(wrongRdo.count === 0, "approving org A's RDO with org B filter affects 0 rows");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
     // org), so remove them explicitly before the orgs.
+    await prisma.statusTransition.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    // RDO lines go with their RDO (onDelete: Cascade).
+    await prisma.rdo.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
     await prisma.obraFile.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });

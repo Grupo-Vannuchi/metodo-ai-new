@@ -1,7 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { requireOrgContext, hasRole } from "@/lib/tenant";
-import { requireModule, requireScreen } from "@/lib/access";
+import { guardArea } from "@/lib/page-guards";
 import { getObra, obraFormOptions } from "@/lib/queries/obras";
 import { dateToDay } from "@/lib/obras/dates";
 import type { ObraFormValues } from "@/lib/validations/obra";
@@ -16,8 +16,7 @@ export default async function EditObraPage({ params }: { params: Promise<{ local
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
-  await requireScreen(ctx, "obras", locale);
-  await requireModule(ctx, "obras", locale);
+  await guardArea(ctx, "obras", locale);
   if (!hasRole(ctx.role, "ADMIN")) redirect({ href: `/app/obras/${id}`, locale });
   const t = await getTranslations("obras");
   const [obra, options] = await Promise.all([getObra(ctx.organizationId, id), obraFormOptions(ctx.organizationId)]);

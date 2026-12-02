@@ -4,8 +4,9 @@ import { isDay } from "@/lib/obras/dates";
 export const OBRA_STATUSES = ["ACTIVE", "PAUSED", "DONE", "ARCHIVED"] as const;
 export type ObraStatusKey = (typeof OBRA_STATUSES)[number];
 
-/** List filter. CURRENT (the default) = everything but ARCHIVED. */
-export const OBRA_STATUS_FILTERS = ["CURRENT", "ACTIVE", "PAUSED", "DONE", "ARCHIVED", "ALL"] as const;
+/** List filter. CURRENT (the default) = everything but ARCHIVED; AWAITING = not archived, with an RDO waiting for
+ * approval (the boss queue). */
+export const OBRA_STATUS_FILTERS = ["CURRENT", "AWAITING", "ACTIVE", "PAUSED", "DONE", "ARCHIVED", "ALL"] as const;
 export type ObraStatusFilter = (typeof OBRA_STATUS_FILTERS)[number];
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;

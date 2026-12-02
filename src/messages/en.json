@@ -3463,6 +3463,9 @@
     "mute": "Mute sound",
     "unmute": "Unmute sound",
     "kind": {
+      "RDO_SUBMITTED": "{actor} submitted a daily report for approval",
+      "RDO_RETURNED": "{actor} returned a daily report: {name}",
+      "RDO_REOPENED": "{actor} reopened a daily report: {name}",
       "TASK_OVERDUE": "{count, plural, one {# overdue task} other {# overdue tasks}}",
       "TASK_TODAY": "{count, plural, one {# task due today} other {# tasks due today}}",
       "TASK_REMINDER": "{count, plural, one {# task reminder} other {# task reminders}}",
@@ -4375,6 +4378,7 @@
     "filterAllPeople": "Everyone in charge",
     "statusFilter": {
       "CURRENT": "Not archived",
+      "AWAITING": "Awaiting approval",
       "ACTIVE": "In progress",
       "PAUSED": "On hold",
       "DONE": "Completed",
@@ -4399,11 +4403,17 @@
     "tabs": {
       "label": "Site sections",
       "geral": "Overview",
+      "rdo": "Daily reports",
       "documentos": "Documents"
     },
     "general": {
       "daysElapsed": "Days elapsed",
       "notStarted": "Not started",
+      "rdoTotal": "Daily reports",
+      "rdoAwaiting": "Awaiting approval",
+      "rdoLabor": "Workforce (last · 7-report average)",
+      "rdoLaborValue": "{last} · {avg}",
+      "rdoLast": "Last report: {day}",
       "client": "Client",
       "contact": "Contact",
       "technicalLead": "Technical lead",
@@ -4452,6 +4462,125 @@
       "cancel": "Cancel",
       "save": "Save",
       "create": "Create site"
+    },
+    "rdo": {
+      "empty": "No daily reports yet. Start with today's.",
+      "numberDay": "Report #{number} · {day}",
+      "laborCount": "{count, plural, =0 {no labor} one {# person} other {# people}}",
+      "by": "by {name}",
+      "status": {
+        "DRAFT": "Draft",
+        "SUBMITTED": "Awaiting approval",
+        "APPROVED": "Approved"
+      },
+      "closedHint": "Completed or archived site: no new daily reports.",
+      "today": "Today's report",
+      "otherDay": "Report for another day",
+      "open": "Open",
+      "title": "Daily report #{number}",
+      "save": {
+        "saved": "All saved.",
+        "pending": "Changes to save…",
+        "saving": "Saving…",
+        "offline": "No connection: your changes are kept on this device.",
+        "error": "Could not save. Check the fields.",
+        "conflict": "Saving paused: pick an option above."
+      },
+      "sentBy": "Submitted by {name}",
+      "approvedBy": "approved by {name} on {day}",
+      "conflict": {
+        "title": "Someone edited this report. You have changes that were not sent.",
+        "see": "See the new version",
+        "reapply": "Reapply mine",
+        "discard": "Discard mine",
+        "discardConfirm": "Discard the changes that were not sent? They cannot be recovered.",
+        "mine": "My changes (to copy)"
+      },
+      "section": {
+        "day": "Day and hours",
+        "weather": "Weather",
+        "labor": "Labor",
+        "equipment": "Equipment",
+        "notes": "Activities and records"
+      },
+      "date": "Date",
+      "workStart": "Workday start",
+      "workEnd": "Workday end",
+      "productiveHours": "Productive hours",
+      "period": {
+        "morning": "Morning",
+        "afternoon": "Afternoon",
+        "night": "Night"
+      },
+      "weatherLabel": "weather",
+      "weather": {
+        "CLEAR": "Clear",
+        "CLOUDY": "Cloudy",
+        "RAIN": "Rain",
+        "STORM": "Storm"
+      },
+      "workable": "Workable",
+      "yes": "yes",
+      "no": "no",
+      "labor": {
+        "hint": "Record function and quantity, not people's names. This is not a time clock.",
+        "role": "Function (e.g. bricklayer)",
+        "company": "Company",
+        "ownOrOther": "Own or other",
+        "add": "Add function"
+      },
+      "quantity": "Quantity",
+      "remove": "Remove",
+      "copy": {
+        "button": "Copy from the previous day",
+        "none": "There is no earlier report for this site.",
+        "confirm": "Replace the labor and equipment with those of the report of {day}?"
+      },
+      "equipment": {
+        "asset": "Asset",
+        "other": "Other equipment",
+        "name": "Equipment",
+        "hours": "Hours",
+        "add": "Add equipment"
+      },
+      "text": {
+        "activitiesDone": "Activities done",
+        "activitiesStopped": "Activities stopped",
+        "materialsReceived": "Materials received",
+        "materialsUsed": "Materials used",
+        "visits": "Visits",
+        "comments": "Comments"
+      },
+      "history": {
+        "title": "History",
+        "line": "{when} · {from} → {to} · {name}",
+        "reason": "Reason: {note}"
+      },
+      "move": {
+        "submit": "Submit for approval",
+        "approve": "Approve",
+        "return": "Return",
+        "reopen": "Reopen"
+      },
+      "confirm": {
+        "submit": "Submit this report for approval? Once submitted, it is edited again only if returned.",
+        "approve": "Approve this report? The approved version is kept in the history."
+      },
+      "reason": "Reason (the author will receive it)",
+      "saveFirst": "Changes are still being saved. Try again in a few seconds.",
+      "delete": "Delete report",
+      "deleteConfirm": "Delete this report? Only a report that was never submitted can be deleted.",
+      "error": {
+        "unauthorized": "You don't have access to construction sites.",
+        "forbidden": "Only administrators approve, return and reopen reports, and only the author or an administrator deletes.",
+        "invalid": "Check the fields (the date cannot be in the future, and the function cannot carry names or CPF).",
+        "not_found": "Report or site not found.",
+        "closed": "This site is completed or archived and takes no new reports.",
+        "locked": "This report is no longer a draft. The page was refreshed.",
+        "conflict": "Someone changed this report before you. Refresh the page.",
+        "duplicate": "This site already has a report for that day.",
+        "unknown": "Could not finish right now. Try again."
+      }
     },
     "documents": {
       "title": "Documents",

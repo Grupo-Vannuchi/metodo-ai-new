@@ -22,7 +22,7 @@ export type ObraRow = {
 const present = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => Boolean(id)))];
 
 /** userId → name, only for users who are members of this company (Membership is not in TENANT_MODELS). */
-async function memberNames(organizationId: string, userIds: (string | null)[]): Promise<Map<string, string>> {
+export async function memberNames(organizationId: string, userIds: (string | null)[]): Promise<Map<string, string>> {
   const ids = present(userIds);
   if (ids.length === 0) return new Map();
   const rows = await prisma.membership.findMany({
@@ -46,6 +46,9 @@ async function companyNames(organizationId: string, companyIds: (string | null)[
 function statusWhere(filter: ObraStatusFilter) {
   if (filter === "ALL") return {};
   if (filter === "CURRENT") return { status: { not: "ARCHIVED" as const } };
+  if (filter === "AWAITING") {
+    return { status: { not: "ARCHIVED" as const }, rdos: { some: { status: "SUBMITTED" as const } } };
+  }
   return { status: filter };
 }
 
