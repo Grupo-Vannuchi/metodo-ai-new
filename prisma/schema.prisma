@@ -3033,6 +3033,7 @@ model Obra {
   updatedAt       DateTime   @updatedAt
 
   files ObraFile[]
+  rdos  Rdo[]
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -3071,4 +3072,121 @@ model ObraFile {
   @@index([organizationId, obraId])
   @@index([organizationId, rdoId])
   @@map("obra_files")
+}
+
+// ---------------------------------------------------------------------------
+// RDO (daily site report), stage 1 PR 2a. One per obra per Brasília day; edited only as DRAFT, with an optimistic
+// `version`; status changes only through src/lib/status/transition.ts, which writes StatusTransition.
+// ---------------------------------------------------------------------------
+
+enum RdoStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+}
+
+enum RdoWeather {
+  CLEAR
+  CLOUDY
+  RAIN
+  STORM
+}
+
+model Rdo {
+  id                String      @id @default(cuid())
+  organizationId    String
+  obraId            String
+  /// Sequential per obra.
+  number            Int
+  /// The Brasília day, stored as UTC midnight (src/lib/obras/dates.ts).
+  date              DateTime    @db.Date
+  status            RdoStatus   @default(DRAFT)
+  /// +1 on every save and every status change (optimistic concurrency).
+  version           Int         @default(0)
+  weatherMorning    RdoWeather?
+  weatherAfternoon  RdoWeather?
+  weatherNight      RdoWeather?
+  workableMorning   Boolean?
+  workableAfternoon Boolean?
+  workableNight     Boolean?
+  workStart         String?
+  workEnd           String?
+  productiveHours   Decimal?    @db.Decimal(5, 2)
+  activitiesDone    String?
+  activitiesStopped String?
+  materialsReceived String?
+  materialsUsed     String?
+  visits            String?
+  comments          String?
+  createdById       String?
+  /// First submission; never goes back to null (an RDO submitted once is never deleted).
+  submittedAt       DateTime?
+  approvedAt        DateTime?
+  approvedById      String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  obra      Obra           @relation(fields: [obraId], references: [id], onDelete: Restrict)
+  labor     RdoLabor[]
+  equipment RdoEquipment[]
+
+  @@unique([obraId, number])
+  @@unique([obraId, date])
+  @@index([organizationId, obraId, date])
+  @@index([organizationId, status])
+  @@map("rdos")
+}
+
+/// Labor of the day: company (own or contractor) + function + quantity. Never a person's name, CPF or account.
+model RdoLabor {
+  id             String  @id @default(cuid())
+  organizationId String
+  rdoId          String
+  /// Supplier (contractor), when Suprimentos is installed.
+  supplierId     String?
+  /// The company name as it was that day (a copy: the Supplier may change or go).
+  companyName    String?
+  role           String
+  quantity       Int
+
+  rdo Rdo @relation(fields: [rdoId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, rdoId])
+  @@map("rdo_labor")
+}
+
+model RdoEquipment {
+  id             String   @id @default(cuid())
+  organizationId String
+  rdoId          String
+  /// Asset of Suprimentos, when there is one.
+  assetId        String?
+  /// A copy of the name, like the labor's company.
+  name           String
+  quantity       Int
+  hours          Decimal? @db.Decimal(5, 2)
+
+  rdo Rdo @relation(fields: [rdoId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, rdoId])
+  @@map("rdo_equipment")
+}
+
+/// Generic history of status changes (the RDO now; purchases and others later). Written only by transition().
+model StatusTransition {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// "Rdo" (and the next ones).
+  entity         String
+  entityId       String
+  from           String?
+  to             String
+  userId         String?
+  note           String?
+  /// On the move to APPROVED: the approved content (fields, labor, equipment, photo ids).
+  snapshot       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, entity, entityId, createdAt])
+  @@map("status_transitions")
 }
