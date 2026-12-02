@@ -64,8 +64,8 @@ A Hostinger **não** aplica migration no deploy. Código novo com o banco antigo
    - num editor vazio, escreva `BEGIN;`, cole o `migration.sql` inteiro (do VS Code ou pelo "Copy raw file" do
      GitHub, sem precisar trocar de branch) e termine com `COMMIT;`; rode. É tudo ou nada: se um comando falha no
      meio, nada fica pela metade e dá para rodar de novo;
-   - exceção: migration com `ALTER TYPE … ADD VALUE` (valor novo de enum) não roda dentro de transação; rode sem o
-     `BEGIN`/`COMMIT`.
+   - exceção: migration com `ALTER TYPE … ADD VALUE` (valor novo de enum) roda sem o `BEGIN`/`COMMIT`. O comando
+     até roda numa transação, mas o valor novo não pode ser usado na mesma transação (num default, num `UPDATE`).
 
    Pelo terminal, só se precisar, e com as **duas** variáveis apontando para o Supabase. O schema tem
    `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: com só a `DATABASE_URL` trocada,

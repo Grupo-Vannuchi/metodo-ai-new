@@ -258,7 +258,8 @@ do PR que as traz. O passo a passo está no [guia 07](docs/guia/07-como-trabalha
 
 - **Caminho principal: o SQL Editor do Supabase.** Num editor vazio, `BEGIN;`, o `migration.sql` inteiro e `COMMIT;`,
   e Run: tudo ou nada. Confira num editor **separado** com um `SELECT` na tabela ou coluna nova. Exceção: migration
-  com `ALTER TYPE … ADD VALUE` (valor novo de enum) roda sem o `BEGIN`/`COMMIT`.
+  com `ALTER TYPE … ADD VALUE` (valor novo de enum) roda sem o `BEGIN`/`COMMIT`: o valor novo não pode ser usado na
+  mesma transação.
 - **Pelo terminal**, só com as **duas** variáveis apontando para o Supabase. O schema tem
   `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: trocar só a `DATABASE_URL` manda o
   comando, em silêncio, para a `DIRECT_URL` do `.env` local, o banco do seu computador (aconteceu em 02/12/2026, sem
