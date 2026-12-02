@@ -5,3 +5,10 @@ export const OBRA_STATUS_STYLE: Record<string, string> = {
   DONE: "bg-brand/10 text-brand",
   ARCHIVED: "bg-muted text-muted-foreground",
 };
+
+/** Pill colors of the RDO status (list, record and editor). */
+export const RDO_STATUS_STYLE: Record<string, string> = {
+  DRAFT: "bg-muted text-muted-foreground",
+  SUBMITTED: "bg-amber-500/10 text-amber-600",
+  APPROVED: "bg-green-500/10 text-green-600",
+};

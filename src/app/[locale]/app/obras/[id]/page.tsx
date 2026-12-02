@@ -2,10 +2,14 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Pencil } from "lucide-react";
 import { requireOrgContext, hasRole } from "@/lib/tenant";
-import { canUseScreen, requireModule, requireScreen } from "@/lib/access";
+import { canUseScreen } from "@/lib/access";
+import { guardArea } from "@/lib/page-guards";
 import { getObra, listObraDocuments } from "@/lib/queries/obras";
-import { daysSince, formatDay } from "@/lib/obras/dates";
+import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
+import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
 import { ObraDocuments } from "@/components/obras/obra-documents";
+import { RdoList } from "@/components/obras/rdo-list";
+import { RdoNew } from "@/components/obras/rdo-new";
 import { OBRA_STATUS_STYLE } from "@/components/obras/status-style";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
@@ -15,7 +19,7 @@ import { resolveLocale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["geral", "documentos"] as const;
+const TABS = ["geral", "rdo", "documentos"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ObraPage({
@@ -29,8 +33,7 @@ export default async function ObraPage({
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
   // Repeated from the layout on purpose (it does not decide whether this page renders).
-  await requireScreen(ctx, "obras", locale);
-  await requireModule(ctx, "obras", locale);
+  await guardArea(ctx, "obras", locale);
   const t = await getTranslations("obras");
   const sp = await searchParams;
   const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "geral";
@@ -41,6 +44,9 @@ export default async function ObraPage({
   // The contract value is for OWNER/ADMIN and whoever has the finance screen (spec §4).
   const showValue = isAdmin || canUseScreen(ctx, "finance");
   const documents = tab === "documentos" ? await listObraDocuments(ctx.organizationId, id) : [];
+  const rdos = tab === "rdo" ? await listRdos(ctx.organizationId, id) : [];
+  const stats = tab === "geral" ? await obraRdoStats(ctx.organizationId, id) : null;
+  const open = obra.status !== "DONE" && obra.status !== "ARCHIVED";
 
   const days = daysSince(obra.startDate);
   const address = [
@@ -107,10 +113,31 @@ export default async function ObraPage({
 
       {tab === "geral" ? (
         <div className="flex flex-col gap-4">
-          <div className="rounded-xl border border-border bg-card p-5">
-            <p className="text-xs text-muted-foreground">{t("general.daysElapsed")}</p>
-            <p className="text-2xl font-semibold tabular-nums">{days ?? t("general.notStarted")}</p>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {(
+              [
+                [t("general.daysElapsed"), days != null ? String(days) : t("general.notStarted")],
+                [t("general.rdoTotal"), String(stats?.total ?? 0)],
+                [t("general.rdoAwaiting"), String(stats?.awaiting ?? 0)],
+                [
+                  t("general.rdoLabor"),
+                  stats?.lastLabor != null
+                    ? t("general.rdoLaborValue", { last: stats.lastLabor, avg: stats.avgLabor7 ?? 0 })
+                    : "—",
+                ],
+              ] as [string, string][]
+            ).map(([label, value]) => (
+              <div key={label} className="rounded-xl border border-border bg-card p-4">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="text-xl font-semibold tabular-nums">{value}</p>
+              </div>
+            ))}
           </div>
+          {stats?.lastDate ? (
+            <p className="text-xs text-muted-foreground">
+              {t("general.rdoLast", { day: formatDay(stats.lastDate) })}
+            </p>
+          ) : null}
           <dl className="grid gap-x-6 gap-y-3 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
             {general.map(([label, value]) => (
               <div key={label}>
@@ -125,6 +152,11 @@ export default async function ObraPage({
               <p className="whitespace-pre-wrap text-sm">{obra.notes}</p>
             </div>
           ) : null}
+        </div>
+      ) : tab === "rdo" ? (
+        <div className="flex flex-col gap-4">
+          <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />
+          <RdoList obraId={obra.id} rows={rdos} />
         </div>
       ) : (
         <ObraDocuments

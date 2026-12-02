@@ -46,6 +46,9 @@ async function companyNames(organizationId: string, companyIds: (string | null)[
 function statusWhere(filter: ObraStatusFilter) {
   if (filter === "ALL") return {};
   if (filter === "CURRENT") return { status: { not: "ARCHIVED" as const } };
+  if (filter === "AWAITING") {
+    return { status: { not: "ARCHIVED" as const }, rdos: { some: { status: "SUBMITTED" as const } } };
+  }
   return { status: filter };
 }
 
