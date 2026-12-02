@@ -298,6 +298,20 @@ Excluir um RDO nunca enviado deixa as fotos como linhas removidas e soltas (`rdo
 `obra_files.rdoId → rdos` é RESTRICT) e apaga os arquivos. O PDF do RDO (`/api/obras/[id]/rdo/[rdoId]/document`)
 pede a mesma tela.
 
+**Ocorrências** ([src/app/actions/occurrences.ts](../../src/app/actions/occurrences.ts)). Quem tem a tela `obras`
+registra (só em obra aberta: `closed` em concluída ou arquivada), edita, resolve, reabre e mexe nas fotos; resolver e
+reabrir são condicionais (repetir dá `conflict`). **Excluir** é do autor ou de OWNER/ADMIN (`forbidden`), sob a trava
+da linha da ocorrência: as fotos ficam como linhas removidas e soltas (`occurrenceId` nulo; a chave é RESTRICT) e os
+arquivos saem do armazenamento. Até 10 fotos ativas por ocorrência (`OCCURRENCE_PHOTOS_MAX`), contando no
+`obraPhotosPerMonth` junto com as do RDO; remover apaga o arquivo na hora (nenhum snapshot aponta para foto de
+ocorrência). Sem versão: a última gravação vale.
+
+**Linha do tempo** ([src/lib/queries/obra-timeline.ts](../../src/lib/queries/obra-timeline.ts)). É **derivada**, sem
+tabela: criação da obra, RDOs (abertura e cada `StatusTransition`), ocorrências (registro e resolução) e documentos,
+do mais novo para o mais velho, 30 por página (o empate na virada entra inteiro). Por ser derivada, reabrir uma
+ocorrência tira o "resolveu" dela da linha, e o que é excluído (ocorrência, RDO nunca enviado, documento) some da
+linha.
+
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
 o inverso. Real, em

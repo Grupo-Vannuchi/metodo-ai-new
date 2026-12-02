@@ -339,7 +339,9 @@ avisa o autor, com o motivo.
 ## 6. Ocorrências, documentos, tarefas e linha do tempo
 
 - **Ocorrências:** data, tipo, descrição, fotos (`ObraFile` com `occurrenceId`), impacto em prazo (dias) e em custo
-  (valor), "resolvida" (com data). Quem tem a tela cria e resolve.
+  (valor), "resolvida" (com data). Quem tem a tela cria, edita, resolve, reabre e mexe nas fotos (até **10** por
+  ocorrência, no mesmo `obraPhotosPerMonth`); **excluir** é do autor ou de ADMIN+, com as fotos soltas (linha com
+  `deletedAt`, `occurrenceId` nulo) e os arquivos apagados. *(Detalhado no PR 3a, 02/12/2026.)*
 - **Documentos:** upload livre na obra (PDF, imagem, Office), até 10 MB cada, privados. Excluir: quem enviou ou
   ADMIN+, de verdade (a linha e depois o arquivo), porque documento não entra em snapshot.
 - **Tarefas** (com a tela `tasks`, `canUseScreen`): a lista de tarefas com `obraId` e "Nova tarefa nesta obra", pelo `TasksManager`

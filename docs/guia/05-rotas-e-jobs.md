@@ -182,7 +182,11 @@ empresa) e aceita só PDF, Office, texto e imagem, até 10 MB. A foto do RDO tem
 (404 se não casar); o tipo pelos bytes iniciais (JPEG, PNG ou WebP), que precisa ser igual ao declarado; até 2 MB;
 20 ativas por RDO (`count`) e o limite do mês (`quota`). A linha é gravada sob a trava da linha do RDO (um
 `updateMany` que só casa com rascunho, dentro da transação), então um envio para aprovação que chega no meio responde
-`locked` (409) e o arquivo já guardado é apagado.
+`locked` (409) e o arquivo já guardado é apagado. A foto da ocorrência, em
+`POST /api/obras/[id]/occurrences/[occurrenceId]/photos`, segue as mesmas regras (até 10 ativas), com a trava na linha
+da ocorrência (uma exclusão no meio responde 404). As duas rotas leem o upload pelo mesmo ajudante,
+[src/lib/obras/photo-upload.ts](../../src/lib/obras/photo-upload.ts) (tamanho declarado e real, tipo pelos bytes igual
+ao declarado, data do aparelho, chave do arquivo e contagem do mês).
 
 **Rota que devolve uma página HTML inteira** (hoje, o documento da proposta, o holerite e o PDF do RDO): ela roda na
 origem do app, com a sessão de quem abre. Antes de tudo, confira a tela de quem abre, como a página que leva até
