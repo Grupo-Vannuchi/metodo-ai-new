@@ -79,7 +79,7 @@ lucide-react, tsx.
 | `src/app/api/obras/[id]/occurrences/[occurrenceId]/photos/route.ts` (novo) | upload da foto da ocorrência |
 | `src/app/actions/occurrences.ts` (novo) | criar, editar, resolver, reabrir, excluir, remover foto |
 | `src/lib/queries/occurrences.ts` (novo) | lista, ficha, abertas, fotos |
-| `src/lib/queries/timeline.ts` (novo) | a linha do tempo da obra |
+| `src/lib/queries/obra-timeline.ts` (novo) | a linha do tempo da obra |
 | `src/components/obras/photo-grid.tsx` (era `rdo-photos.tsx`) | grade genérica |
 | `src/components/obras/occurrence-form.tsx`, `occurrence-actions.tsx`, `occurrence-list.tsx`, `occurrence-photos.tsx`, `obra-timeline.tsx` (novos) | telas |
 | `src/app/[locale]/app/obras/[id]/occurrences/new/page.tsx`, `.../[occurrenceId]/page.tsx` (novos) | páginas |
@@ -368,7 +368,7 @@ de linha mudar.
 ### Task 3: Servidor — ajudante de upload, rotas de foto, actions, consultas
 
 **Files:** Create `src/lib/obras/photo-upload.ts`, `src/app/api/obras/[id]/occurrences/[occurrenceId]/photos/route.ts`,
-`src/app/actions/occurrences.ts`, `src/lib/queries/occurrences.ts`, `src/lib/queries/timeline.ts`; Modify
+`src/app/actions/occurrences.ts`, `src/lib/queries/occurrences.ts`, `src/lib/queries/obra-timeline.ts`; Modify
 `src/app/api/obras/[id]/rdo/[rdoId]/photos/route.ts`.
 
 **Interfaces — Produces:**
@@ -815,7 +815,7 @@ export async function listOccurrencePhotos(organizationId: string, obraId: strin
 }
 ```
 
-- [ ] **Step 6: `src/lib/queries/timeline.ts`**
+- [ ] **Step 6: `src/lib/queries/obra-timeline.ts`**
 
 ```ts
 import "server-only";
@@ -1270,7 +1270,7 @@ export async function OccurrenceList({ obraId, rows, canCreate }: { obraId: stri
 ```tsx
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import type { TimelineRow } from "@/lib/queries/timeline";
+import type { TimelineRow } from "@/lib/queries/obra-timeline";
 
 const when = (d: Date) =>
   d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });

@@ -27,6 +27,8 @@ export type TimelineEvent =
  * Newest first; `next` is the instant of the last event shown when there are older ones, else null. Each source
  * brings `take + 1` (listObraTimeline), so "more than `take`" means there is a next page. A tie at the cut goes
  * whole into this page: the next page asks for events `<` that instant, so a tied event left out would never show.
+ * `take + 1` per source covers a tie of up to one event beyond the page within the same source; three events of one
+ * source in the same millisecond at the cut could still lose the cursor (theoretical, accepted).
  */
 export function mergeTimeline(lists: TimelineEvent[][], take: number): { events: TimelineEvent[]; next: Date | null } {
   const all = lists.flat().sort((a, b) => b.at.getTime() - a.at.getTime());
