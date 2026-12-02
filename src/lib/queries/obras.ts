@@ -22,7 +22,7 @@ export type ObraRow = {
 const present = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => Boolean(id)))];
 
 /** userId → name, only for users who are members of this company (Membership is not in TENANT_MODELS). */
-async function memberNames(organizationId: string, userIds: (string | null)[]): Promise<Map<string, string>> {
+export async function memberNames(organizationId: string, userIds: (string | null)[]): Promise<Map<string, string>> {
   const ids = present(userIds);
   if (ids.length === 0) return new Map();
   const rows = await prisma.membership.findMany({
