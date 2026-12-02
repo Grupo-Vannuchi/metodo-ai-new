@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { listRegistries } from "@/lib/queries/registries";
 import { RegistriesTabs } from "@/components/supplies/registries-tabs";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function RegistriesPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.registries");
   const sp = await searchParams;
   const activeKind: Kind = KINDS.includes(sp?.tab as Kind) ? (sp!.tab as Kind) : "category";

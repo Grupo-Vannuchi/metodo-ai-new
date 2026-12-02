@@ -8,6 +8,7 @@ import { contactOptions } from "@/lib/queries/contacts";
 import { listMembers } from "@/lib/queries/organizations";
 import { OpportunityForm } from "@/components/crm/opportunity-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export default async function EditOpportunityPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "crm", locale);
   const t = await getTranslations("crm.opportunity");
 
   // Every pipeline (not just the default) so the card's own stage is listed and

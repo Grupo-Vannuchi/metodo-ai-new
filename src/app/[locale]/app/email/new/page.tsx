@@ -10,6 +10,7 @@ import type { MicrosoftConnectError } from "@/lib/email-broadcast/microsoft/core
 import { LIMITS } from "@/config/limits";
 import { Link, redirect } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,7 @@ export default async function NewEmailPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "email", locale);
   const t = await getTranslations("emailBroadcast");
   const sp = await searchParams;
   const data = await emailComposerData(ctx.organizationId);

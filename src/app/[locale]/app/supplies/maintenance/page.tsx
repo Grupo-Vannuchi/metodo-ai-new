@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { listMaintenanceEvents, maintenanceFormOptions } from "@/lib/queries/maintenance";
 import { MaintenanceClient } from "@/components/supplies/maintenance-client";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function MaintenancePage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.maintenance");
   const initialAsset = (await searchParams)?.asset ?? null;
 

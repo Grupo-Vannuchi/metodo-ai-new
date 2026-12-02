@@ -8,6 +8,7 @@ import { ImportLeads } from "@/components/prospecting/import-leads";
 import { ExtractionPoller } from "@/components/prospecting/extraction-poller";
 import { resolveLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export default async function ExtractionDetailPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "prospecting", locale);
   const t = await getTranslations("prospecting");
   
   const page = parseInt((await searchParams)?.page || "1", 10);

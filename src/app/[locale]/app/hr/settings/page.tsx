@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { listDepartments, listJobRoles } from "@/lib/queries/hr";
 import { HrCatalog } from "@/components/hr/hr-catalog";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export default async function HrCatalogsPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "hr", locale);
   const t = await getTranslations("hr");
 
   const [departments, jobRoles] = await Promise.all([

@@ -4,6 +4,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { getPurchaseOrder, purchaseFormOptions } from "@/lib/queries/purchases";
 import { PurchaseForm } from "@/components/supplies/purchase-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function EditPurchasePage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.purchases");
   const [order, options] = await Promise.all([
     getPurchaseOrder(ctx.organizationId, id),

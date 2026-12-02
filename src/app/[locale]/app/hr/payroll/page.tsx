@@ -8,6 +8,7 @@ import { Link } from "@/i18n/navigation";
 import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export default async function PayrollPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "hr", locale);
   const t = await getTranslations("hr");
 
   const runs = await listPayrollRuns(ctx.organizationId);

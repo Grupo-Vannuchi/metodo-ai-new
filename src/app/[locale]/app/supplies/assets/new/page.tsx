@@ -3,12 +3,14 @@ import { requireOrgContext } from "@/lib/tenant";
 import { assetFormOptions } from "@/lib/queries/assets";
 import { AssetForm } from "@/components/supplies/asset-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewAssetPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.assets");
   const options = await assetFormOptions(ctx.organizationId);
 

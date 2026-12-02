@@ -5,6 +5,7 @@ import { getTemplate } from "@/lib/queries/campaigns";
 import { TemplateEditForm } from "@/components/campaigns/template-edit-form";
 import { type ChannelKey } from "@/lib/integrations/channels/meta";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function EditTemplatePage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "campaigns", locale);
   const t = await getTranslations("campaigns");
 
   const tpl = await getTemplate(ctx.organizationId, id);

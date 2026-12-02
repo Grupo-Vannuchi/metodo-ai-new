@@ -7,6 +7,7 @@ import { listProposalTemplateOptions } from "@/lib/queries/proposal-templates";
 import { ProposalForm, type ProposalFormDefaults } from "@/components/proposals/proposal-form";
 import { ProposalTemplatePicker } from "@/components/proposals/proposal-template-picker";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function NewProposalPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "proposals", locale);
   const t = await getTranslations("proposals");
 
   const oppId = (await searchParams)?.opportunity;

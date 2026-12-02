@@ -3,12 +3,14 @@ import { requireOrgContext } from "@/lib/tenant";
 import { listPurchaseOrders } from "@/lib/queries/purchases";
 import { PurchasesList } from "@/components/supplies/purchases-list";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
 export default async function PurchasesPage({ params }: { params: Promise<{ locale: string }> }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.purchases");
   const orders = await listPurchaseOrders(ctx.organizationId);
 

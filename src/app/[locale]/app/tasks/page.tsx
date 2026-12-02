@@ -1,7 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { LayoutGrid, List } from "lucide-react";
 import { requireOrgContext } from "@/lib/tenant";
-import { requireScreen, requireModule } from "@/lib/access";
 import { hasModule } from "@/config/modules";
 import { listTasks } from "@/lib/queries/tasks";
 import { listMembers } from "@/lib/queries/organizations";
@@ -14,6 +13,7 @@ import { TasksBoard } from "@/components/tasks/tasks-board";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +33,7 @@ export default async function TasksPage({
   const ctx = await requireOrgContext(locale);
   // Layouts don't stop the page from rendering (Next renders them in parallel):
   // gate here too, before the board build below writes anything.
-  await requireScreen(ctx, "tasks", locale);
-  await requireModule(ctx, "tasks", locale);
+  await guardArea(ctx, "tasks", locale);
   const t = await getTranslations("tasks");
   const view = (await searchParams)?.view === "kanban" ? "kanban" : "list";
 

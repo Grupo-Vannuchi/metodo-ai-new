@@ -7,6 +7,7 @@ import { GROUP_UNREADABLE } from "@/lib/whatsapp/group-add/runner";
 import { forecastGroupAddRun } from "@/lib/whatsapp/group-add/service";
 import { GroupAddRun } from "@/components/crm/group-add-run";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ export default async function GroupAddRunPage({
   const { locale: rawLocale, runId } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "contacts", locale);
   if (!hasModule(ctx.modules, "inbox") || !isGroupAddEnabled(ctx.organizationId)) notFound();
 
   const run = await getGroupAddRunView(ctx.organizationId, runId);

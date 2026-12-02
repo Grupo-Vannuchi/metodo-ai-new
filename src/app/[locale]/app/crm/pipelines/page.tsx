@@ -5,6 +5,7 @@ import { listPipelines } from "@/lib/queries/pipelines";
 import { NewPipelineForm } from "@/components/crm/new-pipeline-form";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function PipelinesPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "crm", locale);
   const t = await getTranslations("crm.pipelines");
 
   const pipelines = await listPipelines(ctx.organizationId);

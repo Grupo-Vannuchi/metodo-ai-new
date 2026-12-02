@@ -15,6 +15,7 @@ import { ExportButton } from "@/components/ui/export-button";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ export default async function ContactsPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "contacts", locale);
   const t = await getTranslations("crm.contacts");
 
   // "Enviar ao funil" opens opportunities, so only a member who sees the funnel gets it (the action checks it again).

@@ -13,6 +13,7 @@ import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 import { Pagination } from "@/components/ui/pagination";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export default async function ProspectingPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "prospecting", locale);
   const t = await getTranslations("prospecting");
   const page = parseInt((await searchParams)?.page || "1", 10);
   const pageSize = 10;

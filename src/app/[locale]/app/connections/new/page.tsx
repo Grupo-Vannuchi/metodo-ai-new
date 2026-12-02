@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
 import { ConnectionForm } from "@/components/integrations/connection-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,8 @@ export default async function NewConnectionPage({
   params: Promise<{ locale: string }>;
 }) {
   const locale = resolveLocale((await params).locale);
-  await requireOrgContext(locale);
+  const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "connections", locale);
   const t = await getTranslations("connections");
 
   return (

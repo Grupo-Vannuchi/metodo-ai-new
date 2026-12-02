@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function FinanceOverview({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "finance", locale);
   const t = await getTranslations("finance");
   const s = await getFinanceSummary(ctx.organizationId);
 

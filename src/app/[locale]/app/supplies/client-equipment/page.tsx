@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { listServiceTickets, serviceFormOptions } from "@/lib/queries/service-tickets";
 import { ClientEquipmentClient } from "@/components/supplies/client-equipment-client";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function ClientEquipmentPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.clientEquipment");
   const initialReceive = Boolean((await searchParams)?.receive);
 

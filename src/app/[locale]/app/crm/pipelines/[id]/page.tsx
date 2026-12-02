@@ -4,6 +4,7 @@ import { getPipeline } from "@/lib/queries/pipelines";
 import { PipelineSettings } from "@/components/crm/pipeline-settings";
 import { StageManager } from "@/components/crm/stage-manager";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function ManagePipelinePage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "crm", locale);
 
   const data = await getPipeline(ctx.organizationId, id);
   if (!data) notFound();

@@ -20,6 +20,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
 import { formatDocument } from "@/lib/document";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,7 @@ export default async function ContactViewPage({
   const loadInbox = (Array.isArray(caixa) ? caixa[0] : caixa) === "1";
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "contacts", locale);
   const t = await getTranslations("crm.contacts");
   const ti = await getTranslations("inbox");
   const tg = await getTranslations("crm.groupAdd.contact");

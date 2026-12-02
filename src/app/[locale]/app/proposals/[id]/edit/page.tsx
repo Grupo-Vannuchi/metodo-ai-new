@@ -6,6 +6,7 @@ import { isAssistantConfigured } from "@/lib/assistant/config";
 import { getProposal, proposalFormOptions } from "@/lib/queries/proposals";
 import { ProposalForm, type ProposalFormDefaults } from "@/components/proposals/proposal-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function EditProposalPage({
   const { locale: rawLocale, id } = await params;
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "proposals", locale);
   const t = await getTranslations("proposals");
 
   const [proposal, options] = await Promise.all([

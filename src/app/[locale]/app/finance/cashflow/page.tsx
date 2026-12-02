@@ -5,6 +5,7 @@ import { contactOptions } from "@/lib/queries/contacts";
 import { CashflowTable } from "@/components/finance/cashflow-table";
 import { ClientFilter } from "@/components/finance/client-filter";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function CashflowPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "finance", locale);
   const { contactId, companyId } = await searchParams;
 
   const [months, companies, contacts] = await Promise.all([

@@ -5,6 +5,7 @@ import { hasModule } from "@/config/modules";
 import { getFinanceEntry, financeFormOptions } from "@/lib/queries/finance";
 import { EntryForm, type EntryDefaults } from "@/components/finance/entry-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function EditEntryPage({
   const { locale: raw, id } = await params;
   const locale = resolveLocale(raw);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "finance", locale);
   const t = await getTranslations("finance");
 
   const [entry, options] = await Promise.all([

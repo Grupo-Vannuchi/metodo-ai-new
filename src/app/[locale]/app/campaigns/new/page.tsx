@@ -9,6 +9,7 @@ import { cloudCampaignSetup } from "@/lib/whatsapp-cloud/campaign-setup";
 import { CampaignForm } from "@/components/campaigns/campaign-form";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function NewCampaignPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "campaigns", locale);
   const t = await getTranslations("campaigns");
 
   const [templates, folders, facets, { stages }, members, cloud] = await Promise.all([

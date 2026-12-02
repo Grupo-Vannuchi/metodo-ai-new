@@ -5,6 +5,7 @@ import { registryOptions } from "@/lib/queries/registries";
 import { ItemForm } from "@/components/supplies/item-form";
 import { emptyItemForm } from "@/lib/supplies/item-form-values";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export default async function NewItemPage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.items");
   const [suppliers, reg] = await Promise.all([
     supplierOptions(ctx.organizationId),

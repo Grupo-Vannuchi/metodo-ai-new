@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { CompanyForm } from "@/components/crm/company-form";
 import { emptyCompanyForm } from "@/lib/company-form";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,8 @@ export default async function NewCompanyPage({
   params: Promise<{ locale: string }>;
 }) {
   const locale = resolveLocale((await params).locale);
-  await requireOrgContext(locale);
+  const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "companies", locale);
   const t = await getTranslations("crm.companies");
 
   return (

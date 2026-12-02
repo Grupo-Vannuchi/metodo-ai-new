@@ -8,6 +8,7 @@ import { DreTable } from "@/components/finance/dre-table";
 import { ClientFilter } from "@/components/finance/client-filter";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
+import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export default async function DrePage({
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
+  await guardArea(ctx, "finance", locale);
   const t = await getTranslations("finance");
   const { month, contactId, companyId } = await searchParams;
 
