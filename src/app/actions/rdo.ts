@@ -393,7 +393,9 @@ async function move(id: string, m: RdoMove, opts: { version?: number; note?: str
         userId: ctx.userId,
         note: rule.note ? note : null,
         snapshot: m === "approve" ? approvedSnapshot(rdo) : undefined,
-        version: m === "submit" ? opts.version : undefined,
+        // submit: the version the user saw; the others: exactly the version read above (the snapshot is built from
+        // it), so a return + edit + resubmit in between makes this a conflict instead of approving other content.
+        version: m === "submit" ? opts.version : rdo.version,
         data,
       }),
     );
