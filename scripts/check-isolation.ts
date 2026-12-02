@@ -571,6 +571,36 @@ async function main() {
     });
     assert(wrongRemoval.count === 0, "removing org A's photo with org B filter affects 0 rows");
 
+    // 22) Occurrences are tenant-scoped, and so are their photos.
+    const occA = await prisma.obraOccurrence.create({
+      data: {
+        organizationId: orgA.id,
+        obraId: obraA.id,
+        date: new Date("2026-12-01T00:00:00Z"),
+        kind: "WEATHER",
+        description: "Chuva",
+      },
+    });
+    await prisma.obraFile.create({
+      data: {
+        organizationId: orgA.id,
+        obraId: obraA.id,
+        occurrenceId: occA.id,
+        kind: "PHOTO",
+        name: "o.jpg",
+        mime: "image/jpeg",
+        size: 1,
+        url: "private:iso/o.jpg",
+      },
+    });
+    const occB = await prisma.obraOccurrence.count({ where: { organizationId: orgB.id } });
+    assert(occB === 0, "occurrence list scoped to org B excludes org A's occurrence");
+    const wrongResolve = await prisma.obraOccurrence.updateMany({
+      where: { id: occA.id, organizationId: orgB.id },
+      data: { resolvedAt: new Date() },
+    });
+    assert(wrongResolve.count === 0, "resolving org A's occurrence with org B filter affects 0 rows");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -582,7 +612,10 @@ async function main() {
     await prisma.obraFile.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
-    // RDO lines go with their RDO (onDelete: Cascade).
+    // Then the occurrences and the RDOs (RDO lines go with their RDO, onDelete: Cascade).
+    await prisma.obraOccurrence.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
     await prisma.rdo.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
