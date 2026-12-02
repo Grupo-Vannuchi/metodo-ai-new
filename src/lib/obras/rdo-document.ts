@@ -137,7 +137,7 @@ export function renderRdoDocument(d: RdoDocumentData, opts: { autoPrint?: boolea
     .join("<br>");
 
   return `<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>RDO nº ${esc(rdo.number)} · ${esc(o.code)} · ${esc(formatDay(v.date))}</title>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RDO nº ${esc(rdo.number)} · ${esc(o.code)} · ${esc(formatDay(v.date))}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1a1a1a;background:#f4f4f5}
 .sheet{max-width:820px;margin:24px auto;background:#fff;padding:28px 32px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
