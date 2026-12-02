@@ -2,9 +2,9 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 /**
- * The HTML documents the app serves itself as whole pages: the proposal (/api/proposals/[id]/document)
- * and the payslip (/api/hr/payroll/items/[id]/payslip). Both may carry the auto-print script below, and
- * both are served with DOCUMENT_CSP, which runs that script and no other.
+ * The HTML documents the app serves itself as whole pages: the proposal (/api/proposals/[id]/document), the
+ * payslip (/api/hr/payroll/items/[id]/payslip) and the RDO (/api/obras/[id]/rdo/[rdoId]/document). All of them may
+ * carry the auto-print script below, and all are served with DOCUMENT_CSP, which runs that script and no other.
  */
 
 /** Opens the print dialog (Save as PDF) once the page has loaded. Change it here only: the CSP hashes it. */
