@@ -58,8 +58,10 @@ lucide-react, tsx.
    foto precisa do id, então o registro abre a página da ocorrência, onde entram as fotos.
 7. **O valor do impacto em custo aparece para quem tem a tela** (diferente do valor do contrato): é a estimativa que
    o encarregado registra.
-8. **Linha do tempo paginada por link** (`?tab=linha&antes=<instante>`), 30 por página, sem JavaScript. Dois eventos
-   no mesmo milissegundo na virada da página podem ficar um de cada lado; o corte é `<`, então nenhum aparece duas vezes.
+8. **Linha do tempo paginada por link** (`?tab=linha&antes=<instante>`), 30 por página, sem JavaScript. A página
+   seguinte pede os eventos `<` o instante do último mostrado; por isso um empate na virada entra inteiro na página
+   (que pode passar de 30), e nenhum evento some nem aparece duas vezes. Cada fonte busca 31 (`PAGE + 1`), para "tem
+   mais" valer sem depender de qual fonte é a mais velha (ajustes 1 e 2 do auditor).
 9. **As abas rolam na horizontal** no celular: com 5 (e 6 no 3b), não cabem em 360 px.
 
 ## Mapa de arquivos
@@ -147,6 +149,19 @@ check("timeline: newest first across sources, cut at the page size, cursor = the
   assert.equal(last.next, null);
   assert.deepEqual(mergeTimeline([[], []], 30), { events: [], next: null });
 });
+
+check("timeline: a tie at the cut goes whole into the page (the next page asks for older than that instant)", () => {
+  const ev = (iso: string, name: string): TimelineEvent => ({ kind: "document", at: new Date(iso), userId: null, name });
+  const tied = mergeTimeline(
+    [[ev("2026-12-02T16:00:00Z", "x1"), ev("2026-12-02T15:00:00Z", "x2")], [ev("2026-12-02T15:00:00Z", "y1"), ev("2026-12-02T14:00:00Z", "z")]],
+    2,
+  );
+  assert.deepEqual(
+    tied.events.map((e) => (e.kind === "document" ? e.name : "")).sort(),
+    ["x1", "x2", "y1"],
+  );
+  assert.equal(tied.next?.toISOString(), "2026-12-02T15:00:00.000Z");
+});
 ```
 
 No comentário do topo: "Of the occurrences: the validation (each impact only with its switch); of the timeline: the
@@ -227,11 +242,17 @@ export type TimelineEvent =
   | { kind: "occurrence_created" | "occurrence_resolved"; at: Date; userId: string | null; occurrenceId: string; occurrenceKind: string }
   | { kind: "document"; at: Date; userId: string | null; name: string };
 
-/** Newest first; `next` is the instant of the last event shown when there may be older ones, else null. */
+/**
+ * Newest first; `next` is the instant of the last event shown when there are older ones, else null. Each source
+ * brings `take + 1` (listObraTimeline), so "more than `take`" means there is a next page. A tie at the cut goes
+ * whole into this page: the next page asks for events `<` that instant, so a tied event left out would never show.
+ */
 export function mergeTimeline(lists: TimelineEvent[][], take: number): { events: TimelineEvent[]; next: Date | null } {
   const all = lists.flat().sort((a, b) => b.at.getTime() - a.at.getTime());
-  const events = all.slice(0, take);
-  return { events, next: all.length > take ? events[events.length - 1].at : null };
+  let end = Math.min(take, all.length);
+  while (end > 0 && end < all.length && all[end].at.getTime() === all[end - 1].at.getTime()) end++;
+  const events = all.slice(0, end);
+  return { events, next: all.length > end ? events[events.length - 1].at : null };
 }
 ```
 
@@ -731,7 +752,7 @@ export async function listOccurrences(organizationId: string, obraId: string): P
       impactValue: true,
       resolvedAt: true,
       createdById: true,
-      photos: { where: { deletedAt: null }, select: { id: true } },
+      _count: { select: { photos: { where: { organizationId, kind: "PHOTO", deletedAt: null } } } },
     },
   });
   const names = await memberNames(organizationId, rows.map((r) => r.createdById));
@@ -743,7 +764,7 @@ export async function listOccurrences(organizationId: string, obraId: string): P
     impactDays: r.impactDays,
     impactValue: r.impactValue == null ? null : Number(r.impactValue),
     resolvedAt: r.resolvedAt,
-    photoCount: r.photos.length,
+    photoCount: r._count.photos,
     createdByName: r.createdById ? (names.get(r.createdById) ?? null) : null,
   }));
 }
@@ -768,7 +789,6 @@ export async function getOccurrence(organizationId: string, obraId: string, id: 
   return {
     id: occ.id,
     obra: occ.obra,
-    updatedAt: occ.updatedAt,
     values,
     resolvedAt: occ.resolvedAt,
     createdById: occ.createdById,
@@ -833,26 +853,26 @@ export async function listObraTimeline(organizationId: string, obraId: string, b
       ? db.statusTransition.findMany({
           where: { entity: "Rdo", entityId: { in: rdos.map((r) => r.id) }, ...(at ? { createdAt: at } : {}) },
           orderBy: { createdAt: "desc" },
-          take: PAGE,
+          take: PAGE + 1,
           select: { entityId: true, from: true, to: true, note: true, userId: true, createdAt: true },
         })
       : Promise.resolve([]),
     db.obraOccurrence.findMany({
       where: { obraId, ...(at ? { createdAt: at } : {}) },
       orderBy: { createdAt: "desc" },
-      take: PAGE,
+      take: PAGE + 1,
       select: { id: true, kind: true, createdAt: true, createdById: true },
     }),
     db.obraOccurrence.findMany({
       where: { obraId, resolvedAt: at ?? { not: null } },
       orderBy: { resolvedAt: "desc" },
-      take: PAGE,
+      take: PAGE + 1,
       select: { id: true, kind: true, resolvedAt: true, resolvedById: true },
     }),
     db.obraFile.findMany({
       where: { obraId, kind: "DOCUMENT", ...(at ? { createdAt: at } : {}) },
       orderBy: { createdAt: "desc" },
-      take: PAGE,
+      take: PAGE + 1,
       select: { name: true, createdAt: true, uploadedById: true },
     }),
   ]);
@@ -1412,8 +1432,9 @@ export default async function OccurrencePage({
         resolved={occ.resolvedAt != null}
         canDelete={occ.createdById === ctx.userId || hasRole(ctx.role, "ADMIN")}
       />
-      {/* A refresh after a save brings a newer updatedAt: remount with the saved values. */}
-      <OccurrenceForm key={occ.updatedAt.toISOString()} obraId={id} id={occ.id} defaults={occ.values} today={brasiliaDay()} />
+      {/* Remount only when the saved content changes (a save, here or by someone else): resolving or adding a photo
+          also touches updatedAt, and must not throw away what is being typed. */}
+      <OccurrenceForm key={JSON.stringify(occ.values)} obraId={id} id={occ.id} defaults={occ.values} today={brasiliaDay()} />
       <OccurrencePhotos obraId={id} occurrenceId={occ.id} initial={photos} max={OCCURRENCE_PHOTOS_MAX} />
     </div>
   );
@@ -1585,7 +1606,8 @@ rolando, registrar uma ocorrência com impacto, subir 2 fotos, resolver, a linha
 - [ ] **Step 5: documentação**
   - guia 03: 93 models (feito na Task 2);
   - guia 04: ocorrências (quem registra, edita, resolve e exclui; fotos até 10; a remoção e a exclusão) e a linha do
-    tempo (consulta derivada);
+    tempo, que é **derivada**: reabrir uma ocorrência tira o "resolveu" dela da linha, e o que é excluído (ocorrência,
+    RDO nunca enviado, documento) some da linha;
   - guia 05: a rota de foto da ocorrência e o ajudante `photo-upload.ts` comum às duas;
   - guia 06: `check:obras` com a validação da ocorrência e a junção da linha do tempo;
   - README §7 (ocorrências e linha do tempo) e §8: "Aplicada em 02/12/2026" no bloco do 2b, e o bloco novo
@@ -1598,8 +1620,24 @@ rolando, registrar uma ocorrência com impacto, subir 2 fotos, resolver, a linha
     ADMIN+, com as fotos soltas e os arquivos apagados.
 
 - [ ] **Step 6:** `git rebase main` (depois do merge do #330); as cinco checagens + `check:obras` + `check:documents` +
-`check:page-guards`; push; PR em rascunho com a migration, a contagem de chaves, o ponta a ponta (do 2b e o novo) e as
-mutações; auditor.
+`check:page-guards`; push; PR em rascunho com a migration, a contagem de chaves, o ponta a ponta (do 2b e o novo), as
+mutações e a saída **vazia** de `grep -rn "rdo.photos" src` (o typecheck não pega chave do next-intl: é a prova de que
+nenhuma tela ficou com a chave velha); auditor.
+
+---
+
+## Ajustes do auditor (aprovação de aa05bdb)
+
+As 9 decisões foram aceitas. Ajustes, já incorporados nas tasks acima:
+
+1. **Empate na virada da página** (Task 1): o `mergeTimeline` estende a página enquanto o próximo tem o mesmo instante
+   do último mostrado; caso novo no `check:obras`; a decisão 8 corrigida.
+2. **Cada fonte busca `PAGE + 1`** (Task 3, Step 6), para "tem mais" valer sozinho, sem depender do "obra criada".
+3. **A chave do formulário da ocorrência vem dos valores salvos** (`JSON.stringify(occ.values)`, Task 4, Step 7):
+   resolver ou subir foto mexem no `updatedAt` e não podem apagar o que a pessoa está digitando.
+4. **`listOccurrences` conta as fotos com `_count`** e a empresa explícita no filtro aninhado (Task 3, Step 5).
+5. **Guia 04:** a linha do tempo é derivada; reabrir e excluir mudam o que ela mostra (Task 5, Step 5).
+6. **No PR, a saída vazia de `grep -rn "rdo.photos" src`** (Task 5, Step 6).
 
 ---
 
