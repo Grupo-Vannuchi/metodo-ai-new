@@ -247,11 +247,15 @@ Postgres faz o que se espera dele.
   [src/lib/crm/contact-folder-links.ts](../../src/lib/crm/contact-folder-links.ts)).
 - Model de negócio novo: adicione em `TENANT_MODELS` ([src/lib/tenant-models.ts](../../src/lib/tenant-models.ts)),
   senão o extends passa direto por ele (e a trava do schema no `check:isolation` fica vermelha).
-- Id de vínculo vindo de formulário (contato, empresa, oportunidade, categoria): confira com `ownRef` de
+- Id de vínculo vindo de formulário (contato, empresa, oportunidade, categoria, obra): confira com `ownRef` de
   [src/lib/queries/org-refs.ts](../../src/lib/queries/org-refs.ts) (id de outra empresa vira `null`). Na **edição**,
   use `editedLink`: campo ausente do formulário mantém o valor atual, presente e vazio limpa, igual ao atual passa sem
-  consultar. Uma tela que não mostra o campo nunca apaga o vínculo; e o select de vínculo põe o valor atual entre as
+  consultar. Uma action que recebe JSON em vez de `FormData` (a compra) usa o núcleo dela, `editedValue`, com
+  `Object.hasOwn(input, "<campo>")` como "presente". Uma tela que não mostra o campo nunca apaga o vínculo; e o select de vínculo põe o valor atual entre as
   opções com `withCurrentOption` ([src/lib/forms/with-current-option.ts](../../src/lib/forms/with-current-option.ts)),
   senão o navegador manda "" quando o atual não está na lista (oportunidade ganha, lista cortada em 1000).
+- Vínculo com outro módulo (a obra numa tarefa, num lançamento ou numa compra): além do `ownRef`, a action confere a
+  tela do outro módulo (`canUseScreen(ctx, "obras")`). Sem ela, o id recebido conta como ausente: a criação grava
+  `null` e a edição mantém o atual. Assim, quem não tem a tela não liga nem solta o vínculo mandando o campo à mão.
 - `check:isolation` verde prova que o Postgres respeita o filtro que a query já traz — não que
   `tenantDb`, a DAL ou as actions estão passando esse filtro. Só o vermelho é garantia de algo.

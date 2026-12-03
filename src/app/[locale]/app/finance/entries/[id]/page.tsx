@@ -52,7 +52,8 @@ export default async function EditEntryPage({
     contactId: entry.contactId ?? "",
     companyId: entry.companyId ?? "",
     opportunityId: entry.opportunityId ?? "",
-    obraId: entry.obraId ?? "",
+    // Without the Obras screen, not even the obra's id goes to the page (and saving keeps it: no field, no key).
+    obraId: obras ? (entry.obraId ?? "") : "",
     notes: entry.notes ?? "",
   };
 
