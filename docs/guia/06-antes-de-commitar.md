@@ -10,11 +10,13 @@ npm run typecheck && npm run lint && npm run build && npm run check:isolation &&
 ```
 
 São as mesmas cinco checagens que o CI roda em todo push/PR para `dev` e `main`, mas **em outra
-ordem** e com dois passos a mais no meio — ver [.github/workflows/ci.yml](../../.github/workflows/ci.yml):
-`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `prisma migrate deploy` → `build` →
-`check:isolation`. O `check:devguard` (a trava de desenvolvimento do WhatsApp) e o `check:page-guards` (a guarda de
-tela em cada página), ver abaixo, rodam só no CI: não entram nas cinco do commit, mas um PR que os quebre não fica
-verde. Rodar
+ordem** e com passos a mais no meio — ver [.github/workflows/ci.yml](../../.github/workflows/ci.yml):
+`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `check:obras` → `check:obras-geo` →
+`check:ratelimit` → `prisma migrate deploy` → `build` → `check:isolation`. O `check:devguard` (a trava de
+desenvolvimento do WhatsApp), o `check:page-guards` (a guarda de tela em cada página) e, desde o PR 3c de Obras
+(dezembro de 2026), o `check:obras`, o `check:obras-geo` e o `check:ratelimit`, ver abaixo, rodam só no CI: não entram
+nas cinco do commit, mas um PR que os quebre não fica verde. Os três últimos entraram porque rodam sem banco, sem rede
+de fora e sem segredo (provado com o ambiente vazio e toda conexão que não fosse para 127.0.0.1 recusada). Rodar
 local antes de commitar não é redundância: é descobrir a falha em segundos, na sua máquina, em vez
 de minutos depois, na fila do CI.
 
@@ -359,14 +361,15 @@ leitura das respostas (só ponto dentro do Brasil; vazio não vira 0,0) e os lin
 o período (dias reais, até 31, o padrão é o mês de Brasília até hoje, inclusive às 23h do dia 30) e os documentos (a
 capa, uma folha por RDO na ordem, o escape, as fotos só com `fotos=1`, e o PDF de um RDO com uma folha só e a seção
 de fotos). Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`,
-`src/lib/validations/obra.ts`, `src/lib/validations/rdo.ts` ou no registro de módulos.
+`src/lib/validations/obra.ts`, `src/lib/validations/rdo.ts` ou no registro de módulos. Roda também no CI.
 
 `npm run check:obras-geo` cobre a geocodificação de verdade ([src/lib/obras/geocode.ts](../../src/lib/obras/geocode.ts))
 contra uma BrasilAPI e um Nominatim falsos em 127.0.0.1: a BrasilAPI primeiro, o Nominatim só quando ela não acha
 (sem coordenadas, 404 ou ponto fora do Brasil), o limitador consultado antes do Nominatim (recusado ou sem Redis =
 nenhuma busca), resposta vazia, erro 500 ou demora sem derrubar nada (desiste no prazo), nenhum pedido quando não há o
 que buscar, e o `User-Agent` do app nas duas. Não usa banco, rede de fora nem `.env`: a configuração é falsa e sem as
-chaves da Upstash. Rode junto com o `check:obras` ao mexer em `src/lib/obras/geo.ts` ou `geocode.ts`.
+chaves da Upstash. Rode junto com o `check:obras` ao mexer em `src/lib/obras/geo.ts` ou `geocode.ts`. Roda também
+no CI.
 
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))
 contra um Redis falso da Upstash em 127.0.0.1 (o protocolo REST, inclusive o `/pipeline` que o cliente usa
@@ -382,7 +385,7 @@ Desde 30/11/2026 confere também o IP em que os limites por visitante contam
 ([src/lib/client-ip.ts](../../src/lib/client-ip.ts)): `X-Real-IP`, senão a **última** entrada do
 `X-Forwarded-For` (a primeira é escrita pelo cliente), só IP válido, e IPv6 agrupado pela rede /64.
 Rode sempre que mexer nesses arquivos ou ao atualizar `@upstash/redis` ou `@upstash/ratelimit`. Para ligar o
-Redis em produção, ver o README §8 ("Limites de tentativas").
+Redis em produção, ver o README §8 ("Limites de tentativas"). Roda também no CI.
 
 `npm run check:mcp` cobre as regras puras do servidor MCP de leitura
 ([src/lib/mcp/core.ts](../../src/lib/mcp/core.ts): comparação da chave com espaço ou quebra de linha
@@ -675,7 +678,7 @@ checagens localmente antes, em vez de descobrir no PR.
 GitHub — push direto é rejeitado, e a única forma de levar código até lá é por Pull Request.
 Conferido na configuração real do repositório: a proteção exige que o check `validate` do CI
 ([.github/workflows/ci.yml](../../.github/workflows/ci.yml) — as mesmas cinco checagens deste
-guia, mais o `check:devguard`, o `check:page-guards` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
+guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
 merge, bloqueia force-push e deleção da branch, e vale até para admin (`enforce_admins`). Ela
 **não** exige aprovação humana configurada — o gate é o CI, não um revisor. Isso não dispensa pedir
 revisão quando fizer sentido; só significa que o GitHub não vai impedir o merge por falta dela.
@@ -693,7 +696,8 @@ O runbook completo — o que o pipeline faz, o procedimento de migração e o hi
 ## Resumo
 
 - Os cinco comandos rodam no CI, na mesma composição mas em ordem diferente e com `check:devguard`,
-  `check:page-guards` e `prisma migrate deploy` no meio; rodar local antes só adianta o feedback.
+  `check:page-guards`, `check:obras`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
+  local antes só adianta o feedback.
 - `typecheck`/`build` pegam erro de tipo e de compilação de verdade; `.next/` velho engana o
   `typecheck` — reinicie o dev server se a linha apontada não existir no seu editor.
 - `lint`: 4 avisos conhecidos hoje (3 sobre `watch()`, 1 var não usada) — nenhum bloqueia; um
