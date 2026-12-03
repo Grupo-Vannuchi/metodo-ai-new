@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Copy, Plus, Send, Trash2, CheckCircle2, Undo2, RotateCcw, CloudOff } from "lucide-react";
+import { ArrowLeft, Copy, Plus, Send, Trash2, CheckCircle2, Undo2, RotateCcw, CloudOff, FileDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/field";
 import { useConfirm } from "@/components/ui/confirm";
@@ -20,6 +20,8 @@ import {
 } from "@/lib/validations/rdo";
 import type { RdoMove } from "@/lib/obras/rdo-status";
 import type { RdoView, RdoOptions } from "@/lib/queries/rdos";
+import type { RdoPhoto } from "@/lib/obras/photo-rules";
+import { RdoPhotos } from "@/components/obras/rdo-photos";
 import {
   saveRdo,
   previousDayLines,
@@ -91,12 +93,14 @@ const TEXTS = ["activitiesDone", "activitiesStopped", "materialsReceived", "mate
  */
 export function RdoEditor({
   rdo,
+  photos,
   options,
   moves,
   canDelete,
   today,
 }: {
   rdo: RdoView;
+  photos: RdoPhoto[];
   options: RdoOptions;
   moves: RdoMove[];
   canDelete: boolean;
@@ -113,6 +117,7 @@ export function RdoEditor({
   const [stale, setStale] = useState<LocalCopy | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [photosBusy, setPhotosBusy] = useState(false);
 
   const version = useRef(rdo.version);
   const latest = useRef(rdo.values);
@@ -373,6 +378,15 @@ export function RdoEditor({
           <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", RDO_STATUS_STYLE[rdo.status])}>
             {t(`status.${rdo.status}`)}
           </span>
+          <a
+            href={`/api/obras/${rdo.obraId}/rdo/${rdo.id}/document?format=pdf`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ml-auto inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+          >
+            <FileDown className="size-3.5" />
+            {t("pdf")}
+          </a>
         </div>
         {editable ? (
           <p className={cn("flex items-center gap-1 text-xs", saveState === "offline" || saveState === "error" ? "text-amber-600" : "text-muted-foreground")}>
@@ -676,6 +690,8 @@ export function RdoEditor({
         </div>
       </fieldset>
 
+      <RdoPhotos obraId={rdo.obraId} rdoId={rdo.id} initial={photos} editable={editable} onBusy={setPhotosBusy} />
+
       {rdo.history.length > 0 ? (
         <section className="rounded-xl border border-border bg-card p-4">
           <h2 className="mb-2 text-sm font-medium">{t("history.title")}</h2>
@@ -706,7 +722,7 @@ export function RdoEditor({
                 key={m}
                 type="button"
                 variant={m === "submit" || m === "approve" ? "primary" : "outline"}
-                disabled={busy || (m === "submit" && !!stale)}
+                disabled={busy || (m === "submit" && (!!stale || photosBusy))}
                 onClick={() => void doMove(m)}
               >
                 <Icon className="size-4" />

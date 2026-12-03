@@ -4,6 +4,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { memberNames } from "@/lib/queries/obras";
 import { dateToDay } from "@/lib/obras/dates";
 import type { RdoFormValues } from "@/lib/validations/rdo";
+import type { RdoPhoto } from "@/lib/obras/photo-rules";
 
 export type RdoRow = {
   id: string;
@@ -117,6 +118,17 @@ export async function getRdoView(organizationId: string, obraId: string, rdoId: 
   };
 }
 export type RdoView = NonNullable<Awaited<ReturnType<typeof getRdoView>>>;
+
+/** The active photos of an RDO, oldest first (never the `private:` reference). */
+export async function listRdoPhotos(organizationId: string, obraId: string, rdoId: string): Promise<RdoPhoto[]> {
+  const rows = await tenantDb(organizationId).obraFile.findMany({
+    where: { obraId, rdoId, kind: "PHOTO", deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    take: 100,
+    select: { id: true, name: true, takenAt: true },
+  });
+  return rows.map((r) => ({ id: r.id, name: r.name, takenAt: r.takenAt?.toISOString() ?? null }));
+}
 
 /** The RDO numbers of the obra's Geral panel (spec §4). */
 export async function obraRdoStats(organizationId: string, obraId: string) {

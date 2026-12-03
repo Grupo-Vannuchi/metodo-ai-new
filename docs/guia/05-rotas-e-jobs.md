@@ -154,8 +154,8 @@ isolamento entre organizações é assunto do [guia 03](03-multi-tenancy.md), n�
 **Rota que entrega um arquivo privado** (hoje, o documento de funcionário,
 [src/app/api/hr/documents/[id]/route.ts](../../src/app/api/hr/documents/[id]/route.ts), e, desde 01/12/2026, os
 anexos de oportunidade, proposta e tarefa, em `/api/{opportunities,proposals,tasks}/[id]/attachments/[attachmentId]`,
-com as telas `crm`, `proposals` e `tasks`; e os documentos da obra, em `/api/obras/[id]/files/[fileId]`, com a
-tela `obras`, que também responde 404 ao arquivo com `deletedAt`):
+com as telas `crm`, `proposals` e `tasks`; e os documentos da obra e as fotos do RDO, em
+`/api/obras/[id]/files/[fileId]`, com a tela `obras`, que também responde 404 ao arquivo com `deletedAt`):
 - confira a mesma permissão da tela, e não só o login. Para o RH, isso é `canUseScreen(ctx, "hr")`
   ([src/lib/access.ts](../../src/lib/access.ts): o módulo e a tela, como no `hr/layout.tsx`). As três
   rotas do RH fazem isso: os dois documentos e o holerite
@@ -177,12 +177,20 @@ A tela aponta para essa rota, nunca para o arquivo, e a consulta da tela não ma
 Arquivo novo que não pode ser aberto só com o link vai para `putPrivate`, não para `putMedia`, que grava no
 bucket público. O upload confere a mesma tela que a rota de download (403 `forbidden`), e a exclusão também. O upload da obra
 (`POST /api/obras/[id]/files`) confere a tela `obras` antes da linha, acha a obra pelo `tenantDb` (404 para a de outra
-empresa) e aceita só PDF, Office, texto e imagem, até 10 MB.
+empresa) e aceita só PDF, Office, texto e imagem, até 10 MB. A foto do RDO tem rota própria,
+`POST /api/obras/[id]/rdo/[rdoId]/photos`: a tela `obras` antes da linha; o RDO pelo `tenantDb` **e da obra da URL**
+(404 se não casar); o tipo pelos bytes iniciais (JPEG, PNG ou WebP), que precisa ser igual ao declarado; até 2 MB;
+20 ativas por RDO (`count`) e o limite do mês (`quota`). A linha é gravada sob a trava da linha do RDO (um
+`updateMany` que só casa com rascunho, dentro da transação), então um envio para aprovação que chega no meio responde
+`locked` (409) e o arquivo já guardado é apagado.
 
-**Rota que devolve uma página HTML inteira** (hoje, o documento da proposta e o holerite): ela roda na
+**Rota que devolve uma página HTML inteira** (hoje, o documento da proposta, o holerite e o PDF do RDO): ela roda na
 origem do app, com a sessão de quem abre. Antes de tudo, confira a tela de quem abre, como a página que leva até
 ela: o documento da proposta tem valores e dados do cliente, e pede `canUseScreen(ctx, "proposals")` desde
-01/12/2026 (antes, só a sessão); o holerite pede a tela `hr`. Depois, três regras:
+01/12/2026 (antes, só a sessão); o holerite pede a tela `hr`; o RDO
+(`/api/obras/[id]/rdo/[rdoId]/document`, [src/lib/obras/rdo-document.ts](../../src/lib/obras/rdo-document.ts)) pede a
+tela `obras`, e as fotos dele vêm da rota de arquivo privado da obra (mesma origem, `img-src 'self'`). Depois, três
+regras:
 - responda com `documentHtmlHeaders()` de [src/lib/print-document.ts](../../src/lib/print-document.ts),
   que põe a `Content-Security-Policy` dos documentos: nenhum script além do de impressão, liberado pelo
   hash;

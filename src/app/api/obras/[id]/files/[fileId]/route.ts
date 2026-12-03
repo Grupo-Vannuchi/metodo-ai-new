@@ -7,9 +7,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * A file of an obra (documents now; RDO and occurrence photos from PR 2 on). Same gate as the Obras pages; the file
- * must be of this obra and of the caller's company (tenantDb). A row with `deletedAt` is always 404 (spec §3: the
- * approved snapshot only keeps it as proof). PDF and images open inline (privateFileHeaders sandboxes the rest).
+ * A file of an obra: a document or an RDO photo (occurrence photos come with PR 3). Same gate as the Obras pages;
+ * the file must be of this obra and of the caller's company (tenantDb). A row with `deletedAt` is always 404 (spec
+ * §3: the approved snapshot only keeps it as proof). PDF and images open inline (privateFileHeaders sandboxes the
+ * rest).
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string; fileId: string }> }) {
   const ctx = await getOrgContext();

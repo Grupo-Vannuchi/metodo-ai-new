@@ -285,6 +285,19 @@ envio, a versão vista), `version + 1` e a linha do `StatusTransition` na mesma 
 do conteúdo. Salvar também exige a versão (`conflict` quando outra pessoa salvou antes). Os avisos não vão para quem
 agiu. As opções de fornecedor e de ativo só aparecem para quem tem a tela `supplies`.
 
+**Fotos do RDO** (`POST /api/obras/[id]/rdo/[rdoId]/photos` e `removeRdoPhoto` em
+[src/app/actions/rdo.ts](../../src/app/actions/rdo.ts); regras puras em
+[src/lib/obras/photo-rules.ts](../../src/lib/obras/photo-rules.ts)). Quem tem a tela `obras` sobe e remove foto
+enquanto o RDO é rascunho, como edita o texto. Até 20 ativas por RDO e `obraPhotosPerMonth` por empresa
+([src/config/limits.ts](../../src/config/limits.ts)), que conta **todas** as enviadas no mês de Brasília, inclusive
+as removidas. Por isso a foto removida nunca apaga a linha: fica com `deletedAt` (a rota de arquivo responde 404), e o
+arquivo só continua no armazenamento quando um snapshot de aprovação lista a foto. Upload, remoção e exclusão do RDO
+travam a linha do RDO (`updateMany` que só casa com rascunho) **sem** somar na `version`, senão cada foto derrubaria
+o salvamento automático do editor em `conflict`. A aprovação guarda os ids das fotos ativas no snapshot (`photoIds`).
+Excluir um RDO nunca enviado deixa as fotos como linhas removidas e soltas (`rdoId` nulo; a chave
+`obra_files.rdoId → rdos` é RESTRICT) e apaga os arquivos. O PDF do RDO (`/api/obras/[id]/rdo/[rdoId]/document`)
+pede a mesma tela.
+
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
 o inverso. Real, em

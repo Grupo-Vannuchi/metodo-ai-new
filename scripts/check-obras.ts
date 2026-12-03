@@ -4,7 +4,8 @@
  * Covers: the Brasília calendar day and year (the server runs in UTC; at 22:00 in Brasília it is already the next
  * day in UTC), the value stored for a date-only column (UTC midnight of the day) and how it is shown, the days
  * since the start, the obra code "0001/26" (highest of the year + 1), the form validation and which modules the
- * Loja offers (a preview module only to the companies allowed, never inside a package).
+ * Loja offers (a preview module only to the companies allowed, never inside a package). Of the RDO photos: the type
+ * by its first bytes, the size on the device, the device date and the start of the Brasília month.
  *
  * Run: npm run check:obras
  */
@@ -18,7 +19,9 @@ import {
   formatDay,
   daysSince,
   isFutureDay,
+  brasiliaMonthStart,
 } from "../src/lib/obras/dates";
+import { photoMimeFromBytes, fitWithin, takenAtFrom } from "../src/lib/obras/photo-rules";
 import { formatObraCode, nextObraCode } from "../src/lib/obras/code";
 import { obraSchema } from "../src/lib/validations/obra";
 import { MODULES, MODULE_BY_ID, MODULE_PRESETS, isModuleOffered, monthlyTotal } from "../src/config/modules";
@@ -146,6 +149,41 @@ check("RDO validation: function × quantity, never a CPF; limits", () => {
   assert.equal(ok({ weatherMorning: "SNOW" }), false);
   assert.equal(ok({ workStart: "07:00", productiveHours: 8 }), true);
   assert.equal(ok({ date: "2026-02-30" }), false);
+});
+
+check("photo type by the first bytes: JPEG, PNG and WebP; nothing else", () => {
+  const b = (...xs: number[]) => Uint8Array.from(xs);
+  const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+  assert.equal(photoMimeFromBytes(b(0xff, 0xd8, 0xff, 0xe0, 0, 0)), "image/jpeg");
+  assert.equal(photoMimeFromBytes(b(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0)), "image/png");
+  assert.equal(photoMimeFromBytes(b(...ascii("RIFF"), 1, 2, 3, 4, ...ascii("WEBPVP8 "))), "image/webp");
+  assert.equal(photoMimeFromBytes(b(...ascii("RIFF"), 1, 2, 3, 4, ...ascii("WAVEfmt "))), null);
+  assert.equal(photoMimeFromBytes(b(...ascii("GIF89a"))), null);
+  assert.equal(photoMimeFromBytes(b(...ascii("<html><script>"))), null);
+  assert.equal(photoMimeFromBytes(b(0xff, 0xd8)), null);
+  assert.equal(photoMimeFromBytes(b(0x89, 0x50, 0x4e, 0x47)), null); // PNG needs the whole 8-byte signature
+  assert.equal(photoMimeFromBytes(new Uint8Array(0)), null);
+});
+
+check("photo size on the device: longer side 1600, proportion kept, never enlarged", () => {
+  assert.deepEqual(fitWithin(4000, 3000, 1600), { width: 1600, height: 1200 });
+  assert.deepEqual(fitWithin(3000, 4000, 1600), { width: 1200, height: 1600 });
+  assert.deepEqual(fitWithin(800, 600, 1600), { width: 800, height: 600 });
+  assert.deepEqual(fitWithin(0, 0, 1600), { width: 1, height: 1 });
+});
+
+check("device date of a photo: kept when sane, null otherwise", () => {
+  const now = new Date("2026-12-02T15:00:00Z");
+  assert.equal(takenAtFrom(String(Date.UTC(2026, 11, 2, 12)), now)?.toISOString(), "2026-12-02T12:00:00.000Z");
+  for (const raw of [null, "", "abc", "12.5", "-1", String(Date.UTC(1999, 0, 1)), String(now.getTime() + 2 * 86_400_000)]) {
+    assert.equal(takenAtFrom(raw, now), null, String(raw));
+  }
+});
+
+check("the Brasília month starts at 03:00 UTC of day 1 (23:30 on 30/11 in Brasília is still November)", () => {
+  assert.equal(brasiliaMonthStart(new Date("2026-12-01T02:30:00Z")).toISOString(), "2026-11-01T03:00:00.000Z");
+  assert.equal(brasiliaMonthStart(new Date("2026-12-01T03:00:00Z")).toISOString(), "2026-12-01T03:00:00.000Z");
+  assert.equal(brasiliaMonthStart(new Date("2027-01-15T12:00:00Z")).toISOString(), "2027-01-01T03:00:00.000Z");
 });
 
 console.log(`\n${passed} verificações do módulo Obras passaram.`);
