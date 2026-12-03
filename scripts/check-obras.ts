@@ -5,7 +5,9 @@
  * day in UTC), the value stored for a date-only column (UTC midnight of the day) and how it is shown, the days
  * since the start, the obra code "0001/26" (highest of the year + 1), the form validation and which modules the
  * Loja offers (a preview module only to the companies allowed, never inside a package). Of the RDO photos: the type
- * by its first bytes, the size on the device, the device date and the start of the Brasília month.
+ * by its first bytes, the size on the device, the device date and the start of the Brasília month. Of the
+ * occurrences: the validation (each impact only with its switch); of the timeline: the merge of the sources, the page
+ * cursor and a tie at the cut.
  *
  * Run: npm run check:obras
  */
@@ -22,6 +24,8 @@ import {
   brasiliaMonthStart,
 } from "../src/lib/obras/dates";
 import { photoMimeFromBytes, fitWithin, takenAtFrom } from "../src/lib/obras/photo-rules";
+import { occurrenceSchema, emptyOccurrence } from "../src/lib/validations/occurrence";
+import { mergeTimeline, type TimelineEvent } from "../src/lib/obras/timeline";
 import { formatObraCode, nextObraCode } from "../src/lib/obras/code";
 import { obraSchema } from "../src/lib/validations/obra";
 import { MODULES, MODULE_BY_ID, MODULE_PRESETS, isModuleOffered, monthlyTotal } from "../src/config/modules";
@@ -184,6 +188,52 @@ check("the Brasília month starts at 03:00 UTC of day 1 (23:30 on 30/11 in Bras�
   assert.equal(brasiliaMonthStart(new Date("2026-12-01T02:30:00Z")).toISOString(), "2026-11-01T03:00:00.000Z");
   assert.equal(brasiliaMonthStart(new Date("2026-12-01T03:00:00Z")).toISOString(), "2026-12-01T03:00:00.000Z");
   assert.equal(brasiliaMonthStart(new Date("2027-01-15T12:00:00Z")).toISOString(), "2027-01-01T03:00:00.000Z");
+});
+
+check("occurrence validation: kind, text, and each impact only with its switch", () => {
+  const base = { ...emptyOccurrence("2026-12-02"), description: "Chuva forte parou a concretagem" };
+  const ok = (v: object) => occurrenceSchema.safeParse({ ...base, ...v }).success;
+  assert.equal(ok({}), true);
+  assert.equal(ok({ kind: "ACCIDENT" }), true);
+  assert.equal(ok({ kind: "FLOOD" }), false);
+  assert.equal(ok({ description: "   " }), false);
+  assert.equal(ok({ description: "x".repeat(5001) }), false);
+  assert.equal(ok({ date: "2026-02-30" }), false);
+  assert.equal(ok({ impactsSchedule: true, impactDays: 3 }), true);
+  assert.equal(ok({ impactsSchedule: true, impactDays: null }), false);
+  assert.equal(ok({ impactsSchedule: false, impactDays: 3 }), false);
+  assert.equal(ok({ impactsSchedule: true, impactDays: 0 }), false);
+  assert.equal(ok({ impactsCost: true, impactValue: 1500.5 }), true);
+  assert.equal(ok({ impactsCost: true, impactValue: null }), false);
+  assert.equal(ok({ impactsCost: false, impactValue: 10 }), false);
+  assert.equal(ok({ impactsCost: true, impactValue: -1 }), false);
+});
+
+const doc = (iso: string, name: string): TimelineEvent => ({ kind: "document", at: new Date(iso), userId: null, name });
+const names = (events: TimelineEvent[]) => events.map((e) => (e.kind === "document" ? e.name : ""));
+
+check("timeline: newest first across sources, cut at the page size, cursor = the last one shown", () => {
+  const a = [doc("2026-12-02T15:00:00Z", "a1"), doc("2026-12-01T15:00:00Z", "a2")];
+  const b = [doc("2026-12-02T16:00:00Z", "b1"), doc("2026-11-30T10:00:00Z", "b2")];
+  const page = mergeTimeline([a, b], 3);
+  assert.deepEqual(names(page.events), ["b1", "a1", "a2"]);
+  assert.equal(page.next?.toISOString(), "2026-12-01T15:00:00.000Z");
+  const last = mergeTimeline([a, b], 10);
+  assert.equal(last.events.length, 4);
+  assert.equal(last.next, null);
+  assert.deepEqual(mergeTimeline([[], []], 30), { events: [], next: null });
+});
+
+check("timeline: a tie at the cut goes whole into the page (the next page asks for older than that instant)", () => {
+  const tied = mergeTimeline(
+    [
+      [doc("2026-12-02T16:00:00Z", "x1"), doc("2026-12-02T15:00:00Z", "x2")],
+      [doc("2026-12-02T15:00:00Z", "y1"), doc("2026-12-02T14:00:00Z", "z")],
+    ],
+    2,
+  );
+  assert.deepEqual(names(tied.events).sort(), ["x1", "x2", "y1"]);
+  assert.equal(tied.next?.toISOString(), "2026-12-02T15:00:00.000Z");
 });
 
 console.log(`\n${passed} verificações do módulo Obras passaram.`);

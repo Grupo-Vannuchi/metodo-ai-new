@@ -3034,6 +3034,7 @@ model Obra {
 
   files ObraFile[]
   rdos  Rdo[]
+  occurrences ObraOccurrence[]
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -3045,14 +3046,48 @@ enum ObraFileKind {
   PHOTO
 }
 
-/// Documents of the obra (and, from PR 2 on, photos of the RDO and of occurrences), always in private storage.
+enum ObraOccurrenceKind {
+  WEATHER
+  NONCONFORMITY
+  ACCIDENT
+  OTHER
+}
+
+/// Something that happened at the obra (spec §6), with photos (ObraFile with occurrenceId) and the impact on schedule
+/// and cost. Deleting it detaches its photos first (occurrenceId null + deletedAt), because the key is RESTRICT.
+model ObraOccurrence {
+  id              String             @id @default(cuid())
+  organizationId  String
+  obraId          String
+  /// The Brasília day, stored as UTC midnight (src/lib/obras/dates.ts).
+  date            DateTime           @db.Date
+  kind            ObraOccurrenceKind
+  description     String
+  impactsSchedule Boolean            @default(false)
+  impactDays      Int?
+  impactsCost     Boolean            @default(false)
+  impactValue     Decimal?           @db.Decimal(14, 2)
+  resolvedAt      DateTime?
+  resolvedById    String?
+  createdById     String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  obra   Obra       @relation(fields: [obraId], references: [id], onDelete: Restrict)
+  photos ObraFile[]
+
+  @@index([organizationId, obraId, date])
+  @@map("obra_occurrences")
+}
+
+/// Documents of the obra and photos of the RDO and of occurrences, always in private storage.
 model ObraFile {
   id             String       @id @default(cuid())
   organizationId String
   obraId         String
   /// RDO photos. FK RESTRICT: deleteRdo detaches them (rdoId null + deletedAt) before deleting the RDO.
   rdoId          String?
-  /// PR 3 (occurrence photos). No FK yet.
+  /// Occurrence photos. FK RESTRICT: deleteOccurrence detaches them (occurrenceId null + deletedAt) first.
   occurrenceId   String?
   kind           ObraFileKind
   name           String
@@ -3070,6 +3105,7 @@ model ObraFile {
 
   obra Obra @relation(fields: [obraId], references: [id], onDelete: Restrict)
   rdo  Rdo? @relation(fields: [rdoId], references: [id], onDelete: Restrict)
+  occurrence ObraOccurrence? @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, obraId])
   @@index([organizationId, rdoId])

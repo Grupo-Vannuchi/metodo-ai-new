@@ -351,7 +351,9 @@ permitidos e quem faz cada um, a data futura recusada no dia de Brasília (o cas
 quantidade, nunca um CPF; os limites de linhas). Das fotos do RDO: o tipo pelos bytes iniciais (JPEG, PNG e WebP; GIF,
 HTML, WAV e assinatura cortada recusados), o tamanho na redução no aparelho (lado maior 1600 px, sem ampliar), a data
 do aparelho (só entre 2000 e amanhã) e o início do mês de Brasília (03:00 UTC do dia 1; às 23h30 de 30/11 em Brasília
-ainda é novembro), que o limite do mês usa. Rode sempre que mexer em `src/lib/obras/`,
+ainda é novembro), que o limite do mês usa. Das ocorrências: a validação (cada impacto, em dias ou em custo, só com a
+sua chave ligada). Da linha do tempo: a junção das fontes do mais novo para o mais velho, o cursor da página e o empate
+na virada, que entra inteiro na página. Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`,
 `src/lib/validations/obra.ts`, `src/lib/validations/rdo.ts` ou no registro de módulos.
 
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))

@@ -76,6 +76,7 @@ const TENANT_MODELS = new Set<string>([
   "RdoLabor",
   "RdoEquipment",
   "StatusTransition",
+  "ObraOccurrence",
   "PayrollRun",
   "PayrollItem",
   "PayrollLine",

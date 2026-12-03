@@ -12,3 +12,10 @@ export const RDO_STATUS_STYLE: Record<string, string> = {
   SUBMITTED: "bg-amber-500/10 text-amber-600",
   APPROVED: "bg-green-500/10 text-green-600",
 };
+
+export const OCCURRENCE_KIND_STYLE: Record<string, string> = {
+  WEATHER: "bg-sky-500/10 text-sky-600",
+  NONCONFORMITY: "bg-amber-500/10 text-amber-600",
+  ACCIDENT: "bg-red-500/10 text-red-600",
+  OTHER: "bg-muted text-muted-foreground",
+};
