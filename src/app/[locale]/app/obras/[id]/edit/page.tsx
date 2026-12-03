@@ -43,6 +43,8 @@ export default async function EditObraPage({ params }: { params: Promise<{ local
     workEnd: obra.workEnd ?? "",
     contractValue: obra.contractValue,
     notes: obra.notes ?? "",
+    // The origin never changes: updateObra ignores it.
+    opportunityId: "",
   };
 
   return (

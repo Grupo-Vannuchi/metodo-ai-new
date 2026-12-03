@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check, CircleCheck, Pencil, Trash2, Plus, X, Link2, ListChecks, Paperclip, Repeat, AlarmClock, Star } from "lucide-react";
+import { Check, CircleCheck, Pencil, Trash2, Plus, X, Link2, ListChecks, Paperclip, Repeat, AlarmClock, Star, HardHat } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ import { tasksOfColumn, type BoardColumn } from "@/lib/tasks/board-core";
 import { withCurrentOption } from "@/lib/forms/with-current-option";
 
 type Option = { id: string; name: string };
-type Fixed = { contactId?: string; companyId?: string; opportunityId?: string };
+type Fixed = { contactId?: string; companyId?: string; opportunityId?: string; obraId?: string };
 type Tab = "open" | "today" | "overdue" | "upcoming" | "done";
 
 const TYPES = ["CALL", "MEETING", "EMAIL", "WHATSAPP", "FOLLOWUP", "OTHER"] as const;
@@ -75,6 +75,7 @@ export function TasksManager({
   members,
   contacts = [],
   opportunities = [],
+  obras,
   fixed,
   currentUserId,
   showTabs = false,
@@ -86,6 +87,8 @@ export function TasksManager({
   members: Option[];
   contacts?: Option[];
   opportunities?: Option[];
+  /** The obras to link to, resolved by the server with the Obras screen; absent = no obra field nor obra link. */
+  obras?: Option[];
   fixed?: Fixed;
   currentUserId: string;
   showTabs?: boolean;
@@ -127,6 +130,14 @@ export function TasksManager({
     opportunities,
     editing?.opportunityId ? { id: editing.opportunityId, name: editing.opportunityTitle ?? tc("removedRecord") } : null,
   );
+  const obraOptions = obras
+    ? withCurrentOption(
+        obras,
+        editing?.obraId ? { id: editing.obraId, name: editing.obraLabel ?? tc("removedRecord") } : null,
+      )
+    : null;
+  // The link fields of the free form: the assignee, the CRM pair and the obra.
+  const linkFields = 1 + (hasCrm ? 2 : 0) + (obraOptions ? 1 : 0);
 
   // Live task updates from other users — but don't refresh over an open form.
   useRealtime("tasks", () => {
@@ -237,6 +248,7 @@ export function TasksManager({
           {fixed?.contactId ? <input type="hidden" name="contactId" value={fixed.contactId} /> : null}
           {fixed?.companyId ? <input type="hidden" name="companyId" value={fixed.companyId} /> : null}
           {fixed?.opportunityId ? <input type="hidden" name="opportunityId" value={fixed.opportunityId} /> : null}
+          {fixed?.obraId ? <input type="hidden" name="obraId" value={fixed.obraId} /> : null}
 
           <div>
             <Label htmlFor="title">{t("field.title")}</Label>
@@ -290,7 +302,12 @@ export function TasksManager({
               </select>
             </div>
           </div>
-          <div className={cn("grid gap-3", fixed ? "sm:grid-cols-1" : "sm:grid-cols-3")}>
+          <div
+            className={cn(
+              "grid gap-3",
+              fixed ? "sm:grid-cols-1" : linkFields === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3",
+            )}
+          >
             <div>
               <Label htmlFor="assignedToId">{t("field.assignee")}</Label>
               <select id="assignedToId" name="assignedToId" defaultValue={editing?.assignedToId ?? currentUserId} className={selectCls}>
@@ -320,6 +337,17 @@ export function TasksManager({
                   </select>
                 </div>
               </>
+            ) : null}
+            {!fixed && obraOptions ? (
+              <div>
+                <Label htmlFor="obraId">{t("field.obra")}</Label>
+                <select id="obraId" name="obraId" defaultValue={editing?.obraId ?? ""} className={selectCls}>
+                  <option value="">—</option>
+                  {obraOptions.map((o) => (
+                    <option key={o.id} value={o.id}>{o.name}</option>
+                  ))}
+                </select>
+              </div>
             ) : null}
           </div>
 
@@ -450,6 +478,14 @@ export function TasksManager({
                         ) : task.contactId ? (
                           <Link href={`/app/contacts/${task.contactId}`} className="hover:underline max-md:inline-block max-md:py-2">{task.contactName}</Link>
                         ) : null}
+                      </span>
+                    ) : null}
+                    {obras && !fixed?.obraId && task.obraId && task.obraLabel ? (
+                      <span className="inline-flex items-center gap-0.5">
+                        <HardHat className="size-3" />
+                        <Link href={`/app/obras/${task.obraId}`} className="hover:underline max-md:inline-block max-md:py-2">
+                          {task.obraLabel}
+                        </Link>
                       </span>
                     ) : null}
                   </div>

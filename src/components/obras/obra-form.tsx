@@ -68,7 +68,14 @@ export function ObraForm({
 
   async function onSubmit(values: ObraFormValues) {
     setServerError(null);
-    const payload = { ...values, companyId, contactId, contractValue: contractValue > 0 ? contractValue : null };
+    const payload = {
+      ...values,
+      companyId,
+      contactId,
+      contractValue: contractValue > 0 ? contractValue : null,
+      // The origin goes only on create (updateObra never changes it).
+      opportunityId: isEdit ? "" : defaults.opportunityId,
+    };
     const result = isEdit ? await updateObra(id!, payload) : await createObra(payload);
     if (result.ok) {
       router.push(`/app/obras/${result.id}`);

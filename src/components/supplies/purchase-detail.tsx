@@ -18,7 +18,16 @@ import {
 import { statusBadgeCls } from "@/components/supplies/purchase-status";
 import type { PurchaseOrderDetail } from "@/lib/queries/purchases";
 
-export function PurchaseDetail({ order, hasFinance = true }: { order: PurchaseOrderDetail; hasFinance?: boolean }) {
+export function PurchaseDetail({
+  order,
+  obra = null,
+  hasFinance = true,
+}: {
+  order: PurchaseOrderDetail;
+  /** The purchase's obra, only for a member with the Obras screen (resolved by the page). */
+  obra?: { id: string; label: string } | null;
+  hasFinance?: boolean;
+}) {
   const t = useTranslations("supplies.purchases");
   const locale = useLocale();
   const router = useRouter();
@@ -271,6 +280,16 @@ export function PurchaseDetail({ order, hasFinance = true }: { order: PurchaseOr
 
       {/* Meta */}
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+        {obra ? (
+          <div className="flex justify-between gap-3 border-b border-border/60 py-1">
+            <dt className="text-muted-foreground">{t("obra")}</dt>
+            <dd className="min-w-0 truncate">
+              <Link href={`/app/obras/${obra.id}`} className="text-brand hover:underline max-md:inline-block max-md:py-3">
+                {obra.label}
+              </Link>
+            </dd>
+          </div>
+        ) : null}
         {order.expectedAt ? (
           <div className="flex justify-between border-b border-border/60 py-1">
             <dt className="text-muted-foreground">{t("expectedAt")}</dt>

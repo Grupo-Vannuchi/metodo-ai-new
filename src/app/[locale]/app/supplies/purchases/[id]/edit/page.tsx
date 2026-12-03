@@ -2,6 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
 import { getPurchaseOrder, purchaseFormOptions } from "@/lib/queries/purchases";
+import { obraLabel, obraOptions } from "@/lib/queries/obras";
+import { canUseScreen } from "@/lib/access";
+import { withCurrentOption } from "@/lib/forms/with-current-option";
 import { PurchaseForm } from "@/components/supplies/purchase-form";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
@@ -18,6 +21,7 @@ export default async function EditPurchasePage({
   const ctx = await requireOrgContext(locale);
   await guardArea(ctx, "supplies", locale);
   const t = await getTranslations("supplies.purchases");
+  const tc = await getTranslations("common");
   const [order, options] = await Promise.all([
     getPurchaseOrder(ctx.organizationId, id),
     purchaseFormOptions(ctx.organizationId),
@@ -25,6 +29,17 @@ export default async function EditPurchasePage({
   if (!order) notFound();
   // Only drafts are editable; otherwise send back to the detail view.
   if (order.status !== "DRAFT") redirect(`/${locale}/app/supplies/purchases/${id}`);
+  // The obra field only with the Obras screen, with the purchase's obra among the options even when archived or gone.
+  // Without the screen, not even the obra's id goes to the page (and saving keeps it: the form does not send it).
+  const canObras = canUseScreen(ctx, "obras");
+  const obras = canObras
+    ? withCurrentOption(
+        await obraOptions(ctx.organizationId),
+        order.obraId
+          ? { id: order.obraId, name: (await obraLabel(ctx.organizationId, order.obraId)) ?? tc("removedRecord") }
+          : null,
+      )
+    : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -32,7 +47,7 @@ export default async function EditPurchasePage({
         {t("editTitle")}
         {order.code ? <span className="ml-2 text-base font-normal text-muted-foreground">OC {order.code}</span> : null}
       </h1>
-      <PurchaseForm options={options} initial={order} />
+      <PurchaseForm options={options} initial={canObras ? order : { ...order, obraId: null }} obras={obras} />
     </div>
   );
 }

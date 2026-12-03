@@ -2,6 +2,8 @@ import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
 import { hasModule } from "@/config/modules";
 import { financeFormOptions } from "@/lib/queries/finance";
+import { obraOptions } from "@/lib/queries/obras";
+import { canUseScreen } from "@/lib/access";
 import { EntryForm, type EntryDefaults } from "@/components/finance/entry-form";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
@@ -15,6 +17,7 @@ type Prefill = {
   contactId?: string;
   companyId?: string;
   opportunityId?: string;
+  obraId?: string;
   dueDate?: string;
 };
 
@@ -29,7 +32,11 @@ export default async function NewEntryPage({
   const ctx = await requireOrgContext(locale);
   await guardArea(ctx, "finance", locale);
   const t = await getTranslations("finance");
-  const options = await financeFormOptions(ctx.organizationId);
+  // The obra field only with the Obras screen (module + member), resolved here.
+  const [options, obras] = await Promise.all([
+    financeFormOptions(ctx.organizationId),
+    canUseScreen(ctx, "obras") ? obraOptions(ctx.organizationId) : Promise.resolve(undefined),
+  ]);
   const q = await searchParams;
 
   // Pre-fill (e.g. when converting a won opportunity into a finance entry).
@@ -45,13 +52,15 @@ export default async function NewEntryPage({
     contactId: q.contactId ?? "",
     companyId: q.companyId ?? "",
     opportunityId: q.opportunityId ?? "",
+    // From the obra's page; the action checks it against the company anyway.
+    obraId: obras && q.obraId ? q.obraId : "",
     notes: "",
   };
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-bold tracking-tight">{t("newEntry")}</h1>
-      <EntryForm mode="create" defaults={defaults} options={options} hasCrm={hasModule(ctx.modules, "crm")} />
+      <EntryForm mode="create" defaults={defaults} options={options} obras={obras} hasCrm={hasModule(ctx.modules, "crm")} />
     </div>
   );
 }

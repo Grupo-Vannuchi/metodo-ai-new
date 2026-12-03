@@ -2,6 +2,8 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { requireOrgContext } from "@/lib/tenant";
 import { getTask } from "@/lib/queries/tasks";
+import { obraLabel } from "@/lib/queries/obras";
+import { canUseScreen } from "@/lib/access";
 import { TaskDoneButton } from "@/components/tasks/task-done-button";
 import { TaskDetail } from "@/components/tasks/task-detail";
 import { Link } from "@/i18n/navigation";
@@ -24,6 +26,8 @@ export default async function TaskViewPage({
 
   const task = await getTask(ctx.organizationId, id);
   if (!task) notFound();
+  // The obra only for a member with the Obras screen.
+  const obra = task.obraId && canUseScreen(ctx, "obras") ? await obraLabel(ctx.organizationId, task.obraId) : null;
 
   const done = task.done;
   const overdue = task.overdue;
@@ -95,6 +99,16 @@ export default async function TaskViewPage({
             <dd className="mt-0.5 text-sm">
               <Link href={`/app/companies/${task.companyId}`} className="text-brand hover:underline max-md:inline-block max-md:py-3">
                 {task.companyName ?? "—"}
+              </Link>
+            </dd>
+          </div>
+        ) : null}
+        {task.obraId && obra ? (
+          <div>
+            <dt className="text-xs text-muted-foreground">{t("field.obra")}</dt>
+            <dd className="mt-0.5 text-sm">
+              <Link href={`/app/obras/${task.obraId}`} className="text-brand hover:underline max-md:inline-block max-md:py-3">
+                {obra}
               </Link>
             </dd>
           </div>
