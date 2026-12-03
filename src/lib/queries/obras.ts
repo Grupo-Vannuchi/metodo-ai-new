@@ -173,3 +173,74 @@ export async function listObraDocuments(organizationId: string, obraId: string):
     uploadedByName: r.uploadedById ? (members.get(r.uploadedById) ?? null) : null,
   }));
 }
+
+/** Obras to link a task, entry or purchase to: the ones not archived, "code · name", at most 500. */
+export async function obraOptions(organizationId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await tenantDb(organizationId).obra.findMany({
+    where: { status: { not: "ARCHIVED" } },
+    // By creation, not by code: as text, "0005/25" sorts after "0001/26".
+    orderBy: { createdAt: "desc" },
+    take: 500,
+    select: { id: true, code: true, name: true },
+  });
+  return rows.map((o) => ({ id: o.id, name: `${o.code} · ${o.name}` }));
+}
+
+/** The label of one obra, for a select that must show the current value (archived ones included). */
+export async function obraLabel(organizationId: string, id: string | null): Promise<string | null> {
+  if (!id) return null;
+  const o = await tenantDb(organizationId).obra.findFirst({ where: { id }, select: { code: true, name: true } });
+  return o ? `${o.code} · ${o.name}` : null;
+}
+
+/** The obra created from this opportunity, if any (the "Abrir obra" link instead of a second "Criar obra"). */
+export async function obraOfOpportunity(
+  organizationId: string,
+  opportunityId: string,
+): Promise<{ id: string; code: string } | null> {
+  return tenantDb(organizationId).obra.findFirst({
+    where: { opportunityId },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, code: true },
+  });
+}
+
+/**
+ * The numbers of the obra's Geral tab, each block only when the member has its screen (`show`, resolved by the page):
+ * Finance (received, receivable, paid, payable), open purchases not yet posted to Finance, and open tasks.
+ */
+export async function obraLinkNumbers(
+  organizationId: string,
+  obraId: string,
+  show: { finance: boolean; supplies: boolean; tasks: boolean },
+) {
+  const db = tenantDb(organizationId);
+  const sum = (type: "INCOME" | "EXPENSE", status: "SETTLED" | "PENDING") =>
+    db.financeEntry
+      .aggregate({ where: { obraId, type, status }, _sum: { amount: true } })
+      .then((r) => Number(r._sum.amount ?? 0));
+  const [finance, purchases, openTasks] = await Promise.all([
+    show.finance
+      ? Promise.all([
+          sum("INCOME", "SETTLED"),
+          sum("INCOME", "PENDING"),
+          sum("EXPENSE", "SETTLED"),
+          sum("EXPENSE", "PENDING"),
+        ]).then(([received, receivable, paid, payable]) => ({ received, receivable, paid, payable }))
+      : null,
+    show.supplies
+      ? db.purchaseOrder
+          .aggregate({
+            // Open purchases NOT yet posted to Finance (financeEntryId is set once posted): a posted one is counted in
+            // "a pagar" only, so the cards add up without counting anything twice.
+            where: { obraId, status: { in: ["DRAFT", "APPROVED", "ORDERED", "PARTIAL"] }, financeEntryId: null },
+            _count: true,
+            _sum: { total: true },
+          })
+          .then((r) => ({ count: r._count, total: Number(r._sum.total ?? 0) }))
+      : null,
+    show.tasks ? db.task.count({ where: { obraId, doneAt: null } }) : null,
+  ]);
+  return { finance, purchases, openTasks };
+}
+export type ObraLinkNumbers = Awaited<ReturnType<typeof obraLinkNumbers>>;

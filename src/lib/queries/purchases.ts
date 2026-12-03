@@ -81,6 +81,8 @@ export type PurchaseOrderDetail = {
   orderedAt: Date | null;
   receivedAt: Date | null;
   financeEntryId: string | null;
+  /** The obra this purchase belongs to (the page shows it only with the Obras screen). */
+  obraId: string | null;
   createdAt: Date;
   items: PurchaseOrderItemDetail[];
 };
@@ -118,6 +120,7 @@ export async function getPurchaseOrder(organizationId: string, id: string): Prom
     orderedAt: o.orderedAt,
     receivedAt: o.receivedAt,
     financeEntryId: o.financeEntryId,
+    obraId: o.obraId,
     createdAt: o.createdAt,
     items: o.items.map((i) => ({
       id: i.id,

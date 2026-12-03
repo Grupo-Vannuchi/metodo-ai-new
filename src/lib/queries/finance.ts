@@ -162,6 +162,7 @@ export async function getFinanceEntry(organizationId: string, id: string) {
       contactId: true,
       companyId: true,
       opportunityId: true,
+      obraId: true,
     },
   });
   if (!e) return null;
