@@ -27,11 +27,19 @@ está no ar desde 03/12/2026 (#326 a #335).
 Aba nova na ficha da obra, entre **Geral** e **RDO** (`?tab=planejamento`), para quem tem a tela `obras`.
 
 **Árvore.** Até **4 níveis** (1 → 1.1 → 1.1.1 → 1.1.1.1), até **500 itens** por obra. O **código** não é gravado:
-sai da posição (ordem entre irmãos, a partir de 1), então mover um item renumera os outros, e quem guarda a
-referência (o RDO) guarda o id.
+sai da **ordem** entre irmãos (a partir de 1), então mover um item renumera os outros na tela, e quem guarda a
+referência (o RDO) guarda o id. A `position` gravada **só ordena** (desempate fixo: `position`, `createdAt`, `id`), e
+buraco nela não importa:
+- apagar ou tirar um item de um pai não regrava nada;
+- subir e descer trocam a posição de dois irmãos;
+- item que entra num pai (novo ou movido) vai para o fim (maior posição + 1).
 
-- **Atividade** = item sem filhos. Campos: nome (até 160), **início e fim obrigatórios** (dias de Brasília, fim não
-  antes do início; duração = dias corridos, fim − início + 1) e **valor orçado** opcional (R$, até 999.999.999.999,99).
+A montagem da árvore resiste a ciclo e a item órfão (conjunto de visitados, sem laço infinito): o que não se alcança
+pela raiz aparece no fim, no primeiro nível, em vez de sumir.
+
+- **Atividade** = item sem filhos. Campos: nome (até 160), **início e fim obrigatórios** (dias de Brasília entre
+  01/01/2000 e 31/12/2100, fim não antes do início; duração = dias corridos, fim − início + 1) e **valor orçado**
+  opcional (R$, até 999.999.999.999,99).
 - **Grupo** = item com filhos. Não tem datas nem valor próprios: início = menor início dos descendentes, fim = maior
   fim, valor = soma, % = média ponderada das atividades descendentes (peso da §3).
 - **Virar grupo:** adicionar um subitem a uma atividade apaga as datas e o valor dela (com confirmação na tela). É
@@ -52,16 +60,31 @@ referência (o RDO) guarda o id.
 "x% informado em dd/mm, aguardando aprovação" (quando houver) e a situação.
 
 **Importar planilha** (só OWNER/ADMIN):
-- `.xlsx` ou `.csv`, lido **no navegador** (exceljs carregado só na hora, como a planilha de e-mails de
-  `src/lib/email-broadcast/spreadsheet.ts`). Primeira linha com os cabeçalhos **código, nome, início, fim, valor**
-  (sem diferenciar maiúscula nem acento; valor opcional).
-- Datas em `dd/mm/aaaa`, `aaaa-mm-dd` ou célula de data do Excel; valor em `1.234,56` ou número.
+- `.xlsx` (primeira aba) ou `.csv`, lido **no navegador** (exceljs carregado só na hora, como a planilha de e-mails
+  de `src/lib/email-broadcast/spreadsheet.ts`). Primeira linha não vazia com os cabeçalhos **código, nome, início,
+  fim, valor** (sem diferenciar maiúscula nem acento; valor opcional). Os sinônimos (EDT/WBS, término, custo/orçado…)
+  são fechados no plano do 4a a partir de uma exportação de exemplo do sistema atual.
+- **Leitura das células do .xlsx pelo `cell.value`, nunca pelo `cell.text`:** numa célula de data o exceljs devolve
+  no `.text` o `Date.toString()` no fuso do navegador ("Wed Dec 02 2026 21:00:00 GMT-0300" para 03/12). Um `Date`
+  (inclusive o resultado de uma fórmula) vale pelas partes UTC; número continua número; o resto é texto. O leitor de
+  e-mails (`xlsxSheets`) não é reaproveitado para isso.
+- Datas em texto: `dd/mm/aaaa` (dia e mês com 1 ou 2 dígitos) ou `aaaa-mm-dd`; um `dd/mm/aaaa hh:mm` de outro
+  sistema descarta a hora. Ano com 2 dígitos é erro (nunca vira 0026). Fora de 2000 a 2100 é erro.
+- Valor em `1.234,56`, `1234,56`, `R$ 1.234`, `1234.56` ou número do Excel. Ponto seguido de exatamente três dígitos
+  é separador de milhar ("1.234" = 1234).
+- **Código:** segmentos inteiros positivos ("01" vale 1; "01" e "1" são repetidos). Irmãos ordenados pelo **número**
+  (1.2 antes de 1.10), nunca pelo texto. Buraco (1 e 3 sem o 2) é aceito e renumerado, e a prévia mostra o código
+  novo ao lado do original.
 - **Prévia** antes de gravar, com os erros por linha: código repetido ou fora do formato, pai ausente (o "1.2" sem o
-  "1"), mais de 4 níveis, atividade sem data, fim antes do início, valor inválido, mais de 500 linhas. Data ou valor
-  numa linha que é grupo é ignorado, com aviso. Com erro, não grava nada.
-- O servidor **valida tudo de novo** (nunca confia na prévia) e grava numa transação.
+  "1"), mais de 4 níveis, atividade sem data, data inválida ou fora da faixa, fim antes do início, valor inválido,
+  mais de 500 itens. Data ou valor numa linha que é grupo é ignorado, com aviso. Com erro, não grava nada.
+- O servidor **valida tudo de novo** com o mesmo código puro (nunca confia na prévia) e grava numa transação, sob a
+  trava da obra (§5): os ids são gerados antes e cada nível vai num `createMany` (no máximo 4), nunca 500 `create` em
+  sequência (a transação interativa tem 5 s de limite).
 - Só enquanto **nenhum RDO da obra apontou avanço**. Se a obra já tem cronograma sem avanço, a importação o
-  **substitui** (confirmação "o cronograma atual será apagado").
+  **substitui** (confirmação "o cronograma atual será apagado"). A árvore antiga sai inteira: como o `parentId` é
+  RESTRICT, o pai é cortado antes (`parentId = null` em todos) e depois tudo é apagado. O ponta a ponta prova isso
+  com 4 níveis.
 
 ## 2. O avanço no RDO
 
@@ -70,11 +93,18 @@ referência (o RDO) guarda o id.
   por RDO. A escolha lista primeiro as atividades no período no dia do RDO ou atrasadas; busca por código ou nome.
 - Ao lado de cada linha, o **% oficial anterior** (o do RDO aprovado de data mais recente **antes** do dia deste
   RDO). Informar menos é permitido (correção), com aviso na tela.
-- Salva com o resto do RDO: mesma `version`, salvamento automático, cópia no aparelho até o servidor confirmar.
+- Salva com o resto do RDO: mesma `version`, salvamento automático, cópia no aparelho até o servidor confirmar. Com
+  linhas de avanço, o `saveRdo` toma a **trava da obra** (§5) e só então confere as atividades: sem ela, um admin que
+  transforma a atividade em grupo enquanto o encarregado salva deixaria o avanço apontando para um grupo (as duas
+  conferências passariam, e o FK não pega isso).
+- **Linha de avanço que ficou inválida** (a atividade virou grupo, foi apagada ou é de outra obra, típico da cópia no
+  aparelho feita enquanto o RDO estava fora do ar): o `saveRdo` recusa com um erro que aponta a linha, e a cópia no
+  aparelho continua. Nunca descarta a linha em silêncio. A mensagem é definida no plano do 4b.
 - **"Copiar do dia anterior" não copia o avanço** (continua só com mão de obra e equipamentos).
 - Quem pode editar o RDO informa o avanço. O RDO **nunca** mostra R$.
 - **Aprovação:** o snapshot da aprovação (`status_transitions.snapshot`) passa a levar `progress:
-  [{ activityId, percent }]`.
+  [{ activityId, code, name, percent }]`, com o código e o nome do dia (como a mão de obra leva o `companyName`), para
+  o histórico continuar legível depois de renomear ou mover.
 - **PDF de um RDO e PDF do período:** seção "Avanço das atividades" (código atual, nome, %), sem valores.
 - RDO apagado (só o nunca enviado) leva as linhas junto.
 
@@ -92,6 +122,12 @@ atrasada continua aparecendo), um ponto por semana (segunda a domingo, dia de Br
 domingo, e na semana corrente as séries realizadas param em hoje); por mês se passar de 104 semanas. Linha vertical
 em hoje. Sem atividade com datas, a aba mostra só o cronograma, sem curva.
 
+- **Obra concluída ou arquivada** (`DONE`/`ARCHIVED`): o "hoje" da curva para no **maior entre o maior fim e o último
+  RDO aprovado**; pagamento posterior entra no último ponto (simétrico ao pagamento anterior ao início, que entra no
+  primeiro). Sem isso, o eixo de uma obra encerrada cresceria para sempre.
+- **Teto do eixo:** 20 anos (240 pontos mensais). Acima disso a curva não é desenhada e a tela pede para conferir as
+  datas (a faixa de 2000 a 2100 já barra um ano digitado errado como 0226, mas não 2026 → 2062).
+
 **Fórmulas** (dia `d` de Brasília; atividade `i` com início `a_i`, fim `b_i`, duração `n_i = b_i − a_i + 1`, valor
 `v_i`, % oficial na data `p_i(d)` = o do RDO aprovado de data mais recente ≤ `d`):
 
@@ -102,8 +138,14 @@ em hoje. Sem atividade com datas, a aba mostra só o cronograma, sem curva.
   RDO aprovado).
 - **Financeira** (só com valor orçado em alguma atividade; atividade sem valor conta zero, e a tela diz quantas estão
   sem valor): **planejado** `Σ v_i · f_i(d)`; **medido** `Σ v_i · p_i(d) / 100`, até hoje; **pago** = soma dos
-  `FinanceEntry` `EXPENSE` `SETTLED` da obra (`obraId`) com `settledAt` (dia de Brasília) ≤ `d`, até hoje (pagamento
-  antes do menor início entra no primeiro ponto).
+  `FinanceEntry` `EXPENSE` `SETTLED` da obra (`obraId`) com o dia do pagamento ≤ `d`, até hoje (pagamento antes do
+  menor início entra no primeiro ponto).
+- **Dia do pagamento:** o `settledAt` tem dois significados. A baixa pelo formulário (`entry-form.tsx`,
+  `type="date"`) grava meia-noite UTC do dia escolhido; o "marcar como pago" (`actions/finance.ts`) e a folha gravam
+  um instante. Regra: valor **exatamente à meia-noite UTC** vale a data UTC; qualquer outro instante vale o dia de
+  Brasília. Sem isso, o pagamento lançado numa segunda pelo formulário cairia no domingo, no ponto da semana anterior.
+  Função pura em `src/lib/obras/dates.ts`, com casos no `check:obras` (um "marcar como pago" exatamente às 21:00:00.000
+  de Brasília cairia no dia seguinte; aceito).
 - % de um grupo: `Σ w_i · p_i / Σ w_i` sobre as atividades descendentes, com os pesos acima.
 
 **No Geral da obra** (só com cronograma), três números novos:
@@ -122,6 +164,9 @@ em hoje. Sem atividade com datas, a aba mostra só o cronograma, sem curva.
 | Tela `finance` | vê a linha do **pago** |
 
 Valor sem permissão **não sai do servidor**: a consulta devolve os itens sem `budget` e as curvas sem as séries em R$.
+
+**Aceito:** com pesos pelo valor, quem não vê R$ consegue deduzir a **proporção** do orçamento entre as atividades
+(pelo % dos grupos e pela curva física), mas não o valor.
 
 ## 5. Dados e isolamento
 
@@ -167,7 +212,13 @@ model RdoProgress {
   (atividade de outra obra ou de outra empresa = recusada). A atividade do avanço tem de ser folha.
 - As linhas de avanço gravadas dentro do `saveRdo` (create aninhado) levam o `organizationId` à mão; as leituras
   aninhadas levam `where: { organizationId }` (guia 03).
-- Posição: inteiro entre irmãos; mover, reordenar e apagar regravam as posições dos irmãos afetados numa transação.
+- **Trava por obra:** toda mutação do cronograma (criar, editar, mover, reordenar, apagar, importar) e o `saveRdo`
+  com linhas de avanço tomam `pg_advisory_xact_lock(hashtext('obra_schedule:<org>:<obraId>'))` no começo da
+  transação, e **só depois** leem o estado e conferem (o precedente é o `lockTaskBoard` de `src/lib/tasks/board.ts`).
+  Fecha as corridas que a conferência sozinha deixa passar: virar grupo × RDO salvando avanço; dois movimentos
+  cruzados (A para baixo de B e B para baixo de A ao mesmo tempo) formando um ciclo solto da raiz; o limite de 500; a
+  ordem entre irmãos.
+- Posição: só ordena (§1); nenhuma ação regrava as posições dos irmãos.
 
 ## 6. Entrega em três PRs
 
@@ -184,8 +235,14 @@ Cada um com plano → auditor → código → ponta a ponta + mutações → PR 
 
 **Ponta a ponta** (servidor local, dados só no Postgres local, apagados no fim): atividade de outra obra ou empresa
 mandada no RDO ou como pai é recusada; membro sem ADMIN não edita nem importa; membro sem `finance` e sem ADMIN não
-recebe R$ (nem no HTML); a prévia da importação aponta os erros e a importação com avanço é recusada; reabrir um RDO
-aprovado tira o % da conta; o pago só com `finance`.
+recebe R$ (nem no HTML); a prévia da importação aponta os erros e a importação com avanço é recusada; a substituição
+apaga uma árvore de 4 níveis; dois movimentos cruzados ao mesmo tempo não formam ciclo; reabrir um RDO aprovado tira
+o % da conta; o pago só com `finance`. Os arquivos de teste da planilha são **sintéticos** (repositório público:
+nenhum dado de cliente).
+
+**Documentação no mesmo PR:** guia 03 ("94 hoje" passa a 95 no 4a e a 96 no 4b), o texto de Obras em
+`src/config/modules.ts` e o guia 04 quando a descrição das funções mudar, guia 06 (`check:obras`), README §7 e §8 (a
+migration), contagem do i18n no `CLAUDE.md`.
 
 ## 7. Fora desta etapa
 
@@ -207,3 +264,17 @@ aprovado tira o % da conta; o pago só com `finance`.
 6. Importação substitui só cronograma sem nenhum avanço apontado.
 7. Item sem filhos e sem datas (grupo vazio ou que perdeu o último filho): existe, fica fora das contas e pede datas.
    Acrescentado na revisão da spec escrita; o desenho aprovado dizia só "datas obrigatórias".
+
+**Parecer do auditor sobre 19f0fa5 (03/12/2026): aprovada com ajustes**, todos incorporados acima. Os 7 pontos foram
+aceitos. Os ajustes:
+1. trava por obra em toda mutação e no `saveRdo` com avanço (§5, §2);
+2. a posição só ordena (§1, §5);
+3. o dia do pagamento (§3);
+4. as datas da planilha pelo `cell.value`, a faixa de 2000 a 2100 e o teto do eixo (§1, §3);
+5. as regras do código na planilha (§1);
+6. a importação gravada por nível e a substituição provada com 4 níveis (§1, §6);
+7. o fim do eixo de obra encerrada (§3);
+8. a linha de avanço inválida recusada com a linha apontada (§2).
+
+Sugestões aceitas: o snapshot com código e nome (§2), a proporção dedutível registrada (§4) e a documentação no mesmo PR
+(§6).
