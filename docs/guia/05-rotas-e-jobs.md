@@ -188,13 +188,17 @@ da ocorrência (uma exclusão no meio responde 404). As duas rotas leem o upload
 [src/lib/obras/photo-upload.ts](../../src/lib/obras/photo-upload.ts) (tamanho declarado e real, tipo pelos bytes igual
 ao declarado, data do aparelho, chave do arquivo e contagem do mês).
 
-**Rota que devolve uma página HTML inteira** (hoje, o documento da proposta, o holerite e o PDF do RDO): ela roda na
-origem do app, com a sessão de quem abre. Antes de tudo, confira a tela de quem abre, como a página que leva até
-ela: o documento da proposta tem valores e dados do cliente, e pede `canUseScreen(ctx, "proposals")` desde
-01/12/2026 (antes, só a sessão); o holerite pede a tela `hr`; o RDO
+**Rota que devolve uma página HTML inteira** (hoje, o documento da proposta, o holerite, o PDF do RDO e o PDF do
+período): ela roda na origem do app, com a sessão de quem abre. Antes de tudo, confira a tela de quem abre, como a
+página que leva até ela: o documento da proposta tem valores e dados do cliente, e pede
+`canUseScreen(ctx, "proposals")` desde 01/12/2026 (antes, só a sessão); o holerite pede a tela `hr`; o RDO
 (`/api/obras/[id]/rdo/[rdoId]/document`, [src/lib/obras/rdo-document.ts](../../src/lib/obras/rdo-document.ts)) pede a
-tela `obras`, e as fotos dele vêm da rota de arquivo privado da obra (mesma origem, `img-src 'self'`). Depois, três
-regras:
+tela `obras`, e as fotos dele vêm da rota de arquivo privado da obra (mesma origem, `img-src 'self'`). O PDF do
+período (`GET /api/obras/[id]/rdo/document?from=&to=`, mesmo arquivo) pede a tela `obras` antes de qualquer leitura,
+recusa com 400 o período inválido (`parseRdoPeriod` de [src/lib/obras/rdo-period.ts](../../src/lib/obras/rdo-period.ts):
+dias reais, até 31, o início não depois do fim), busca a obra pelo `tenantDb` (de outra empresa, 404) e traz só os
+RDOs enviados e aprovados da obra da URL; os rascunhos só são contados. As fotos só vêm com `fotos=1`, até 4 por RDO,
+pela mesma rota de arquivo privado. Depois, três regras:
 - responda com `documentHtmlHeaders()` de [src/lib/print-document.ts](../../src/lib/print-document.ts),
   que põe a `Content-Security-Policy` dos documentos: nenhum script além do de impressão, liberado pelo
   hash;
@@ -204,6 +208,15 @@ regras:
   ([src/lib/proposals/sanitize.ts](../../src/lib/proposals/sanitize.ts)), e o resto por escape.
 
 O `npm run check:documents` confere o sanitizador e a CSP.
+
+**Chamada de saída depois da resposta (o mapa da obra).** Criar ou editar uma obra com endereço novo dispara a
+geocodificação no `after()` das actions de [src/app/actions/obras.ts](../../src/app/actions/obras.ts): salvar nunca
+espera terceiro. [src/lib/obras/geocode.ts](../../src/lib/obras/geocode.ts) busca sempre pelo `safeFetch`, primeiro na
+BrasilAPI (só com CEP) e depois no Nominatim, que só roda com o `makeStrictRateLimiter` de
+[src/lib/ratelimit.ts](../../src/lib/ratelimit.ts): um pedido por segundo para o app inteiro, e **fecha na falha**
+(limitado, Redis fora do ar ou sem Upstash = nenhuma busca), ao contrário do `makeRateLimiter` do login. A coordenada
+só é gravada se a obra ainda tiver o mesmo endereço. As páginas do app não têm CSP global; se um dia tiverem, o mapa
+da obra precisa de `frame-src https://www.openstreetmap.org`.
 
 ### Rota chamada pelo cron
 

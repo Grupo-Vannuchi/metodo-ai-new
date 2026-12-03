@@ -353,15 +353,29 @@ HTML, WAV e assinatura cortada recusados), o tamanho na redução no aparelho (l
 do aparelho (só entre 2000 e amanhã) e o início do mês de Brasília (03:00 UTC do dia 1; às 23h30 de 30/11 em Brasília
 ainda é novembro), que o limite do mês usa. Das ocorrências: a validação (cada impacto, em dias ou em custo, só com a
 sua chave ligada). Da linha do tempo: a junção das fontes do mais novo para o mais velho, o cursor da página e o empate
-na virada, que entra inteiro na página. Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`,
+na virada, que entra inteiro na página. Do mapa: quando a obra é geocodificada (endereço suficiente e mudado, sem
+diferenciar maiúscula nem espaço), as URLs da BrasilAPI e do Nominatim (só rua, número, cidade e UF, nunca nome), a
+leitura das respostas (só ponto dentro do Brasil; vazio não vira 0,0) e os links do OpenStreetMap. Do PDF do período:
+o período (dias reais, até 31, o padrão é o mês de Brasília até hoje, inclusive às 23h do dia 30) e os documentos (a
+capa, uma folha por RDO na ordem, o escape, as fotos só com `fotos=1`, e o PDF de um RDO com uma folha só e a seção
+de fotos). Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`,
 `src/lib/validations/obra.ts`, `src/lib/validations/rdo.ts` ou no registro de módulos.
+
+`npm run check:obras-geo` cobre a geocodificação de verdade ([src/lib/obras/geocode.ts](../../src/lib/obras/geocode.ts))
+contra uma BrasilAPI e um Nominatim falsos em 127.0.0.1: a BrasilAPI primeiro, o Nominatim só quando ela não acha
+(sem coordenadas, 404 ou ponto fora do Brasil), o limitador consultado antes do Nominatim (recusado ou sem Redis =
+nenhuma busca), resposta vazia, erro 500 ou demora sem derrubar nada (desiste no prazo), nenhum pedido quando não há o
+que buscar, e o `User-Agent` do app nas duas. Não usa banco, rede de fora nem `.env`: a configuração é falsa e sem as
+chaves da Upstash. Rode junto com o `check:obras` ao mexer em `src/lib/obras/geo.ts` ou `geocode.ts`.
 
 `npm run check:ratelimit` cobre o limitador de tentativas ([src/lib/ratelimit.ts](../../src/lib/ratelimit.ts))
 contra um Redis falso da Upstash em 127.0.0.1 (o protocolo REST, inclusive o `/pipeline` que o cliente usa
 sozinho). Dentro do limite passa, acima bloqueia, cada identificador tem a própria contagem, e o Redis só vê o
 HMAC do identificador com chave do servidor (`rateLimitKey`), nunca o e-mail nem um sha256 que se recalcule. O mais
 importante: Redis que recusa o token, responde 500, não responde em `RATE_LIMIT_TIMEOUT_MS` (2 s) ou está fora
-do ar **deixa passar** (fail-open) em vez de derrubar o login. O aviso `[ratelimit]` sai no máximo uma vez por
+do ar **deixa passar** (fail-open) em vez de derrubar o login. O limitador que fecha (`makeStrictRateLimiter`, só
+para chamar terceiro, como o Nominatim do mapa da obra) faz o contrário nos mesmos casos: recusa, e sem Redis nem
+existe. O aviso `[ratelimit]` sai no máximo uma vez por
 minuto por prefixo e nunca com o e-mail, que a Upstash põe na mensagem de erro (`command was: [...]`). Não usa
 banco, rede de fora nem `.env`: as variáveis obrigatórias ganham valores falsos só para o `env.ts` carregar.
 Desde 30/11/2026 confere também o IP em que os limites por visitante contam
