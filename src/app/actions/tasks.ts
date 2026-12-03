@@ -10,6 +10,7 @@ import { deleteMedia } from "@/lib/storage/blob";
 import { runAutomations } from "@/lib/automation/engine";
 import { placeTaskByDoneState } from "@/lib/tasks/board";
 import { taskSchema, checklistTextSchema } from "@/lib/validations/task";
+import { editedLink, ownRef } from "@/lib/queries/org-refs";
 
 export type TaskResult =
   | { ok: true; id?: string }
@@ -20,20 +21,26 @@ type Recurrence = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 
 const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
-async function existsInOrg(
-  organizationId: string,
-  model: "contact" | "company" | "opportunity",
-  id: string | undefined,
-): Promise<string | null> {
-  if (!id) return null;
-  const db = tenantDb(organizationId);
-  const found =
-    model === "contact"
-      ? await db.contact.findFirst({ where: { id }, select: { id: true } })
-      : model === "company"
-        ? await db.company.findFirst({ where: { id }, select: { id: true } })
-        : await db.opportunity.findFirst({ where: { id }, select: { id: true } });
-  return found?.id ?? null;
+type Links = { contactId: string | null; companyId: string | null; opportunityId: string | null };
+
+/** The links of a NEW task: absent = null, another company's id = null. */
+async function newLinks(organizationId: string, input: ReturnType<typeof taskSchema.parse>): Promise<Links> {
+  const [contactId, companyId, opportunityId] = await Promise.all([
+    ownRef(organizationId, "contact", input.contactId),
+    ownRef(organizationId, "company", input.companyId),
+    ownRef(organizationId, "opportunity", input.opportunityId),
+  ]);
+  return { contactId, companyId, opportunityId };
+}
+
+/** The links of an EDITED task: what the form does not carry stays as it is (src/lib/queries/org-refs.ts). */
+async function editedLinks(organizationId: string, formData: FormData, current: Links): Promise<Links> {
+  const [contactId, companyId, opportunityId] = await Promise.all([
+    editedLink(organizationId, "contact", formData, "contactId", current.contactId),
+    editedLink(organizationId, "company", formData, "companyId", current.companyId),
+    editedLink(organizationId, "opportunity", formData, "opportunityId", current.opportunityId),
+  ]);
+  return { contactId, companyId, opportunityId };
 }
 
 /** Resolve the assignee — any org member can be assigned. Falls back to the
@@ -81,15 +88,11 @@ async function buildData(
   organizationId: string,
   userId: string,
   input: ReturnType<typeof taskSchema.parse>,
+  links: Links,
   current?: { assignedToId?: string | null; doneAt?: Date | null },
 ) {
   const fallback = current?.assignedToId || userId;
-  const [assignedToId, contactId, companyId, opportunityId] = await Promise.all([
-    resolveAssignee(organizationId, input.assignedToId, fallback),
-    existsInOrg(organizationId, "contact", input.contactId),
-    existsInOrg(organizationId, "company", input.companyId),
-    existsInOrg(organizationId, "opportunity", input.opportunityId),
-  ]);
+  const assignedToId = await resolveAssignee(organizationId, input.assignedToId, fallback);
 
   const isDone = input.status === "DONE";
   const doneAt = isDone ? current?.doneAt ?? new Date() : null;
@@ -108,9 +111,7 @@ async function buildData(
     reminderAt: dateOrNull(input.reminderAt),
     doneAt,
     assignedToId,
-    contactId,
-    companyId,
-    opportunityId,
+    ...links,
   };
 }
 
@@ -244,7 +245,8 @@ export async function createTask(formData: FormData): Promise<TaskResult> {
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
     const db = tenantDb(ctx.organizationId);
-    const data = await buildData(ctx.organizationId, ctx.userId, parsed.data);
+    const links = await newLinks(ctx.organizationId, parsed.data);
+    const data = await buildData(ctx.organizationId, ctx.userId, parsed.data, links);
     const task = await db.task.create({
       data: { organizationId: ctx.organizationId, createdById: ctx.userId, ...data },
       select: { id: true },
@@ -274,7 +276,12 @@ export async function updateTask(id: string, formData: FormData): Promise<TaskRe
     if (!current) return { ok: false, error: "invalid" };
 
     const wasDone = current.doneAt != null;
-    const data = await buildData(ctx.organizationId, ctx.userId, parsed.data, { assignedToId: current.assignedToId, doneAt: current.doneAt });
+    // A link the form does not carry stays (the screen did not show it); see src/lib/queries/org-refs.ts.
+    const links = await editedLinks(ctx.organizationId, formData, current);
+    const data = await buildData(ctx.organizationId, ctx.userId, parsed.data, links, {
+      assignedToId: current.assignedToId,
+      doneAt: current.doneAt,
+    });
     await db.task.updateMany({ where: { id }, data });
     if (wasDone !== (data.doneAt != null)) await placeTaskByDoneState(ctx.organizationId, id);
 

@@ -13,6 +13,7 @@ import { useRealtime } from "@/components/app/realtime-provider";
 import { createTask, updateTask, toggleTask, deleteTask } from "@/app/actions/tasks";
 import type { TaskRow } from "@/lib/queries/tasks";
 import { tasksOfColumn, type BoardColumn } from "@/lib/tasks/board-core";
+import { withCurrentOption } from "@/lib/forms/with-current-option";
 
 type Option = { id: string; name: string };
 type Fixed = { contactId?: string; companyId?: string; opportunityId?: string };
@@ -97,6 +98,7 @@ export function TasksManager({
   boardColumns?: BoardColumn[];
 }) {
   const t = useTranslations("tasks");
+  const tc = useTranslations("common");
   const router = useRouter();
   const confirm = useConfirm();
   const [pending, start] = useTransition();
@@ -115,6 +117,16 @@ export function TasksManager({
 
   const editing = editingId ? tasks.find((x) => x.id === editingId) ?? null : null;
   const formOpen = adding || editing != null;
+  // The current links always among the options: a select without its value sends "" and saving would clear it
+  // (a won opportunity is not in the list of open ones). A gone record shows as removed, keeping its id.
+  const contactOptions = withCurrentOption(
+    contacts,
+    editing?.contactId ? { id: editing.contactId, name: editing.contactName ?? tc("removedRecord") } : null,
+  );
+  const opportunityOptions = withCurrentOption(
+    opportunities,
+    editing?.opportunityId ? { id: editing.opportunityId, name: editing.opportunityTitle ?? tc("removedRecord") } : null,
+  );
 
   // Live task updates from other users — but don't refresh over an open form.
   useRealtime("tasks", () => {
@@ -293,7 +305,7 @@ export function TasksManager({
                   <Label htmlFor="contactId">{t("field.contact")}</Label>
                   <select id="contactId" name="contactId" defaultValue={editing?.contactId ?? ""} className={selectCls}>
                     <option value="">—</option>
-                    {contacts.map((c) => (
+                    {contactOptions.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                   </select>
@@ -302,7 +314,7 @@ export function TasksManager({
                   <Label htmlFor="opportunityId">{t("field.opportunity")}</Label>
                   <select id="opportunityId" name="opportunityId" defaultValue={editing?.opportunityId ?? ""} className={selectCls}>
                     <option value="">—</option>
-                    {opportunities.map((o) => (
+                    {opportunityOptions.map((o) => (
                       <option key={o.id} value={o.id}>{o.name}</option>
                     ))}
                   </select>
