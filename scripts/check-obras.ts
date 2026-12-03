@@ -7,7 +7,8 @@
  * Loja offers (a preview module only to the companies allowed, never inside a package). Of the RDO photos: the type
  * by its first bytes, the size on the device, the device date and the start of the Brasília month. Of the
  * occurrences: the validation (each impact only with its switch); of the timeline: the merge of the sources, the page
- * cursor and a tie at the cut.
+ * cursor and a tie at the cut. Of the map: what is geocoded and when, the BrasilAPI and Nominatim URLs, reading their
+ * answers (Brazil only) and the OpenStreetMap links.
  *
  * Run: npm run check:obras
  */
@@ -31,6 +32,21 @@ import { obraSchema } from "../src/lib/validations/obra";
 import { MODULES, MODULE_BY_ID, MODULE_PRESETS, isModuleOffered, monthlyTotal } from "../src/config/modules";
 import { RDO_MOVES, movesFrom, isEditable } from "../src/lib/obras/rdo-status";
 import { rdoSchema, EMPTY_RDO, toRdoInput } from "../src/lib/validations/rdo";
+import {
+  BRASILAPI_BASE,
+  NOMINATIM_BASE,
+  brasilApiCepUrl,
+  nominatimSearchUrl,
+  coordsFromBrasilApi,
+  coordsFromNominatim,
+  inBrazil,
+  isGeocodable,
+  sameGeoAddress,
+  needsGeocode,
+  osmEmbedUrl,
+  osmLinkUrl,
+  type GeoAddress,
+} from "../src/lib/obras/geo";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -234,6 +250,79 @@ check("timeline: a tie at the cut goes whole into the page (the next page asks f
   );
   assert.deepEqual(names(tied.events).sort(), ["x1", "x2", "y1"]);
   assert.equal(tied.next?.toISOString(), "2026-12-02T15:00:00.000Z");
+});
+
+const addr = (o: Partial<GeoAddress> = {}): GeoAddress => ({
+  zip: null,
+  street: null,
+  number: null,
+  city: null,
+  uf: null,
+  ...o,
+});
+
+check("geo: what is geocodable, and when a save looks it up", () => {
+  assert.equal(isGeocodable(addr()), false);
+  assert.equal(isGeocodable(addr({ zip: "01310-100" })), true);
+  assert.equal(isGeocodable(addr({ zip: "0131" })), false);
+  assert.equal(isGeocodable(addr({ street: "Av. Paulista" })), false, "a street without a city is not enough");
+  assert.equal(isGeocodable(addr({ street: "Av. Paulista", city: "São Paulo" })), true);
+  const a = addr({ street: "Av. Paulista", number: "1000", city: "São Paulo", uf: "SP" });
+  assert.equal(sameGeoAddress(a, { ...a, street: " av. paulista " }), true, "case and spaces do not move the obra");
+  assert.equal(sameGeoAddress(a, { ...a, number: "1001" }), false);
+  assert.equal(needsGeocode(null, a), true, "a new obra with an address");
+  assert.equal(needsGeocode({ ...a, latitude: -23.56, longitude: -46.65 }, a), false, "same address, has coordinates");
+  assert.equal(needsGeocode({ ...a, latitude: null, longitude: null }, a), true, "same address, still without: try again");
+  assert.equal(needsGeocode({ ...a, latitude: -23.56, longitude: -46.65 }, { ...a, number: "1001" }), true, "moved");
+  assert.equal(needsGeocode({ ...a, latitude: -23.56, longitude: -46.65 }, addr()), false, "no address: nothing to look up");
+});
+
+check("geo: the BrasilAPI and Nominatim URLs (structured search, Brazil only, one result)", () => {
+  assert.equal(brasilApiCepUrl(BRASILAPI_BASE, "01310100"), "https://brasilapi.com.br/api/cep/v2/01310100");
+  const u = new URL(
+    nominatimSearchUrl(NOMINATIM_BASE, addr({ street: "Av. Paulista", number: "1000", city: "São Paulo", uf: "sp" }))!,
+  );
+  assert.equal(u.origin + u.pathname, "https://nominatim.openstreetmap.org/search");
+  assert.equal(u.searchParams.get("street"), "1000 Av. Paulista");
+  assert.equal(u.searchParams.get("city"), "São Paulo");
+  assert.equal(u.searchParams.get("state"), "São Paulo");
+  assert.equal(u.searchParams.get("countrycodes"), "br");
+  assert.equal(u.searchParams.get("limit"), "1");
+  assert.equal(u.searchParams.get("format"), "jsonv2");
+  assert.equal(u.searchParams.get("postalcode"), null, "street + city: no CEP in the query");
+  const byCep = new URL(nominatimSearchUrl(NOMINATIM_BASE, addr({ zip: "01310100" }))!);
+  assert.equal(byCep.searchParams.get("postalcode"), "01310-100");
+  assert.equal(byCep.searchParams.get("street"), null);
+  assert.equal(nominatimSearchUrl(NOMINATIM_BASE, addr({ street: "Rua Sem Cidade" })), null);
+});
+
+check("geo: reading the answers, only coordinates inside Brazil", () => {
+  assert.deepEqual(
+    coordsFromBrasilApi({ location: { type: "Point", coordinates: { latitude: "-23.5613", longitude: "-46.6565" } } }),
+    { lat: -23.5613, lng: -46.6565 },
+  );
+  assert.equal(coordsFromBrasilApi({ location: { type: "Point", coordinates: {} } }), null);
+  assert.equal(coordsFromBrasilApi({ location: { coordinates: { latitude: "", longitude: "" } } }), null, "empty is not 0,0");
+  assert.equal(coordsFromBrasilApi({ cep: "01310100" }), null);
+  assert.equal(coordsFromBrasilApi(null), null);
+  assert.deepEqual(coordsFromNominatim([{ lat: "-22.9068", lon: "-43.1729" }]), { lat: -22.9068, lng: -43.1729 });
+  assert.equal(coordsFromNominatim([]), null);
+  assert.equal(coordsFromNominatim({ error: "x" }), null);
+  assert.equal(coordsFromNominatim([{ lat: "48.85", lon: "2.35" }]), null, "Paris is not a Brazilian obra");
+  assert.equal(inBrazil({ lat: -3.85, lng: -32.42 }), true, "Fernando de Noronha");
+  assert.equal(inBrazil({ lat: 0, lng: 0 }), false);
+});
+
+check("geo: the OpenStreetMap embed and link carry the point", () => {
+  const p = { lat: -23.5613, lng: -46.6565 };
+  const embed = new URL(osmEmbedUrl(p));
+  assert.equal(embed.origin + embed.pathname, "https://www.openstreetmap.org/export/embed.html");
+  assert.equal(embed.searchParams.get("marker"), "-23.561300,-46.656500");
+  assert.equal(embed.searchParams.get("bbox"), "-46.660500,-23.565300,-46.652500,-23.557300");
+  assert.equal(
+    osmLinkUrl(p),
+    "https://www.openstreetmap.org/?mlat=-23.561300&mlon=-46.656500#map=17/-23.561300/-46.656500",
+  );
 });
 
 console.log(`\n${passed} verificações do módulo Obras passaram.`);
