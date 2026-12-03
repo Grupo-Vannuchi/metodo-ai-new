@@ -4716,6 +4716,12 @@
       "invalid": "Check the fields: some value is not valid.",
       "not_found": "Site not found.",
       "unknown": "Could not save right now. Try again."
+    },
+    "map": {
+      "show": "Show on map",
+      "open": "Open in map",
+      "frameTitle": "Site map",
+      "hint": "The map comes from OpenStreetMap and only loads when you ask."
     }
   },
   "emailUnsubscribe": {

@@ -17,6 +17,7 @@ import { RdoNew } from "@/components/obras/rdo-new";
 import { OccurrenceList } from "@/components/obras/occurrence-list";
 import { ObraTimeline } from "@/components/obras/obra-timeline";
 import { ObraTabs } from "@/components/obras/obra-tabs";
+import { ObraMap } from "@/components/obras/obra-map";
 import { TasksManager } from "@/components/tasks/tasks-manager";
 import { OBRA_STATUS_STYLE } from "@/components/obras/status-style";
 import { buttonVariants } from "@/components/ui/button";
@@ -210,6 +211,7 @@ export default async function ObraPage({
               </div>
             ))}
           </dl>
+          {obra.latitude != null && obra.longitude != null ? <ObraMap lat={obra.latitude} lng={obra.longitude} /> : null}
           {obra.notes ? (
             <div className="rounded-xl border border-border bg-card p-5">
               <p className="mb-1 text-xs text-muted-foreground">{t("general.notes")}</p>

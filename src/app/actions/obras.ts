@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { getOrgContext, hasRole } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
@@ -9,6 +10,8 @@ import { deleteMedia } from "@/lib/storage/blob";
 import { obraSchema, type ObraInput, type ObraParsed } from "@/lib/validations/obra";
 import { nextObraCode } from "@/lib/obras/code";
 import { brasiliaYear2, dayToDate } from "@/lib/obras/dates";
+import { geocodeAddress } from "@/lib/obras/geocode";
+import { needsGeocode, sameGeoAddress, type GeoAddress } from "@/lib/obras/geo";
 
 export type ObraActionResult =
   | { ok: true; id: string }
@@ -90,6 +93,31 @@ function toData(v: ObraParsed) {
   };
 }
 
+/** The address fields the map uses, as saved (toData already trimmed them and uppercased the UF). */
+function geoOf(d: ReturnType<typeof toData>): GeoAddress {
+  return { zip: d.zip, street: d.street, number: d.number, city: d.city, uf: d.uf };
+}
+
+/**
+ * After the response (saving never waits for a third party, spec §7): look up the coordinates and write them only if
+ * the obra still has this same address, so a save made in between wins. Any failure leaves the obra without a map;
+ * the next save tries again (needsGeocode).
+ */
+function geocodeLater(organizationId: string, obraId: string, a: GeoAddress) {
+  after(async () => {
+    try {
+      const p = await geocodeAddress(a);
+      if (!p) return;
+      await tenantDb(organizationId).obra.updateMany({
+        where: { id: obraId, zip: a.zip, street: a.street, number: a.number, city: a.city, uf: a.uf },
+        data: { latitude: p.lat, longitude: p.lng },
+      });
+    } catch (error) {
+      console.error("[obras] geocode failed", error instanceof Error ? error.name : "error");
+    }
+  });
+}
+
 /** New obra, always ACTIVE, with the next code of the Brasília year (a new try when two creations race). */
 export async function createObra(input: ObraInput): Promise<ObraActionResult> {
   const gate = await adminContext();
@@ -103,6 +131,7 @@ export async function createObra(input: ObraInput): Promise<ObraActionResult> {
     const refs = await resolveRefs(org, parsed.data);
     if (!refs) return { ok: false, error: "invalid" };
     const db = tenantDb(org);
+    const data = toData(parsed.data);
     const yy = brasiliaYear2();
     for (let attempt = 0; attempt < 3; attempt++) {
       const codes = await db.obra.findMany({ where: { code: { endsWith: `/${yy}` } }, select: { code: true } });
@@ -117,10 +146,12 @@ export async function createObra(input: ObraInput): Promise<ObraActionResult> {
             status: "ACTIVE",
             createdById: ctx.userId,
             ...refs,
-            ...toData(parsed.data),
+            ...data,
           },
           select: { id: true },
         });
+        const geo = geoOf(data);
+        if (needsGeocode(null, geo)) geocodeLater(org, obra.id, geo);
         revalidatePath("/app/obras");
         return { ok: true, id: obra.id };
       } catch (error) {
@@ -147,11 +178,28 @@ export async function updateObra(id: string, input: ObraInput): Promise<ObraActi
     const db = tenantDb(org);
     const current = await db.obra.findFirst({
       where: { id },
-      select: { companyId: true, contactId: true, opportunityId: true, technicalLeadId: true, foremanId: true },
+      select: {
+        companyId: true,
+        contactId: true,
+        opportunityId: true,
+        technicalLeadId: true,
+        foremanId: true,
+        zip: true,
+        street: true,
+        number: true,
+        city: true,
+        uf: true,
+        latitude: true,
+        longitude: true,
+      },
     });
     if (!current) return { ok: false, error: "not_found" };
     const refs = await resolveRefs(org, { ...parsed.data, opportunityId: undefined }, current);
     if (!refs) return { ok: false, error: "invalid" };
+    const data = toData(parsed.data);
+    const geo = geoOf(data);
+    // A new address takes the old point off at once; the new one comes after the response.
+    const moved = !sameGeoAddress(current, geo);
     const res = await db.obra.updateMany({
       where: { id },
       data: {
@@ -159,11 +207,13 @@ export async function updateObra(id: string, input: ObraInput): Promise<ObraActi
         contactId: refs.contactId,
         technicalLeadId: refs.technicalLeadId,
         foremanId: refs.foremanId,
-        ...toData(parsed.data),
+        ...data,
+        ...(moved ? { latitude: null, longitude: null } : {}),
         ...(parsed.data.status ? { status: parsed.data.status } : {}),
       },
     });
     if (res.count === 0) return { ok: false, error: "not_found" };
+    if (needsGeocode(current, geo)) geocodeLater(org, id, geo);
     revalidatePath("/app/obras");
     revalidatePath(`/app/obras/${id}`);
     return { ok: true, id };
