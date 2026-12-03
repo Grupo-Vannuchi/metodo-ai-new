@@ -4371,7 +4371,7 @@
   },
   "obras": {
     "title": "Obras",
-    "subtitle": "As obras da empresa, com documentos. O diário de obra (RDO) chega na próxima versão.",
+    "subtitle": "As obras da empresa, com documentos, diário de obra (RDO) e ocorrências.",
     "newObra": "Nova obra",
     "empty": "Nenhuma obra encontrada.",
     "openHint": "Abrir obra",

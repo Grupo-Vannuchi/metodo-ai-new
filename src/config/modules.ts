@@ -118,7 +118,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: "obras",
     name: "Obras",
-    tagline: "Cadastro das obras e documentos, com diário de obra (RDO) a caminho.",
+    tagline: "Obras com documentos, diário de obra (RDO), ocorrências e ligação com tarefas, financeiro e compras.",
     icon: "HardHat",
     priceMonthly: 149,
     category: "operacao",
@@ -342,12 +342,16 @@ export const MODULE_DETAILS: Record<ModuleId, ModuleDetail> = {
   },
   obras: {
     overview:
-      "Gestão de obras do escritório ao canteiro. Cadastre cada obra com cliente, responsáveis, endereço, prazos e documentos; o diário de obra (RDO) pelo celular, as ocorrências e a ligação com compras, financeiro e tarefas chegam nas próximas versões.",
+      "Gestão de obras do escritório ao canteiro. Cadastre cada obra com cliente, responsáveis, endereço, prazos e documentos; preencha o diário de obra (RDO) pelo celular, com fotos, aprovação e PDF; registre as ocorrências e acompanhe tudo na linha do tempo. Com Tarefas, Financeiro e Suprimentos, as tarefas, os lançamentos e as compras ficam ligados à obra, e a ficha mostra o recebido, o pago e o que está em aberto. O mapa das obras e o PDF por período chegam nas próximas versões.",
     niche: "Construtoras, incorporadoras e prestadores de serviço de engenharia com obras em andamento.",
     features: [
       { title: "Cadastro de obras", desc: "Código sequencial, cliente, responsável técnico, encarregado, ART e endereço com CEP." },
       { title: "Documentos", desc: "Contratos, projetos e alvarás guardados de forma privada em cada obra." },
       { title: "Situação da obra", desc: "Em andamento, paralisada, concluída ou arquivada, sem perder o histórico." },
+      { title: "Diário de obra (RDO)", desc: "Pelo celular: clima, efetivo, equipamentos, atividades, materiais e fotos, com aprovação e PDF." },
+      { title: "Ocorrências e linha do tempo", desc: "Clima, não conformidade, acidente e outras, com fotos e impacto no prazo e no custo; tudo em ordem na linha do tempo." },
+      { title: "Tarefas, financeiro e compras", desc: "Com esses módulos, cada item ligado à obra e os números dela na ficha." },
+      { title: "Da oportunidade à obra", desc: "Com o CRM, a oportunidade ganha vira obra com cliente, contato e valor preenchidos." },
     ],
   },
   marketing: {

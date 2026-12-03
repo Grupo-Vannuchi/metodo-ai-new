@@ -32,7 +32,7 @@ O MétodoAI **deixou de ser um SaaS de planos fixos** e virou uma **plataforma m
 | `ia` | Inteligência Artificial | — | Copiloto no sistema + agente que responde no WhatsApp |
 | `tasks` | Tarefas | tasks | To-do da equipe (grátis) |
 | `downloader` | Baixador | downloader | Baixa vídeos IG/X/YouTube por link (MVP, ver §7) |
-| `obras` | Obras | obras | Obras, documentos, o diário de obra (RDO) com fotos e PDF, ocorrências e linha do tempo. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
+| `obras` | Obras | obras | Obras, documentos, o diário de obra (RDO) com fotos e PDF, ocorrências, linha do tempo e a obra em tarefas, lançamentos e compras. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
 
 ---
 

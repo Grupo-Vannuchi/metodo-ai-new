@@ -4371,7 +4371,7 @@
   },
   "obras": {
     "title": "Construction",
-    "subtitle": "The company's construction sites, with documents. The daily site report arrives in the next version.",
+    "subtitle": "The company's construction sites, with documents, daily reports and occurrences.",
     "newObra": "New site",
     "empty": "No construction sites found.",
     "openHint": "Open site",
