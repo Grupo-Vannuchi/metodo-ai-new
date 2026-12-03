@@ -45,8 +45,9 @@ passado por prop.
      `getEntityFinance`);
    - com a tela `supplies`: compras da obra em aberto (`DRAFT`, `APPROVED`, `ORDERED`, `PARTIAL`), quantidade e total;
    - com a tela `tasks`: tarefas abertas da obra.
-   Uma compra já lançada no Financeiro e ainda não recebida aparece nas duas somas (em "compras em aberto" e em
-   "despesas a pagar"); os cartões ficam separados, com o rótulo de cada um, sem somar um com o outro.
+   O cartão de Suprimentos conta só as compras em aberto **ainda fora do Financeiro** (`financeEntryId: null`): a
+   compra lançada entra só em "a pagar". Assim os cartões se somam sem contar nada duas vezes (a pagar + compras fora
+   do Financeiro = o comprometido) — ajuste 2 do auditor.
 7. **Aba Tarefas** só com `canUseScreen(ctx, "tasks")`; o `TasksManager` com `fixed={{ obraId }}` e a lista de
    `listTasks({ obraId })`.
 8. **"Criar obra" na oportunidade ganha:** só `status === "WON"`, OWNER/ADMIN e `canUseScreen(ctx, "obras")`. Leva a
@@ -140,6 +141,13 @@ herdam do `base`.
 `obraId: await editedValue(org, "obra", typeof input === "object" && input !== null && Object.hasOwn(input, "obraId"), d.obraId, po.obraId)`.
 No `postPurchaseToFinance`, o lançamento criado ganha `obraId: po.obraId` (o `findFirst` da compra passa a
 selecioná-lo).
+- [ ] **Step 4b: a obra só com a tela, no servidor** (ajuste 1 do auditor). Nas três actions,
+`const canObras = canUseScreen(ctx, "obras")`. Sem ele, o `obraId` recebido conta como **ausente**:
+  - criação: `obraId: canObras ? await ownRef(org, "obra", raw) : null`;
+  - edição: `editedValue(org, "obra", canObras && <presente>, raw, current.obraId)`, ou seja, mantém.
+  Na tarefa e no lançamento, a presença é `formData.has("obraId")`; na compra, `Object.hasOwn(input, "obraId")`. Assim,
+  um membro sem a tela, ou uma empresa com Obras `DORMANT`, não liga nem solta obra mandando o campo à mão. O
+  `finance.ts` passa a importar `canUseScreen`.
 - [ ] **Step 5:** typecheck, lint; commit `[Obras] - Confere a obra nas actions de tarefa, lançamento e compra`.
 
 ### Task 3: consultas e opções
@@ -153,7 +161,8 @@ selecioná-lo).
 export async function obraOptions(organizationId: string): Promise<{ id: string; name: string }[]> {
   const rows = await tenantDb(organizationId).obra.findMany({
     where: { status: { not: "ARCHIVED" } },
-    orderBy: { code: "desc" },
+    // By creation, not by code: as text, "0005/25" sorts after "0001/26" (ajuste 5 do auditor).
+    orderBy: { createdAt: "desc" },
     take: 500,
     select: { id: true, code: true, name: true },
   });
@@ -168,8 +177,10 @@ export async function obraLabel(organizationId: string, id: string | null): Prom
 }
 ```
 
-- [ ] **Step 2:** `listTasks`: `opts.obraId` filtra; o `select` traz `obraId`; os rótulos das obras das tarefas vêm
-num `findMany` pelo `tenantDb` (como os contatos), e o `TaskRow` ganha `obraId` e `obraLabel`.
+- [ ] **Step 2:** `listTasks`: `opts.obraId` filtra; o `select` traz `obraId`; o `TaskRow` ganha `obraId` e
+`obraLabel`. **Os rótulos só com `opts.withObra`** (ajuste 3 do auditor): a página passa
+`withObra: canUseScreen(ctx, "obras")`; sem ele, nenhuma busca de obra e `obraLabel` null, para a lista de /app/tasks
+não mostrar o código e o nome da obra a quem não tem a tela.
 - [ ] **Step 3:** `getFinanceEntry` e `getPurchaseOrder` (e o tipo `PurchaseOrderDetail`) trazem `obraId`.
 - [ ] **Step 4: `obraLinkNumbers(organizationId, obraId, show: { finance; supplies; tasks })`**, os números do Geral,
 cada bloco só quando `show` permite:
@@ -192,7 +203,9 @@ export async function obraLinkNumbers(
     show.supplies
       ? db.purchaseOrder
           .aggregate({
-            where: { obraId, status: { in: ["DRAFT", "APPROVED", "ORDERED", "PARTIAL"] } },
+            // Open purchases NOT yet posted to Finance (financeEntryId is set once posted): a posted one is counted in
+            // "a pagar" only, so the cards add up without counting anything twice (ajuste 2 do auditor).
+            where: { obraId, status: { in: ["DRAFT", "APPROVED", "ORDERED", "PARTIAL"] }, financeEntryId: null },
             _count: true,
             _sum: { total: true },
           })
@@ -214,14 +227,16 @@ export async function obraLinkNumbers(
 - [ ] **Step 1: TasksManager.** Props novas `obras?: Option[]` (ausente = sem o campo) e `fixed.obraId`. Com
 `fixed.obraId`, um hidden `obraId`. Sem `fixed` e com `obras`, um select "Obra" com
 `withCurrentOption(obras, editing?.obraId ? { id: editing.obraId, name: editing.obraLabel ?? tc("removedRecord") } : null)`.
-A lista mostra o link da obra quando a tarefa tem uma e a página não é a da própria obra.
+A lista mostra o link da obra **só com `obras`** (a pessoa tem a tela), quando a tarefa tem uma e a página não é a da
+própria obra.
 - [ ] **Step 2: páginas de tarefa.** /app/tasks e o hub passam `obras={canUseScreen(ctx, "obras") ? await obraOptions(org) : undefined}`;
 a página da tarefa mostra o link "Obra" (`obraLabel`) quando a tarefa tem uma e a pessoa tem a tela `obras`.
 - [ ] **Step 3: lançamento.** `EntryForm` ganha `obras?: Opt[]` e, com ele, um select "Obra" (fora do bloco do CRM, que
 depende do módulo CRM). A página nova passa as opções com a tela `obras` e aceita `?obraId=` no pré-preenchimento; a
 de edição põe a obra atual nas opções (`withCurrentOption` com `obraLabel`).
 - [ ] **Step 4: compra.** `PurchaseForm` ganha `obras?: Opt[]`; com ele, um select "Obra" e o `obraId` no `input`
-(sem ele, a chave **não** vai no objeto, e a edição mantém a obra). Páginas nova e de edição passam as opções com a
+**sempre como string** ("" ou o id; nunca `undefined`, que a serialização da action pode tirar ou manter — ajuste 7
+do auditor). Sem `obras`, a chave **não** vai no objeto, e a edição mantém a obra. Páginas nova e de edição passam as opções com a
 tela `obras` (a de edição com a obra atual pelo `withCurrentOption`); o detalhe mostra a obra.
 - [ ] **Step 5: ficha da obra.**
   - `TABS` ganha `tarefas` (entre `ocorrencias` e `documentos`), mostrada só com `canUseScreen(ctx, "tasks")`; a aba
@@ -231,14 +246,20 @@ tela `obras` (a de edição com a obra atual pelo `withCurrentOption`); o detalh
   - `src/components/obras/obra-tabs.tsx` (cliente): o `nav` das abas, que ao montar faz
     `document.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "nearest", block: "nearest" })` no
     próprio nav.
-- [ ] **Step 6: "Criar obra".** Na oportunidade, junto do bloco "gerar lançamento" de `status === "WON"`, um link
-"Criar obra" com `hasRole(ctx.role, "ADMIN") && canUseScreen(ctx, "obras")`, para `/app/obras/new?opp=<id>`. A página
-nova lê `searchParams.opp`, busca a oportunidade pelo `tenantDb` (`getOpportunity`) e monta os `defaults`: `name`
-(título), `companyId`, `contactId`, `contractValue` (`value`) e `opportunityId`. `ObraFormValues` e `EMPTY_OBRA_FORM`
-ganham `opportunityId: ""`, e o `ObraForm` o manda no `payload` só na criação.
+- [ ] **Step 6: "Criar obra" / "Abrir obra".** Na oportunidade, junto do bloco "gerar lançamento" de
+`status === "WON"`, com `hasRole(ctx.role, "ADMIN") && canUseScreen(ctx, "obras")`:
+  - se já existe obra com esse `opportunityId` (`obraOfOpportunity(org, oppId)` na DAL de obras, `findFirst` pelo
+    `tenantDb`), o link é **"Abrir obra <código>"** para a ficha dela (recomendação do auditor: evita a obra duplicada
+    por clique repetido ou por voltar a página);
+  - senão, **"Criar obra"** para `/app/obras/new?opp=<id>`.
+  A página nova lê `searchParams.opp` **só com `canUseScreen(ctx, "crm")`** (ajuste 6 do auditor; sem a tela, ignora e
+  abre vazio), busca a oportunidade pelo `tenantDb` (`getOpportunity`) e monta os `defaults`: `name` (título),
+  `companyId`, `contactId`, `contractValue` (`value`) e `opportunityId`. `ObraFormValues` e `EMPTY_OBRA_FORM` ganham
+  `opportunityId: ""`, e o `ObraForm` o manda no `payload` só na criação.
 - [ ] **Step 7: i18n** (pt/en, paridade): `tasks.field.obra`, `finance.field.obra`, `supplies.purchases.field.obra`,
-`obras.tabs.tarefas`, `obras.general.{received, receivable, paid, payable, purchasesOpen, purchasesOpenValue, tasksOpen}`,
-`crm.createObra`, `tasks.detail.obra`. Contagem conferida pelo script.
+`obras.tabs.tarefas`, `obras.general.{received, receivable, paid, payable, purchasesOpen, purchasesOpenValue, tasksOpen}`
+(`purchasesOpen` = "Compras em aberto fora do financeiro" / "Open purchases not yet in finance"), `crm.createObra`,
+`crm.openObra` ("Abrir obra {code}"), `tasks.detail.obra`. Contagem conferida pelo script.
 - [ ] **Step 8:** as cinco checagens + `check:page-guards`; commit `[Obras] - Adiciona o campo Obra, a aba Tarefas, os números do Geral e a obra a partir da oportunidade`.
 
 ### Task 5: ponta a ponta, mutações, documentação, PR
@@ -255,21 +276,45 @@ B, dono e membro sem a tela `obras`. Casos:
   5. compra nova com obra; edição sem a chave `obraId` mantém; com `""` limpa; obra de B → `null`; a compra lançada no
      Financeiro gera o lançamento com a mesma obra;
   6. aba Tarefas da obra: só as tarefas da obra; sem a tela `tasks`, a aba não aparece;
-  7. Geral: as somas de receitas e despesas, compras em aberto e tarefas abertas batem com o que foi criado; sem a tela
-     `finance`, os cartões de dinheiro não vêm no HTML;
+  7. Geral: as somas de receitas e despesas, compras em aberto e tarefas abertas batem com o que foi criado; uma compra
+     lançada no Financeiro aparece só em "a pagar", não em "compras em aberto fora do financeiro"; sem a tela `finance`,
+     os cartões de dinheiro não vêm no HTML;
   8. "Criar obra": o botão aparece para o dono numa oportunidade ganha, não aparece numa aberta nem para o membro; a
-     página `?opp=` vem com o nome pré-preenchido; o `createObra` com o `opportunityId` grava a origem; `?opp=` de outra
-     empresa abre vazio;
-  9. as páginas novas e as alteradas continuam com a guarda (membro sem a tela → `NEXT_REDIRECT`, sem dados).
+     página `?opp=` vem com o nome pré-preenchido; o `createObra` com o `opportunityId` grava a origem; depois disso, a
+     oportunidade mostra "Abrir obra <código>" no lugar de "Criar obra"; `?opp=` de outra empresa abre vazio;
+  9. as páginas novas e as alteradas continuam com a guarda (membro sem a tela → `NEXT_REDIRECT`, sem dados);
+  10. **membro sem a tela `obras`** (ajuste 1): manda a obra de A no create da tarefa, do lançamento e da compra → `null`;
+      manda `obraId=""` na edição de um registro com obra → mantém; e a lista de /app/tasks dele não traz o rótulo da
+      obra (ajuste 3).
 - [ ] **Step 2: mutações:** `ownRef` sem o ramo da obra (devolve o id) → falham 1 e 5; a compra sem a regra da presença
 da chave (`present: true`) → falha 5; `postPurchaseToFinance` sem o `obraId` → falha 5; `obraLinkNumbers` sem o filtro
-`obraId` → falha 7; o botão sem `status === "WON"` → falha 8; o `SPAWN_SELECT` sem o `obraId` → falha 3.
+`obraId` → falha 7; o cartão de compras sem `financeEntryId: null` → falha 7; o botão sem `status === "WON"` → falha 8;
+o `SPAWN_SELECT` sem o `obraId` → falha 3; as actions sem o `canObras` (o `obraId` vale sem a tela) → falha 10.
 - [ ] **Step 3: documentação.**
   - guia 03: `"obra"` no `ownRef` e o `editedValue` para action com JSON;
   - guia 04: o campo "Obra" (com a tela `obras`), a aba Tarefas (tela `tasks`), os números do Geral (cada um com a sua
     tela) e o "Criar obra" (ADMIN + tela `obras`, oportunidade ganha);
-  - README §7 (vínculos) e §8 (a migration: 3 colunas e 3 índices, conferência depois com
-    `SELECT column_name FROM information_schema.columns WHERE column_name = 'obraId'` (3 linhas) e os 3 índices em
-    `pg_indexes`; o label);
+  - README §7 (vínculos) e §8 (a migration: 3 colunas e 3 índices; conferência depois com
+    `SELECT table_name FROM information_schema.columns WHERE column_name = 'obraId' AND table_name IN ('tasks', 'finance_entries', 'purchase_orders');`
+    (3 linhas: `obra_files`, `rdos` e `obra_occurrences` já têm `obraId`, por isso o filtro — ajuste 4 do auditor) e
+    `SELECT indexname FROM pg_indexes WHERE indexname IN (<os 3 nomes gerados>);` (3 linhas); o label);
   - `CLAUDE.md`: a contagem de chaves.
 - [ ] **Step 4:** as cinco checagens; push; PR em rascunho; auditor. Tela a 360 px só com a autorização do Eduardo.
+
+---
+
+## Ajustes do auditor (aprovação de b5309fc)
+
+As 9 decisões foram aceitas. Ajustes, já incorporados nas tasks acima:
+
+1. **A obra só com a tela, no servidor** (Task 2, Step 4b): sem `canUseScreen(ctx, "obras")`, o `obraId` recebido conta
+   como ausente nas três actions (criação → `null`; edição → mantém). Caso 10 e uma mutação.
+2. **Sem conta dupla** (Task 3, Step 4; decisão 6): o cartão de compras conta só as em aberto ainda fora do Financeiro
+   (`financeEntryId: null`); o rótulo diz isso.
+3. **Rótulo e link da obra na lista de tarefas só com a tela** (Task 3, Step 2; Task 4, Step 1): `listTasks` com
+   `withObra`, e o link só com `obras`.
+4. **README §8:** a conferência filtra as 3 tabelas e os 3 índices novos.
+5. **`obraOptions` por `createdAt`**, não pelo código.
+6. **`?opp=` só com a tela `crm`.**
+7. **Compra: `obraId` sempre string** quando o campo aparece.
+- Recomendado e feito: **"Abrir obra <código>"** no lugar de "Criar obra" quando a oportunidade já tem obra.
