@@ -624,6 +624,28 @@ async function main() {
     });
     assert(wrongResolve.count === 0, "resolving org A's occurrence with org B filter affects 0 rows");
 
+    // 23) A task, an entry and a purchase linked to org A's obra: the obra's numbers with org B's filter count nothing.
+    await prisma.task.create({ data: { organizationId: orgA.id, title: `ISO-TASK-${stamp}`, obraId: obraA.id } });
+    await prisma.financeEntry.create({
+      data: {
+        organizationId: orgA.id,
+        type: "EXPENSE",
+        description: `ISO-ENTRY-${stamp}`,
+        amount: 10,
+        dueDate: new Date("2026-12-01T00:00:00Z"),
+        obraId: obraA.id,
+      },
+    });
+    await prisma.purchaseOrder.create({ data: { organizationId: orgA.id, obraId: obraA.id } });
+    const obraLinksB: [string, number][] = [
+      ["task", await prisma.task.count({ where: { organizationId: orgB.id, obraId: obraA.id } })],
+      ["finance entry", await prisma.financeEntry.count({ where: { organizationId: orgB.id, obraId: obraA.id } })],
+      ["purchase order", await prisma.purchaseOrder.count({ where: { organizationId: orgB.id, obraId: obraA.id } })],
+    ];
+    for (const [label, count] of obraLinksB) {
+      assert(count === 0, `${label} rows of org A's obra counted with org B filter: 0`);
+    }
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -640,6 +662,16 @@ async function main() {
       where: { organizationId: { in: created.orgs } },
     });
     await prisma.rdo.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    // The rows linked to an obra (case 23): only the id, no FK, so any order works.
+    await prisma.task.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    await prisma.financeEntry.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    await prisma.purchaseOrder.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
     await prisma.obra.deleteMany({
