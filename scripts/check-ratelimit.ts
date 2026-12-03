@@ -4,8 +4,10 @@
  * `.env`: the required variables get dummy values here, only to let `env.ts`
  * load. Proves the limiter blocks over the limit and, above all, that a Redis
  * that refuses the token, errors, hangs or is down lets the request through
- * (fail-open) instead of taking login with it. Also checks which visitor IP the
- * per-IP limits key on (src/lib/client-ip.ts). Run with `npm run check:ratelimit`.
+ * (fail-open) instead of taking login with it, and that the strict limiter
+ * (`makeStrictRateLimiter`, for a third party's usage policy) refuses in every one
+ * of those cases (fail-closed). Also checks which visitor IP the per-IP limits key
+ * on (src/lib/client-ip.ts). Run with `npm run check:ratelimit`.
  */
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
@@ -85,7 +87,9 @@ async function main() {
 
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(" "));
-  const { makeRateLimiter, isRedisConfigured, RATE_LIMIT_TIMEOUT_MS } = await import("../src/lib/ratelimit");
+  const { makeRateLimiter, makeStrictRateLimiter, isRedisConfigured, RATE_LIMIT_TIMEOUT_MS } = await import(
+    "../src/lib/ratelimit"
+  );
 
   try {
     await check("with Redis configured, the limiter exists and is reused per (prefix, limit, window)", async () => {
@@ -111,6 +115,14 @@ async function main() {
       assert.equal(warningsFor("check-login").length, 0, "no warning while Redis answers");
     });
 
+    await check("the strict limiter passes within the limit, blocks over it, and is never the fail-open one", async () => {
+      const strict = makeStrictRateLimiter("check-strict", 1, 60);
+      assert.ok(strict);
+      assert.equal(makeStrictRateLimiter("check-strict", 1, 60), strict, "same instance");
+      assert.notEqual(makeRateLimiter("check-strict", 1, 60), strict, "the fail-open limiter is another one");
+      assert.deepEqual([(await strict.limit("all")).success, (await strict.limit("all")).success], [true, false]);
+    });
+
     await check("a Redis that refuses the token lets the request through and warns", async () => {
       mode = "unauthorized";
       const [res, ms] = await timed(() => makeRateLimiter("check-401", 3, 60)!.limit("ana@example.com"));
@@ -121,11 +133,22 @@ async function main() {
       assert.ok(!warnings.some((w) => w.includes("ana@example.com")), `no e-mail in the log: ${warnings.join("\n")}`);
     });
 
+    await check("…while the strict limiter refuses (fail-closed) and says so", async () => {
+      const res = await makeStrictRateLimiter("check-strict-401", 1, 60)!.limit("all");
+      assert.equal(res.success, false);
+      assert.equal(warningsFor("check-strict-401").length, 1, warnings.join("\n"));
+      assert.ok(warningsFor("check-strict-401")[0].includes("refusing the request"));
+    });
+
     await check("a Redis that answers 500 lets the request through", async () => {
       mode = "error";
       const res = await makeRateLimiter("check-500", 3, 60)!.limit("ana@example.com");
       assert.equal(res.success, true);
       assert.equal(warningsFor("check-500").length, 1);
+    });
+
+    await check("…and the strict limiter refuses on a 500", async () => {
+      assert.equal((await makeStrictRateLimiter("check-strict-500", 1, 60)!.limit("all")).success, false);
     });
 
     await check(`a Redis that never answers lets the request through after ~${RATE_LIMIT_TIMEOUT_MS} ms`, async () => {
@@ -134,6 +157,12 @@ async function main() {
       assert.equal(res.success, true);
       assert.ok(ms >= RATE_LIMIT_TIMEOUT_MS - 100 && ms < RATE_LIMIT_TIMEOUT_MS + 1500, `answered in ${ms} ms`);
       assert.equal(warningsFor("check-hang").length, 1);
+    });
+
+    await check(`…and the strict limiter refuses when Redis never answers, after ~${RATE_LIMIT_TIMEOUT_MS} ms`, async () => {
+      const [res, ms] = await timed(() => makeStrictRateLimiter("check-strict-hang", 1, 60)!.limit("all"));
+      assert.equal(res.success, false);
+      assert.ok(ms < RATE_LIMIT_TIMEOUT_MS + 1500, `answered in ${ms} ms`);
     });
 
     await check("a Redis that is down lets the request through fast, warning once a minute per prefix", async () => {
@@ -147,6 +176,7 @@ async function main() {
       assert.equal((await limiter.limit("ana@example.com")).success, true);
       assert.equal((await limiter.limit("bia@example.com")).success, true);
       assert.equal(warningsFor("check-down").length, 1, "one warning for three failures");
+      assert.equal((await makeStrictRateLimiter("check-strict-down", 1, 60)!.limit("all")).success, false, "strict: refuses");
     });
 
     await check("no warning carries the identifier (e-mail) being limited", async () => {

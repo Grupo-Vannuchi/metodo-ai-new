@@ -1414,3 +1414,22 @@ export function RdoPeriodPdf({ obraId, from, to, today }: { obraId: string; from
 
 - [ ] **Step 6 (só com a autorização do Eduardo):** a ficha a 360 px no Chrome de automação: o botão e o link do mapa,
   o iframe depois do clique e o formulário do período cabendo na largura.
+
+## Ajustes do auditor (aprovação de ffa291f)
+
+O plano foi aprovado com quatro ajustes, que entram direto no código (sem novo commit do plano):
+
+1. **`getRdoPeriod`:** os includes aninhados levam o filtro explícito, `labor: { where: { organizationId }, orderBy }`
+   e o mesmo no `equipment` (regra do guia 03: a extensão do `tenantDb` não cobre include aninhado).
+2. **O ponta a ponta prova que nada sai para a rede:** antes de rodar, aborta se o `.env` ou o ambiente do servidor
+   local tiver a chave `UPSTASH_REDIS_REST_URL` (só o nome da chave, nunca o valor). Em 27/11 essas variáveis chegaram
+   a estar no `.env` local apontando para o Redis de produção: o teste mandaria endereços ao Nominatim e gastaria a
+   janela do limitador de produção.
+3. **README §7, no Mapa:** o que sai e para onde. O CEP vai para a BrasilAPI; rua, número, cidade e UF vão para o
+   Nominatim (OpenStreetMap Foundation, fora do Brasil); nunca o nome do cliente, da obra ou da empresa. A coordenada
+   fica gravada na obra, que é o cache que a política do Nominatim pede.
+4. **CI:** `check:obras`, `check:obras-geo` e `check:ratelimit` entram no `ci.yml` neste PR, num commit à parte com o
+   guia 06, desde que rodem sem rede externa e sem segredo.
+
+Informação: a Upstash está configurada em produção desde 27/11 (o limite do login foi provado lá), então em produção o
+Nominatim roda.
