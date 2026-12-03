@@ -20,9 +20,10 @@ organização ativa e devolve o mesmo client Prisma cru de
 `$allOperations`: toda chamada, em qualquer model, passa por essa função antes de chegar no
 banco.
 
-A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **93 hoje**
-(é a contagem das entradas do array; cresce conforme o schema cresce). Para qualquer model
-fora dessa lista, o extends devolve a query sem tocar nela:
+A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **94 hoje**
+(é a contagem das entradas do array; cresce conforme o schema cresce). A lista mora em
+[src/lib/tenant-models.ts](../../src/lib/tenant-models.ts), sem `server-only`, para o `check:isolation`
+poder ler. Para qualquer model fora dessa lista, o extends devolve a query sem tocar nela:
 
 ```ts
 if (!TENANT_MODELS.has(model)) return query(args);
@@ -31,6 +32,14 @@ if (!TENANT_MODELS.has(model)) return query(args);
 Ou seja, entrar em `TENANT_MODELS` não é automático — um model de negócio novo só ganha o
 filtro se alguém adicionar o nome dele nessa lista. Esquecer esse passo deixa o model tão
 desprotegido quanto se `tenantDb` nem existisse.
+
+**A trava do schema** (desde 03/12/2026): antes dos casos de banco, o `check:isolation` lê os models do
+schema (`Prisma.dmmf`) e falha se algum model com campo `organizationId` não estiver em `TENANT_MODELS` nem
+em `NOT_TENANT_SCOPED` (as exceções, cada uma com o motivo: `Membership`, `Invitation`, `WebhookEvent`, lidas
+pelo prisma cru com a empresa ou o token explícito), ou se a lista tiver um nome que não é model. Ela existe
+porque os casos de banco do `check:isolation` montam o filtro à mão e não passam pelo `tenantDb`: de 22/06 a
+03/12/2026 a `FinanceCategory` ficou fora da lista sem nenhum teste notar. Model novo com `organizationId`:
+entra numa das duas listas no mesmo commit, senão o CI fica vermelho.
 
 ## O que o extends cobre
 
@@ -236,6 +245,7 @@ Postgres faz o que se espera dele.
   confere de quem são o `contactId` e o `folderId`: filtre antes pelos ids que são da organização
   (`ownContactIds` e `findFirst` da pasta, em
   [src/lib/crm/contact-folder-links.ts](../../src/lib/crm/contact-folder-links.ts)).
-- Model de negócio novo: adicione em `TENANT_MODELS`, senão o extends passa direto por ele.
+- Model de negócio novo: adicione em `TENANT_MODELS` ([src/lib/tenant-models.ts](../../src/lib/tenant-models.ts)),
+  senão o extends passa direto por ele (e a trava do schema no `check:isolation` fica vermelha).
 - `check:isolation` verde prova que o Postgres respeita o filtro que a query já traz — não que
   `tenantDb`, a DAL ou as actions estão passando esse filtro. Só o vermelho é garantia de algo.

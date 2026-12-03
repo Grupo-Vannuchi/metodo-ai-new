@@ -43,6 +43,16 @@ function entryData(input: EntryInput) {
   };
 }
 
+/**
+ * The category, only when it is this company's (FinanceCategory is tenant-scoped, so findFirst filters by company);
+ * anything else becomes null, as the task links do.
+ */
+async function ownCategoryId(organizationId: string, id: string | undefined): Promise<string | null> {
+  if (!id) return null;
+  const found = await tenantDb(organizationId).financeCategory.findFirst({ where: { id }, select: { id: true } });
+  return found?.id ?? null;
+}
+
 function parse(formData: FormData) {
   return entrySchema.safeParse({
     type: formData.get("type"),
@@ -73,7 +83,10 @@ export async function createEntry(formData: FormData): Promise<FinanceResult> {
   const n = parsed.data.installments ?? 1;
 
   try {
-    const base = entryData(parsed.data);
+    const base = {
+      ...entryData(parsed.data),
+      categoryId: await ownCategoryId(ctx.organizationId, parsed.data.categoryId),
+    };
 
     // Installments: split the total into N monthly pending entries.
     if (n > 1) {
@@ -138,7 +151,11 @@ export async function updateEntry(id: string, formData: FormData): Promise<Finan
   if (!parsed.success) return { ok: false, error: "invalid" };
 
   try {
-    await tenantDb(ctx.organizationId).financeEntry.updateMany({ where: { id }, data: entryData(parsed.data) });
+    const data = {
+      ...entryData(parsed.data),
+      categoryId: await ownCategoryId(ctx.organizationId, parsed.data.categoryId),
+    };
+    await tenantDb(ctx.organizationId).financeEntry.updateMany({ where: { id }, data });
     await audit(ctx, { action: "finance.entry.updated", entity: "FinanceEntry", entityId: id });
     revalidatePath("/app/finance");
     return { ok: true, id };
