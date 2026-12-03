@@ -66,6 +66,7 @@ import {
   xlsxScheduleRows,
   type ScheduleCell,
 } from "../src/lib/obras/schedule-import";
+import { activitySchema, scheduleRowsSchema } from "../src/lib/validations/obra-activity";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -699,6 +700,21 @@ check("schedule sheet: only the five columns travel, and the projection reads ex
   for (const other of [[], [[], ["nome", "inicio"], ["A", "01/12/2026"]], [["codigo", "nome", "inicio", "fim"]]] as ScheduleCell[][][]) {
     assert.deepEqual(parseScheduleRows(projectScheduleRows(other)), parseScheduleRows(other));
   }
+});
+
+check("schedule item: both dates or none, end not before start, value only with dates; at most 5 cells travel", () => {
+  const valid = (v: unknown) => activitySchema.safeParse(v).success;
+  assert.ok(valid({ name: "A", startDate: "2026-12-01", endDate: "2026-12-01", budget: 10 }));
+  assert.ok(valid({ name: "Grupo" }));
+  assert.ok(valid({ name: "Grupo", startDate: "", endDate: "", budget: null }));
+  assert.ok(!valid({ name: "A", startDate: "2026-12-01" }));
+  assert.ok(!valid({ name: "A", startDate: "2026-12-02", endDate: "2026-12-01" }));
+  assert.ok(!valid({ name: "A", budget: 10 }));
+  assert.ok(!valid({ name: "A", startDate: "1999-12-31", endDate: "2026-12-01" }));
+  assert.ok(!valid({ name: "   " }));
+  assert.ok(!valid({ name: "x".repeat(161) }));
+  assert.ok(scheduleRowsSchema.safeParse([[], ["a", 1, null, "d", "e"]]).success);
+  assert.ok(!scheduleRowsSchema.safeParse([["a", "b", "c", "d", "e", "f"]]).success);
 });
 
 async function checkAsync(name: string, fn: () => Promise<void>): Promise<void> {
