@@ -7,12 +7,18 @@
  *   3. A guarded update `where: { id, organizationId }` from the wrong org
  *      affects 0 rows (the pattern every business write must follow).
  *
+ * Before any of that, the schema guard: every model with an `organizationId` field is in TENANT_MODELS (the
+ * models tenantDb filters, src/lib/tenant-models.ts) or in NOT_TENANT_SCOPED with a reason, and every name in those
+ * lists is a model of the schema. The cases below build their filters by hand and never go through tenantDb, so
+ * without this guard a model dropped from the list (FinanceCategory, from 22/06 to 03/12/2026) went unnoticed.
+ *
  * Run: npm run check:isolation   (requires the local Postgres up)
  * Exits non-zero on any failed assertion. Cleans up its own data.
  */
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { assertLocalDatabase } from "./lib/local-db";
+import { NOT_TENANT_SCOPED, TENANT_MODELS } from "../src/lib/tenant-models";
 
 // `engineType = "client"` (schema.prisma) drops the Rust engine, so every
 // PrismaClient needs an explicit driver adapter — same as src/lib/prisma.ts.
@@ -25,7 +31,24 @@ function assert(cond: boolean, message: string) {
   console.log(`  ✓ ${message}`);
 }
 
+/** The schema guard (see the header): no model with an organizationId outside both lists, no unknown name in them. */
+function checkTenantModels() {
+  const models = Prisma.dmmf.datamodel.models;
+  const names = new Set(models.map((m) => m.name));
+  const withOrg = models.filter((m) => m.fields.some((f) => f.name === "organizationId")).map((m) => m.name);
+  const outside = withOrg.filter((m) => !TENANT_MODELS.has(m) && !(m in NOT_TENANT_SCOPED));
+  assert(
+    outside.length === 0,
+    `every model with organizationId is tenant-scoped or a listed exception${outside.length ? ` — missing: ${outside.join(", ")}` : ""}`,
+  );
+  const unknown = [...TENANT_MODELS, ...Object.keys(NOT_TENANT_SCOPED)].filter((m) => !names.has(m));
+  assert(unknown.length === 0, `every listed model exists in the schema${unknown.length ? ` — unknown: ${unknown.join(", ")}` : ""}`);
+  const both = Object.keys(NOT_TENANT_SCOPED).filter((m) => TENANT_MODELS.has(m));
+  assert(both.length === 0, `no model is both tenant-scoped and an exception${both.length ? ` — ${both.join(", ")}` : ""}`);
+}
+
 async function main() {
+  checkTenantModels();
   const stamp = Date.now();
   const created = { orgs: [] as string[], users: [] as string[] };
 

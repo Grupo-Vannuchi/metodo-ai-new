@@ -560,6 +560,13 @@ asserção que você mexeu). Verde não é prova de que a aplicação está isol
 unitários aqui), então tratar uma falha como instável em vez de investigar é o erro mais caro que
 dá pra cometer aqui.
 
+Desde 03/12/2026 ele começa por **uma trava que não depende do banco**: lê os models do schema
+(`Prisma.dmmf`) e fica vermelho se algum model com `organizationId` não estiver em `TENANT_MODELS` nem
+nas exceções de [src/lib/tenant-models.ts](../../src/lib/tenant-models.ts), ou se a lista tiver um nome que não
+existe no schema. A mensagem diz qual: `missing: <Model>` (acrescente na lista, ou nas exceções com o
+motivo, se ele for mesmo lido pelo prisma cru com a empresa explícita) ou `unknown: <Nome>` (erro de
+digitação, ou model renomeado). Esta parte, sim, protege o `tenantDb` (guia 03, "A trava do schema").
+
 Pré-requisito: Postgres local rodando (`docker compose up -d postgres`) e um `.env` válido — o
 script lê `DATABASE_URL` direto
 ([scripts/check-isolation.ts](../../scripts/check-isolation.ts)). Ele cria duas organizações reais,
