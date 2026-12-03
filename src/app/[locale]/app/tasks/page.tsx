@@ -6,6 +6,8 @@ import { listTasks } from "@/lib/queries/tasks";
 import { listMembers } from "@/lib/queries/organizations";
 import { contactOptions } from "@/lib/queries/contacts";
 import { opportunityOptions } from "@/lib/queries/crm";
+import { obraOptions } from "@/lib/queries/obras";
+import { canUseScreen } from "@/lib/access";
 import { listTaskBoardColumns } from "@/lib/queries/task-board";
 import { ensureTaskBoard, placeNewTasks, placeTasksByDeadline } from "@/lib/tasks/board";
 import { TasksManager } from "@/components/tasks/tasks-manager";
@@ -52,12 +54,15 @@ export default async function TasksPage({
   await placeTasksByDeadline(ctx.organizationId);
 
   const hasCrm = hasModule(ctx.modules, "crm");
-  const [tasks, rawMembers, contacts, opportunities, columns] = await Promise.all([
-    listTasks(ctx.organizationId, { scope: "all" }),
+  // The obra field and the obra of each task only with the Obras screen (module + member), resolved here.
+  const canObras = canUseScreen(ctx, "obras");
+  const [tasks, rawMembers, contacts, opportunities, columns, obras] = await Promise.all([
+    listTasks(ctx.organizationId, { scope: "all", withObra: canObras }),
     listMembers(ctx.organizationId),
     hasCrm ? contactOptions(ctx.organizationId) : Promise.resolve([]),
     hasCrm ? opportunityOptions(ctx.organizationId) : Promise.resolve([]),
     listTaskBoardColumns(ctx.organizationId),
+    canObras ? obraOptions(ctx.organizationId) : Promise.resolve(undefined),
   ]);
 
   // Anyone can assign a task to any member (users hand tasks to each other).
@@ -111,6 +116,7 @@ export default async function TasksPage({
         members={members.map((m) => ({ id: m.userId, name: m.name }))}
         contacts={contacts}
         opportunities={opportunities}
+        obras={obras}
         currentUserId={ctx.userId}
         showTabs
         hasCrm={hasCrm}

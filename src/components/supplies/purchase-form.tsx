@@ -21,11 +21,14 @@ const selectCls = cn(
 export function PurchaseForm({
   options,
   initial,
+  obras,
   onDone,
   onCancel,
 }: {
   options: PurchaseFormOptions;
   initial?: PurchaseOrderDetail;
+  /** The obras to link to (server-resolved with the Obras screen, the current one included); absent = no field. */
+  obras?: { id: string; name: string }[];
   onDone?: () => void;
   onCancel?: () => void;
 }) {
@@ -45,6 +48,7 @@ export function PurchaseForm({
     initial?.expectedAt ? new Date(initial.expectedAt).toISOString().slice(0, 10) : "",
   );
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [obraId, setObraId] = useState(initial?.obraId ?? "");
   const [rows, setRows] = useState<Row[]>(() =>
     initial && initial.items.length
       ? initial.items.map((i, idx) => ({
@@ -98,7 +102,10 @@ export function PurchaseForm({
       setError(t("errNoItems"));
       return;
     }
-    const input = { supplierId, warehouseId, expectedAt, notes, items };
+    // The obra goes only when the field is shown, and always as a string ("" clears it): without the key, the
+    // action keeps the purchase's obra (src/lib/queries/org-refs.ts).
+    const base = { supplierId, warehouseId, expectedAt, notes, items };
+    const input = obras ? { ...base, obraId: String(obraId) } : base;
     start(async () => {
       const res = initial ? await updatePurchaseOrder(initial.id, input) : await createPurchaseOrder(input);
       if (res.ok) {
@@ -151,6 +158,19 @@ export function PurchaseForm({
           <Label htmlFor="expectedAt">{t("expectedAt")}</Label>
           <Input id="expectedAt" type="date" value={expectedAt} onChange={(e) => setExpectedAt(e.target.value)} />
         </div>
+        {obras ? (
+          <div>
+            <Label htmlFor="obraId">{t("obra")}</Label>
+            <select id="obraId" className={selectCls} value={obraId} onChange={(e) => setObraId(e.target.value)}>
+              <option value="">—</option>
+              {obras.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
       </div>
 
       {/* Line items */}

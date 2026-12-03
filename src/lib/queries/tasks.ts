@@ -25,6 +25,9 @@ export type TaskRow = {
   companyId: string | null;
   opportunityId: string | null;
   opportunityTitle: string | null;
+  /** The obra and its "code · name"; both null unless listed with `withObra` (the member has the Obras screen). */
+  obraId: string | null;
+  obraLabel: string | null;
   checklistTotal: number;
   checklistDone: number;
   checklist: { text: string; done: boolean }[];
@@ -72,6 +75,9 @@ export async function listTasks(
     assignedToId?: string;
     contactId?: string;
     opportunityId?: string;
+    obraId?: string;
+    /** Bring the obra of each task (id and label): only for a member with the Obras screen. */
+    withObra?: boolean;
   } = {},
 ): Promise<TaskRow[]> {
   const db = tenantDb(organizationId);
@@ -79,6 +85,7 @@ export async function listTasks(
   if (opts.assignedToId) where.assignedToId = opts.assignedToId;
   if (opts.contactId) where.contactId = opts.contactId;
   if (opts.opportunityId) where.opportunityId = opts.opportunityId;
+  if (opts.obraId) where.obraId = opts.obraId;
 
   const tasks = await db.task.findMany({
     where,
@@ -101,6 +108,7 @@ export async function listTasks(
       contactId: true,
       companyId: true,
       opportunityId: true,
+      obraId: true,
       boardColumnId: true,
       boardOrder: true,
       createdAt: true,
@@ -113,8 +121,9 @@ export async function listTasks(
   const userIds = uniq(tasks.map((t) => t.assignedToId));
   const contactIds = uniq(tasks.map((t) => t.contactId));
   const oppIds = uniq(tasks.map((t) => t.opportunityId));
+  const obraIds = opts.withObra ? uniq(tasks.map((t) => t.obraId)) : [];
 
-  const [users, contacts, opps] = await Promise.all([
+  const [users, contacts, opps, obras] = await Promise.all([
     userIds.length
       ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
       : [],
@@ -124,15 +133,22 @@ export async function listTasks(
     oppIds.length
       ? db.opportunity.findMany({ where: { id: { in: oppIds } }, select: { id: true, title: true } })
       : [],
+    obraIds.length
+      ? db.obra.findMany({ where: { id: { in: obraIds } }, select: { id: true, code: true, name: true } })
+      : [],
   ]);
   const uMap = new Map(users.map((u) => [u.id, u.name]));
   const cMap = new Map(contacts.map((c) => [c.id, c.name]));
   const oMap = new Map(opps.map((o) => [o.id, o.title]));
+  const obraMap = new Map(obras.map((o) => [o.id, `${o.code} · ${o.name}`]));
 
   return tasks.map((t) => {
-    const { checklist, _count, ...rest } = t;
+    const { checklist, _count, obraId, ...rest } = t;
     return {
       ...rest,
+      // Without the Obras screen, not even the id goes to the page.
+      obraId: opts.withObra ? obraId : null,
+      obraLabel: opts.withObra && obraId ? (obraMap.get(obraId) ?? null) : null,
       assignedToName: t.assignedToId ? uMap.get(t.assignedToId) ?? null : null,
       contactName: t.contactId ? cMap.get(t.contactId) ?? null : null,
       opportunityTitle: t.opportunityId ? oMap.get(t.opportunityId) ?? null : null,
@@ -187,6 +203,7 @@ export async function getTask(organizationId: string, id: string) {
       contactId: true,
       companyId: true,
       opportunityId: true,
+      obraId: true,
       checklist: { orderBy: [{ order: "asc" }, { createdAt: "asc" }], select: { id: true, text: true, done: true } },
       attachments: {
         orderBy: { createdAt: "desc" },

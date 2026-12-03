@@ -78,6 +78,8 @@ export type ObraFormValues = {
   workEnd: string;
   contractValue: number | null;
   notes: string;
+  /** The won opportunity this obra comes from (only sent on create, from "Criar obra"); "" = none. */
+  opportunityId: string;
 };
 
 export const EMPTY_OBRA_FORM: ObraFormValues = {
@@ -101,4 +103,5 @@ export const EMPTY_OBRA_FORM: ObraFormValues = {
   workEnd: "",
   contractValue: null,
   notes: "",
+  opportunityId: "",
 };

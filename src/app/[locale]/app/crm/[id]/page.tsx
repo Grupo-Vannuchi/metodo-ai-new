@@ -1,7 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { Pencil, Wallet, FileText } from "lucide-react";
-import { requireOrgContext } from "@/lib/tenant";
+import { Pencil, Wallet, FileText, HardHat } from "lucide-react";
+import { requireOrgContext, hasRole } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
+import { obraOfOpportunity } from "@/lib/queries/obras";
 import { getOpportunity, listOpportunityAttachments } from "@/lib/queries/crm";
 import { getOpportunityTimeline } from "@/lib/queries/timeline";
 import { OpportunityTimeline } from "@/components/crm/opportunity-timeline";
@@ -49,6 +51,10 @@ export default async function OpportunityViewPage({
   // Anyone can assign a task to any member (users hand tasks to each other).
   const members = rawMembers;
   if (!opp) notFound();
+  // A won opportunity becomes an obra: OWNER/ADMIN with the Obras screen. When it already has one, the link opens it
+  // instead of offering a second "Criar obra".
+  const canCreateObra = opp.status === "WON" && hasRole(ctx.role, "ADMIN") && canUseScreen(ctx, "obras");
+  const existingObra = canCreateObra ? await obraOfOpportunity(ctx.organizationId, opp.id) : null;
 
   const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleDateString("pt-BR") : "—");
 
@@ -110,16 +116,36 @@ export default async function OpportunityViewPage({
         <OpportunityStatusBar id={opp.id} status={opp.status as OppStatus} />
       </section>
 
-      {opp.status === "WON" && canFinance ? (
+      {opp.status === "WON" && (canFinance || canCreateObra) ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-green-500/40 bg-green-500/5 p-4">
           <div>
             <p className="text-sm font-medium">{t("wonTitle")}</p>
-            <p className="text-xs text-muted-foreground">{t("wonHint")}</p>
+            {canFinance ? <p className="text-xs text-muted-foreground">{t("wonHint")}</p> : null}
           </div>
-          <Link href={financeHref} className={buttonVariants({ size: "sm" })}>
-            <Wallet className="size-4" />
-            {t("generateEntry")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {canFinance ? (
+              <Link href={financeHref} className={buttonVariants({ size: "sm" })}>
+                <Wallet className="size-4" />
+                {t("generateEntry")}
+              </Link>
+            ) : null}
+            {canCreateObra ? (
+              existingObra ? (
+                <Link
+                  href={`/app/obras/${existingObra.id}`}
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  <HardHat className="size-4" />
+                  {t("openObra", { code: existingObra.code })}
+                </Link>
+              ) : (
+                <Link href={`/app/obras/new?opp=${opp.id}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  <HardHat className="size-4" />
+                  {t("createObra")}
+                </Link>
+              )
+            ) : null}
+          </div>
         </div>
       ) : null}
 

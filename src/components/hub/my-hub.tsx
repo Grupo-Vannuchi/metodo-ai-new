@@ -37,6 +37,7 @@ export function MyHub({
   members,
   contacts,
   opportunities,
+  obras,
   hasCrm = true,
 }: {
   userName: string;
@@ -49,6 +50,8 @@ export function MyHub({
   members: Option[];
   contacts: Option[];
   opportunities: Option[];
+  /** The obras to link a task to (server-resolved with the Obras screen); absent = no obra field. */
+  obras?: Option[];
   hasCrm?: boolean;
 }) {
   const t = useTranslations("my");
@@ -173,6 +176,7 @@ export function MyHub({
               members={members}
               contacts={contacts}
               opportunities={opportunities}
+              obras={obras}
               currentUserId={currentUserId}
               showTabs
               pageSize={8}

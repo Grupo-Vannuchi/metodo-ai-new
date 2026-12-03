@@ -2096,7 +2096,9 @@
         "unauthorized": "Session expired.",
         "invalid": "Invalid data.",
         "unknown": "Something went wrong."
-      }
+      },
+      "createObra": "Create site",
+      "openObra": "Open site {code}"
     },
     "pipelines": {
       "title": "Funnels",
@@ -3262,7 +3264,8 @@
       "company": "Company",
       "opportunity": "Opportunity",
       "notes": "Notes",
-      "installments": "Installments"
+      "installments": "Installments",
+      "obra": "Site"
     },
     "installmentsHint": "Split the total into N monthly installments (one per month).",
     "clientFinanceTitle": "Client finance",
@@ -3405,7 +3408,8 @@
       "reminder": "Reminder",
       "status": "Status",
       "recurrence": "Repeat",
-      "progress": "Progress"
+      "progress": "Progress",
+      "obra": "Site"
     },
     "type": {
       "CALL": "Call",
@@ -4102,7 +4106,8 @@
       "remaining": "Remaining",
       "confirmReceive": "Confirm receipt",
       "errNothingToReceive": "Enter the quantities to receive.",
-      "receivedAt": "Received on"
+      "receivedAt": "Received on",
+      "obra": "Site"
     },
     "stock": {
       "title": "Stock",
@@ -4366,7 +4371,7 @@
   },
   "obras": {
     "title": "Construction",
-    "subtitle": "The company's construction sites, with documents. The daily site report arrives in the next version.",
+    "subtitle": "The company's construction sites, with documents, daily reports and occurrences.",
     "newObra": "New site",
     "empty": "No construction sites found.",
     "openHint": "Open site",
@@ -4407,7 +4412,8 @@
       "rdo": "Daily reports",
       "documentos": "Documents",
       "ocorrencias": "Occurrences",
-      "linha": "Timeline"
+      "linha": "Timeline",
+      "tarefas": "Tasks"
     },
     "general": {
       "daysElapsed": "Days elapsed",
@@ -4427,7 +4433,15 @@
       "period": "Planned period",
       "workHours": "Working hours",
       "contractValue": "Contract value",
-      "notes": "Notes"
+      "notes": "Notes",
+      "received": "Received",
+      "receivable": "Receivable",
+      "paid": "Paid",
+      "payable": "Payable",
+      "purchasesOpen": "Open purchases not yet in finance",
+      "purchasesOpenValue": "{count} · {total}",
+      "tasksOpen": "Open tasks",
+      "newEntry": "New entry for this site"
     },
     "form": {
       "newTitle": "New construction site",

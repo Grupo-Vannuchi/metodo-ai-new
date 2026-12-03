@@ -10,7 +10,7 @@ import { deleteMedia } from "@/lib/storage/blob";
 import { runAutomations } from "@/lib/automation/engine";
 import { placeTaskByDoneState } from "@/lib/tasks/board";
 import { taskSchema, checklistTextSchema } from "@/lib/validations/task";
-import { editedLink, ownRef } from "@/lib/queries/org-refs";
+import { editedLink, editedValue, ownRef } from "@/lib/queries/org-refs";
 
 export type TaskResult =
   | { ok: true; id?: string }
@@ -21,26 +21,43 @@ type Recurrence = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 
 const clampPct = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
-type Links = { contactId: string | null; companyId: string | null; opportunityId: string | null };
+type Links = {
+  contactId: string | null;
+  companyId: string | null;
+  opportunityId: string | null;
+  obraId: string | null;
+};
 
-/** The links of a NEW task: absent = null, another company's id = null. */
-async function newLinks(organizationId: string, input: ReturnType<typeof taskSchema.parse>): Promise<Links> {
-  const [contactId, companyId, opportunityId] = await Promise.all([
+/**
+ * The links of a NEW task: absent = null, another company's id = null. The obra only with the Obras screen
+ * (`canObras`): without it, an obraId sent by hand counts as absent.
+ */
+async function newLinks(
+  organizationId: string,
+  input: ReturnType<typeof taskSchema.parse>,
+  canObras: boolean,
+): Promise<Links> {
+  const [contactId, companyId, opportunityId, obraId] = await Promise.all([
     ownRef(organizationId, "contact", input.contactId),
     ownRef(organizationId, "company", input.companyId),
     ownRef(organizationId, "opportunity", input.opportunityId),
+    canObras ? ownRef(organizationId, "obra", input.obraId) : null,
   ]);
-  return { contactId, companyId, opportunityId };
+  return { contactId, companyId, opportunityId, obraId };
 }
 
-/** The links of an EDITED task: what the form does not carry stays as it is (src/lib/queries/org-refs.ts). */
-async function editedLinks(organizationId: string, formData: FormData, current: Links): Promise<Links> {
-  const [contactId, companyId, opportunityId] = await Promise.all([
+/**
+ * The links of an EDITED task: what the form does not carry stays as it is (src/lib/queries/org-refs.ts). Without
+ * the Obras screen, the obra stays as it is whatever the form sends.
+ */
+async function editedLinks(organizationId: string, formData: FormData, current: Links, canObras: boolean): Promise<Links> {
+  const [contactId, companyId, opportunityId, obraId] = await Promise.all([
     editedLink(organizationId, "contact", formData, "contactId", current.contactId),
     editedLink(organizationId, "company", formData, "companyId", current.companyId),
     editedLink(organizationId, "opportunity", formData, "opportunityId", current.opportunityId),
+    editedValue(organizationId, "obra", canObras && formData.has("obraId"), formData.get("obraId"), current.obraId),
   ]);
-  return { contactId, companyId, opportunityId };
+  return { contactId, companyId, opportunityId, obraId };
 }
 
 /** Resolve the assignee — any org member can be assigned. Falls back to the
@@ -81,6 +98,7 @@ function parse(formData: FormData) {
     contactId: str("contactId"),
     companyId: str("companyId"),
     opportunityId: str("opportunityId"),
+    obraId: str("obraId"),
   });
 }
 
@@ -157,6 +175,7 @@ type SpawnSource = {
   contactId: string | null;
   companyId: string | null;
   opportunityId: string | null;
+  obraId: string | null;
 };
 
 /** When a recurring task is completed, create its next occurrence (dates shifted
@@ -189,6 +208,7 @@ async function spawnNextOccurrence(db: ReturnType<typeof tenantDb>, task: SpawnS
       contactId: task.contactId,
       companyId: task.companyId,
       opportunityId: task.opportunityId,
+      obraId: task.obraId,
       checklist: items.length
         ? { create: items.map((i) => ({ organizationId: task.organizationId, text: i.text, order: i.order, done: false })) }
         : undefined,
@@ -212,6 +232,7 @@ const SPAWN_SELECT = {
   contactId: true,
   companyId: true,
   opportunityId: true,
+  obraId: true,
 } as const;
 
 async function notifyAssignee(
@@ -245,7 +266,7 @@ export async function createTask(formData: FormData): Promise<TaskResult> {
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
     const db = tenantDb(ctx.organizationId);
-    const links = await newLinks(ctx.organizationId, parsed.data);
+    const links = await newLinks(ctx.organizationId, parsed.data, canUseScreen(ctx, "obras"));
     const data = await buildData(ctx.organizationId, ctx.userId, parsed.data, links);
     const task = await db.task.create({
       data: { organizationId: ctx.organizationId, createdById: ctx.userId, ...data },
@@ -277,7 +298,7 @@ export async function updateTask(id: string, formData: FormData): Promise<TaskRe
 
     const wasDone = current.doneAt != null;
     // A link the form does not carry stays (the screen did not show it); see src/lib/queries/org-refs.ts.
-    const links = await editedLinks(ctx.organizationId, formData, current);
+    const links = await editedLinks(ctx.organizationId, formData, current, canUseScreen(ctx, "obras"));
     const data = await buildData(ctx.organizationId, ctx.userId, parsed.data, links, {
       assignedToId: current.assignedToId,
       doneAt: current.doneAt,

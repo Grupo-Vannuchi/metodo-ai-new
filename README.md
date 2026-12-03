@@ -32,7 +32,7 @@ O MétodoAI **deixou de ser um SaaS de planos fixos** e virou uma **plataforma m
 | `ia` | Inteligência Artificial | — | Copiloto no sistema + agente que responde no WhatsApp |
 | `tasks` | Tarefas | tasks | To-do da equipe (grátis) |
 | `downloader` | Baixador | downloader | Baixa vídeos IG/X/YouTube por link (MVP, ver §7) |
-| `obras` | Obras | obras | Obras, documentos, o diário de obra (RDO) com fotos e PDF, ocorrências e linha do tempo. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
+| `obras` | Obras | obras | Obras, documentos, o diário de obra (RDO) com fotos e PDF, ocorrências, linha do tempo e a obra em tarefas, lançamentos e compras. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
 
 ---
 
@@ -237,7 +237,7 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
   `src/lib/tasks/board-core.ts` (`npm run check:tasks`).
 - **Prospecção:** Google Places com **chave do próprio cliente (BYO)**, assíncrona via QStash, descarte LGPD.
 - **Baixador (MVP frágil):** `src/lib/downloader/` — YouTube via `@distube/ytdl-core` (quebra quando o YouTube muda; atualizar a lib ajuda), X via endpoint de syndication, Instagram via `og:video` (só público). Download passa por `/api/downloader/fetch` (proxy com allowlist de host anti-SSRF, gateado por módulo). **Se o YouTube for crítico, migrar para `yt-dlp` numa VPS é o caminho estável.**
-- **Obras (em prévia):** tela `obras`; spec e planos em `docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md` e `docs/superpowers/plans/2026-12-01-obras-pr1.md` (roteiro de 8 etapas). Criar e editar obra é de OWNER/ADMIN (`src/app/actions/obras.ts`, que confere contra a empresa todo id novo do formulário); quem tem a tela vê todas as obras e envia documentos, sempre no armazenamento privado (`/api/obras/[id]/files`). Obra não se apaga: arquiva. Datas `@db.Date` são meia-noite UTC do dia de Brasília (`src/lib/obras/dates.ts`). Em prévia: `preview: true` em `modules.ts` + `PREVIEW_MODULES_ORG_IDS` (§6); quando a etapa estiver pronta para clientes, tira-se a flag. Teste puro: `npm run check:obras`. **RDO** (plano `docs/superpowers/plans/2026-12-02-obras-pr2a-rdo.md`): um por obra por dia de Brasília (`getOrCreateRdo`), salvo com versão (`saveRdo`), estados só por `src/lib/status/transition.ts` (histórico em `status_transitions`, snapshot na aprovação), avisos no sino, cópia local no aparelho até o servidor confirmar; **fotos** do RDO (plano `docs/superpowers/plans/2026-12-02-obras-pr2b-rdo-fotos-pdf.md`): reduzidas no aparelho, até 20 ativas por RDO e `obraPhotosPerMonth` por empresa contando as removidas (a foto removida fica como linha com `deletedAt`; o arquivo só fica se um snapshot de aprovação a lista), tipo conferido pelos bytes, rota própria `POST /api/obras/[id]/rdo/[rdoId]/photos`; **PDF** do RDO em `/api/obras/[id]/rdo/[rdoId]/document` (`?format=pdf` abre a impressão). **Ocorrências** (plano `docs/superpowers/plans/2026-12-02-obras-pr3a-ocorrencias-linha-do-tempo.md`): registro com tipo, impacto em prazo e custo, até 10 fotos e resolvida/reaberta, por quem tem a tela; excluir é do autor ou de OWNER/ADMIN. **Linha do tempo** derivada (`src/lib/queries/obra-timeline.ts`), sem tabela, 30 por página.
+- **Obras (em prévia):** tela `obras`; spec e planos em `docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md` e `docs/superpowers/plans/2026-12-01-obras-pr1.md` (roteiro de 8 etapas). Criar e editar obra é de OWNER/ADMIN (`src/app/actions/obras.ts`, que confere contra a empresa todo id novo do formulário); quem tem a tela vê todas as obras e envia documentos, sempre no armazenamento privado (`/api/obras/[id]/files`). Obra não se apaga: arquiva. Datas `@db.Date` são meia-noite UTC do dia de Brasília (`src/lib/obras/dates.ts`). Em prévia: `preview: true` em `modules.ts` + `PREVIEW_MODULES_ORG_IDS` (§6); quando a etapa estiver pronta para clientes, tira-se a flag. Teste puro: `npm run check:obras`. **RDO** (plano `docs/superpowers/plans/2026-12-02-obras-pr2a-rdo.md`): um por obra por dia de Brasília (`getOrCreateRdo`), salvo com versão (`saveRdo`), estados só por `src/lib/status/transition.ts` (histórico em `status_transitions`, snapshot na aprovação), avisos no sino, cópia local no aparelho até o servidor confirmar; **fotos** do RDO (plano `docs/superpowers/plans/2026-12-02-obras-pr2b-rdo-fotos-pdf.md`): reduzidas no aparelho, até 20 ativas por RDO e `obraPhotosPerMonth` por empresa contando as removidas (a foto removida fica como linha com `deletedAt`; o arquivo só fica se um snapshot de aprovação a lista), tipo conferido pelos bytes, rota própria `POST /api/obras/[id]/rdo/[rdoId]/photos`; **PDF** do RDO em `/api/obras/[id]/rdo/[rdoId]/document` (`?format=pdf` abre a impressão). **Ocorrências** (plano `docs/superpowers/plans/2026-12-02-obras-pr3a-ocorrencias-linha-do-tempo.md`): registro com tipo, impacto em prazo e custo, até 10 fotos e resolvida/reaberta, por quem tem a tela; excluir é do autor ou de OWNER/ADMIN. **Linha do tempo** derivada (`src/lib/queries/obra-timeline.ts`), sem tabela, 30 por página. **Vínculos** (plano `docs/superpowers/plans/2026-12-03-obras-pr3b-vinculos.md`): tarefa, lançamento e compra têm `obraId` (só o id, sem FK); o campo "Obra" e a obra mostrada nas listas pedem a tela `obras`, e as actions repetem a conferência (sem a tela, o `obraId` recebido conta como ausente). A ficha ganha a aba Tarefas (tela `tasks`) e, no Geral, recebido, a receber, pago e a pagar (`finance`), compras em aberto fora do Financeiro (`supplies`) e tarefas abertas (`tasks`). A oportunidade ganha mostra "Criar obra" (OWNER/ADMIN com a tela `obras`), ou "Abrir obra <código>" quando já tem uma. A compra lançada no Financeiro e a próxima ocorrência de uma tarefa recorrente herdam a obra.
 
 ---
 
@@ -477,6 +477,20 @@ tabela ou coluna nova direto no Supabase.
 - **Sem ela, a ficha de toda obra quebra ao abrir:** a aba Geral, que abre por padrão, conta as ocorrências abertas
   (`openOccurrenceCount`), e as abas Ocorrências e Linha do tempo também leem a tabela nova. Por isso ela vai **antes**
   do merge (o módulo está em prévia, então só as empresas de `PREVIEW_MODULES_ORG_IDS` seriam afetadas).
+
+**Antes do merge da branch `feature/obras-etapa-1-pr3b` (módulo Obras, PR 3b: a obra em tarefas, lançamentos e compras):**
+- Aplicar `prisma/migrations/20261203141537_obras_links/migration.sql` num editor vazio: `BEGIN;`, o arquivo inteiro e
+  `COMMIT;` (guia 07). Ela não tem `ALTER TYPE … ADD VALUE`, então vai inteira na transação.
+- Ela só **acrescenta** a coluna `obraId` (texto, vazia, sem chave estrangeira) em `tasks`, `finance_entries` e
+  `purchase_orders`, e os índices `tasks_organizationId_obraId_idx`, `finance_entries_organizationId_obraId_idx` e
+  `purchase_orders_organizationId_obraId_idx`. Não apaga nada. Conferir num editor separado:
+  `SELECT table_name FROM information_schema.columns WHERE column_name = 'obraId' AND table_name IN ('tasks', 'finance_entries', 'purchase_orders');`
+  (3 linhas; o filtro é porque `obra_files`, `rdos` e `obra_occurrences` já têm `obraId`) e
+  `SELECT indexname FROM pg_indexes WHERE indexname IN ('tasks_organizationId_obraId_idx', 'finance_entries_organizationId_obraId_idx', 'purchase_orders_organizationId_obraId_idx');`
+  (3 linhas). Depois, o label `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- **Sem ela, Tarefas, Financeiro e Compras quebram para todas as empresas**, não só as da prévia: as leituras dessas
+  três tabelas passam a pedir a coluna `obraId`. Por isso ela vai **antes** do merge, sem exceção.
 
 ### E-mail: caixa de entrada por IMAP
 

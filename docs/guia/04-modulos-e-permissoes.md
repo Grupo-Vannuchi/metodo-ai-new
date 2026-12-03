@@ -312,17 +312,34 @@ do mais novo para o mais velho, 30 por página (o empate na virada entra inteiro
 ocorrência tira o "resolveu" dela da linha, e o que é excluído (ocorrência, RDO nunca enviado, documento) some da
 linha.
 
+**A obra em tarefas, lançamentos e compras** (`obraId` em `Task`, `FinanceEntry` e `PurchaseOrder`, só o id). Cada
+chave é resolvida no servidor e passada por prop:
+
+- o campo "Obra" (tarefa em /app/tasks e no hub, lançamento novo e edição, compra nova e edição) e a obra mostrada na
+  lista de tarefas, na página da tarefa e no detalhe da compra pedem a tela `obras` (`canUseScreen`); sem ela, nem o
+  id da obra vai para a página (`listTasks` com `withObra`). As três actions repetem a conferência: sem a tela, o
+  `obraId` recebido conta como ausente (guia 03);
+- na ficha da obra, a aba **Tarefas** pede a tela `tasks`; no Geral, recebido, a receber, pago e a pagar pedem
+  `finance`, as compras em aberto ainda fora do Financeiro pedem `supplies` (a compra lançada já está em "a pagar") e
+  as tarefas abertas pedem `tasks` (`obraLinkNumbers` em [src/lib/queries/obras.ts](../../src/lib/queries/obras.ts));
+- **"Criar obra"** aparece na oportunidade ganha para OWNER/ADMIN com a tela `obras`, e vira **"Abrir obra
+  <código>"** quando a oportunidade já tem obra. A obra nova lê o `?opp=` só com a tela `crm`.
+
+Herança: a compra lançada no Financeiro leva a obra para o lançamento, e a próxima ocorrência de uma tarefa recorrente
+copia a obra. O assistente, as automações e o agente de WhatsApp não conhecem obra.
+
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
 o inverso. Real, em
-[src/app/[locale]/app/finance/entries/new/page.tsx:52](<../../src/app/[locale]/app/finance/entries/new/page.tsx#L52>):
+[src/app/[locale]/app/finance/entries/new/page.tsx:63](<../../src/app/[locale]/app/finance/entries/new/page.tsx#L63>):
 
 ```tsx
-<EntryForm mode="create" defaults={defaults} options={options} hasCrm={hasModule(ctx.modules, "crm")} />
+<EntryForm mode="create" defaults={defaults} options={options} obras={obras} hasCrm={hasModule(ctx.modules, "crm")} />
 ```
 
 `EntryForm` (client) nunca decide sozinho se o CRM está instalado — ele só recebe `hasCrm` já
-resolvido e mostra ou esconde o vínculo com oportunidade/contato conforme essa prop. O mesmo
+resolvido e mostra ou esconde o vínculo com oportunidade/contato conforme essa prop (e o campo "Obra" conforme
+`obras`, que a página só passa com `canUseScreen(ctx, "obras")`). O mesmo
 padrão se repete para outras combinações de módulo em `tasks`, `feed`, `inbox`, `campaigns` — grep
 por `hasModule(ctx.modules,` mostra todos.
 

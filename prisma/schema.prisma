@@ -1536,6 +1536,8 @@ model FinanceEntry {
   payrollRunId       String?
   /// Set when a purchase order is posted, so the expense traces back to the OC.
   purchaseOrderId    String?
+  /// The obra this row belongs to (Obras module). Only the id, no FK between modules (like the other links).
+  obraId             String?
   /// Installments: entries of the same sale share a group id (NNNN.../uuid),
   /// with their position (installmentNo) out of installmentTotal.
   installmentGroupId String?
@@ -1555,6 +1557,7 @@ model FinanceEntry {
   @@index([organizationId, employeeId])
   @@index([organizationId, payrollRunId])
   @@index([organizationId, purchaseOrderId])
+  @@index([organizationId, obraId])
   @@map("finance_entries")
 }
 
@@ -1626,6 +1629,8 @@ model Task {
   contactId      String?
   companyId      String?
   opportunityId  String?
+  /// The obra this row belongs to (Obras module). Only the id, no FK between modules (like the other links).
+  obraId         String?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -1639,6 +1644,7 @@ model Task {
   @@index([organizationId, opportunityId])
   @@index([organizationId, contactId])
   @@index([organizationId, boardColumnId])
+  @@index([organizationId, obraId])
   @@map("tasks")
 }
 
@@ -2686,6 +2692,8 @@ model PurchaseOrder {
   receivedAt     DateTime?
   /// Set once the order is posted to the finance ledger (prevents double-posting).
   financeEntryId String?
+  /// The obra this row belongs to (Obras module). Only the id, no FK between modules (like the other links).
+  obraId         String?
   createdById    String?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
@@ -2694,6 +2702,7 @@ model PurchaseOrder {
 
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
+  @@index([organizationId, obraId])
   @@map("purchase_orders")
 }
 

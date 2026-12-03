@@ -1,10 +1,12 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { requireOrgContext, hasRole } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { guardArea } from "@/lib/page-guards";
-import { getObra, listObraDocuments } from "@/lib/queries/obras";
+import { getObra, listObraDocuments, obraLinkNumbers } from "@/lib/queries/obras";
+import { listTasks } from "@/lib/queries/tasks";
+import { listMembers } from "@/lib/queries/organizations";
 import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
 import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences";
 import { listObraTimeline } from "@/lib/queries/obra-timeline";
@@ -14,6 +16,8 @@ import { RdoList } from "@/components/obras/rdo-list";
 import { RdoNew } from "@/components/obras/rdo-new";
 import { OccurrenceList } from "@/components/obras/occurrence-list";
 import { ObraTimeline } from "@/components/obras/obra-timeline";
+import { ObraTabs } from "@/components/obras/obra-tabs";
+import { TasksManager } from "@/components/tasks/tasks-manager";
 import { OBRA_STATUS_STYLE } from "@/components/obras/status-style";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
@@ -23,7 +27,7 @@ import { resolveLocale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["geral", "rdo", "ocorrencias", "documentos", "linha"] as const;
+const TABS = ["geral", "rdo", "ocorrencias", "tarefas", "documentos", "linha"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ObraPage({
@@ -40,7 +44,12 @@ export default async function ObraPage({
   await guardArea(ctx, "obras", locale);
   const t = await getTranslations("obras");
   const sp = await searchParams;
-  const tab: Tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "geral";
+  // Each link block needs its own screen (resolved here, never in the client).
+  const canTasks = canUseScreen(ctx, "tasks");
+  const canFinance = canUseScreen(ctx, "finance");
+  const canSupplies = canUseScreen(ctx, "supplies");
+  const tabs = TABS.filter((k) => k !== "tarefas" || canTasks);
+  const tab: Tab = (tabs as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "geral";
 
   const obra = await getObra(ctx.organizationId, id);
   if (!obra) notFound();
@@ -54,6 +63,14 @@ export default async function ObraPage({
   const before = sp.antes && !Number.isNaN(Date.parse(sp.antes)) ? new Date(sp.antes) : null;
   const timeline = tab === "linha" ? await listObraTimeline(ctx.organizationId, id, before) : null;
   const openOccurrences = tab === "geral" ? await openOccurrenceCount(ctx.organizationId, id) : 0;
+  const links =
+    tab === "geral"
+      ? await obraLinkNumbers(ctx.organizationId, id, { finance: canFinance, supplies: canSupplies, tasks: canTasks })
+      : null;
+  const [obraTasks, members] =
+    tab === "tarefas"
+      ? await Promise.all([listTasks(ctx.organizationId, { obraId: id, withObra: true }), listMembers(ctx.organizationId)])
+      : [[], []];
   const open = obra.status !== "DONE" && obra.status !== "ARCHIVED";
 
   const days = daysSince(obra.startDate);
@@ -103,21 +120,15 @@ export default async function ObraPage({
         ) : null}
       </div>
 
-      <nav className="flex gap-1 overflow-x-auto border-b border-border" aria-label={t("tabs.label")}>
-        {TABS.map((k) => (
-          <Link
-            key={k}
-            href={k === "geral" ? `/app/obras/${obra.id}` : `/app/obras/${obra.id}?tab=${k}`}
-            aria-current={tab === k ? "page" : undefined}
-            className={cn(
-              "-mb-px shrink-0 whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium max-md:py-3",
-              tab === k ? "border-brand text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t(`tabs.${k}`)}
-          </Link>
-        ))}
-      </nav>
+      <ObraTabs
+        label={t("tabs.label")}
+        active={tab}
+        tabs={tabs.map((k) => ({
+          key: k,
+          href: k === "geral" ? `/app/obras/${obra.id}` : `/app/obras/${obra.id}?tab=${k}`,
+          label: t(`tabs.${k}`),
+        }))}
+      />
 
       {tab === "geral" ? (
         <div className="flex flex-col gap-4">
@@ -142,6 +153,50 @@ export default async function ObraPage({
               </div>
             ))}
           </div>
+          {links?.finance || links?.purchases || links?.openTasks != null ? (
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                {(
+                  [
+                    ...(links.finance
+                      ? [
+                          [t("general.received"), formatBRL(links.finance.received)],
+                          [t("general.receivable"), formatBRL(links.finance.receivable)],
+                          [t("general.paid"), formatBRL(links.finance.paid)],
+                          [t("general.payable"), formatBRL(links.finance.payable)],
+                        ]
+                      : []),
+                    ...(links.purchases
+                      ? [
+                          [
+                            t("general.purchasesOpen"),
+                            t("general.purchasesOpenValue", {
+                              count: links.purchases.count,
+                              total: formatBRL(links.purchases.total),
+                            }),
+                          ],
+                        ]
+                      : []),
+                    ...(links.openTasks != null ? [[t("general.tasksOpen"), String(links.openTasks)]] : []),
+                  ] as [string, string][]
+                ).map(([label, value]) => (
+                  <div key={label} className="rounded-xl border border-border bg-card p-4">
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="text-xl font-semibold tabular-nums">{value}</p>
+                  </div>
+                ))}
+              </div>
+              {links.finance ? (
+                <Link
+                  href={`/app/finance/entries/new?obraId=${obra.id}`}
+                  className="inline-flex items-center gap-1 self-start text-sm text-brand hover:underline max-md:min-h-11"
+                >
+                  <Plus className="size-4" />
+                  {t("general.newEntry")}
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
           {stats?.lastDate ? (
             <p className="text-xs text-muted-foreground">
               {t("general.rdoLast", { day: formatDay(stats.lastDate) })}
@@ -169,6 +224,14 @@ export default async function ObraPage({
         </div>
       ) : tab === "ocorrencias" ? (
         <OccurrenceList obraId={obra.id} rows={occurrences} canCreate={open} />
+      ) : tab === "tarefas" ? (
+        <TasksManager
+          tasks={obraTasks}
+          members={members.map((m) => ({ id: m.userId, name: m.name }))}
+          fixed={{ obraId: obra.id }}
+          currentUserId={ctx.userId}
+          showTabs
+        />
       ) : tab === "linha" ? (
         <ObraTimeline obraId={obra.id} events={timeline?.events ?? []} next={timeline?.next ?? null} />
       ) : (

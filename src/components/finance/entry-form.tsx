@@ -26,6 +26,7 @@ export type EntryDefaults = {
   contactId: string;
   companyId: string;
   opportunityId: string;
+  obraId: string;
   notes: string;
 };
 
@@ -41,6 +42,7 @@ export function EntryForm({
   entryId,
   defaults,
   options,
+  obras,
   hasCrm = true,
 }: {
   mode: "create" | "edit";
@@ -52,6 +54,8 @@ export function EntryForm({
     opportunities: { id: string; title: string }[];
     categories: Category[];
   };
+  /** The obras to link to (server-resolved with the Obras screen, the current one included); absent = no field. */
+  obras?: Opt[];
   hasCrm?: boolean;
 }) {
   const t = useTranslations("finance");
@@ -260,6 +264,19 @@ export function EntryForm({
           </select>
         </div>
       </div>
+      ) : null}
+
+      {/* The obra — only with the Obras screen; without it the field is absent and editing keeps the obra. */}
+      {obras ? (
+        <div className="sm:max-w-sm">
+          <Label htmlFor="obraId">{t("field.obra")}</Label>
+          <select id="obraId" name="obraId" defaultValue={defaults.obraId} className={selectCls}>
+            <option value="">—</option>
+            {obras.map((o) => (
+              <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </select>
+        </div>
       ) : null}
 
       <div>

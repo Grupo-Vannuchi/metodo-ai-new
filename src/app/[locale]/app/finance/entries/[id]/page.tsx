@@ -3,6 +3,9 @@ import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
 import { hasModule } from "@/config/modules";
 import { getFinanceEntry, financeEditOptions } from "@/lib/queries/finance";
+import { obraLabel, obraOptions } from "@/lib/queries/obras";
+import { canUseScreen } from "@/lib/access";
+import { withCurrentOption } from "@/lib/forms/with-current-option";
 import { EntryForm, type EntryDefaults } from "@/components/finance/entry-form";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
@@ -27,6 +30,15 @@ export default async function EditEntryPage({
   if (!entry) notFound();
   // The entry's current links always among the options (a select without its value would clear it on save).
   const options = await financeEditOptions(ctx.organizationId, entry, tc("removedRecord"));
+  // The obra field only with the Obras screen, with the entry's obra among the options even when archived or gone.
+  const obras = canUseScreen(ctx, "obras")
+    ? withCurrentOption(
+        await obraOptions(ctx.organizationId),
+        entry.obraId
+          ? { id: entry.obraId, name: (await obraLabel(ctx.organizationId, entry.obraId)) ?? tc("removedRecord") }
+          : null,
+      )
+    : undefined;
 
   const defaults: EntryDefaults = {
     type: entry.type,
@@ -40,13 +52,22 @@ export default async function EditEntryPage({
     contactId: entry.contactId ?? "",
     companyId: entry.companyId ?? "",
     opportunityId: entry.opportunityId ?? "",
+    // Without the Obras screen, not even the obra's id goes to the page (and saving keeps it: no field, no key).
+    obraId: obras ? (entry.obraId ?? "") : "",
     notes: entry.notes ?? "",
   };
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-bold tracking-tight">{t("editEntry")}</h1>
-      <EntryForm mode="edit" entryId={entry.id} defaults={defaults} options={options} hasCrm={hasModule(ctx.modules, "crm")} />
+      <EntryForm
+        mode="edit"
+        entryId={entry.id}
+        defaults={defaults}
+        options={options}
+        obras={obras}
+        hasCrm={hasModule(ctx.modules, "crm")}
+      />
     </div>
   );
 }

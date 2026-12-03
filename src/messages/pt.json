@@ -2096,7 +2096,9 @@
         "unauthorized": "Sessão expirada.",
         "invalid": "Dados inválidos.",
         "unknown": "Algo deu errado."
-      }
+      },
+      "createObra": "Criar obra",
+      "openObra": "Abrir obra {code}"
     },
     "pipelines": {
       "title": "Funis",
@@ -3262,7 +3264,8 @@
       "company": "Empresa",
       "opportunity": "Oportunidade",
       "notes": "Observações",
-      "installments": "Parcelas"
+      "installments": "Parcelas",
+      "obra": "Obra"
     },
     "installmentsHint": "Divide o valor total em N parcelas mensais (uma por mês).",
     "clientFinanceTitle": "Financeiro do cliente",
@@ -3405,7 +3408,8 @@
       "reminder": "Lembrete",
       "status": "Status",
       "recurrence": "Repetir",
-      "progress": "Progresso"
+      "progress": "Progresso",
+      "obra": "Obra"
     },
     "type": {
       "CALL": "Ligação",
@@ -4102,7 +4106,8 @@
       "remaining": "Restante",
       "confirmReceive": "Confirmar recebimento",
       "errNothingToReceive": "Informe as quantidades a receber.",
-      "receivedAt": "Recebida em"
+      "receivedAt": "Recebida em",
+      "obra": "Obra"
     },
     "stock": {
       "title": "Estoque",
@@ -4366,7 +4371,7 @@
   },
   "obras": {
     "title": "Obras",
-    "subtitle": "As obras da empresa, com documentos. O diário de obra (RDO) chega na próxima versão.",
+    "subtitle": "As obras da empresa, com documentos, diário de obra (RDO) e ocorrências.",
     "newObra": "Nova obra",
     "empty": "Nenhuma obra encontrada.",
     "openHint": "Abrir obra",
@@ -4407,7 +4412,8 @@
       "rdo": "RDO",
       "documentos": "Documentos",
       "ocorrencias": "Ocorrências",
-      "linha": "Linha do tempo"
+      "linha": "Linha do tempo",
+      "tarefas": "Tarefas"
     },
     "general": {
       "daysElapsed": "Dias decorridos",
@@ -4427,7 +4433,15 @@
       "period": "Período previsto",
       "workHours": "Horário de trabalho",
       "contractValue": "Valor do contrato",
-      "notes": "Observações"
+      "notes": "Observações",
+      "received": "Recebido",
+      "receivable": "A receber",
+      "paid": "Pago",
+      "payable": "A pagar",
+      "purchasesOpen": "Compras em aberto fora do financeiro",
+      "purchasesOpenValue": "{count} · {total}",
+      "tasksOpen": "Tarefas abertas",
+      "newEntry": "Novo lançamento desta obra"
     },
     "form": {
       "newTitle": "Nova obra",

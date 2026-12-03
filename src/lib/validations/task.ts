@@ -26,6 +26,7 @@ export const taskSchema = z.object({
   contactId: optionalId,
   companyId: optionalId,
   opportunityId: optionalId,
+  obraId: optionalId,
 });
 
 export type TaskInput = z.infer<typeof taskSchema>;
