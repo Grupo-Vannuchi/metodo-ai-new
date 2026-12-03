@@ -89,7 +89,28 @@ export async function editedLink(
 ): Promise<string | null> {
   if (!formData.has(key)) return current;
   const raw = formData.get(key);
-  return ownRef(organizationId, model, typeof raw === "string" ? raw : null);
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) return null;
+  // The value already stored passes as it is, without a lookup: it was checked when it was saved, and an old link
+  // whose record is gone must not turn into null just because the screen sent it back.
+  if (value === current) return current;
+  return ownRef(organizationId, model, value);
+}
+```
+
+- [ ] **Step 1b: o valor atual sempre entre as opções** (ajuste do auditor). `src/lib/forms/with-current-option.ts`,
+puro, sem `server-only`:
+
+```ts
+/**
+ * The options of a link select with the current value always among them. A <select defaultValue=X> without an
+ * option X falls back to the first option ("—", value ""), and saving would clear a link the screen never showed
+ * (a task of a won opportunity, when the list brings only open ones; the 1001st contact of a list cut at 1000).
+ * Returns `options` itself when there is no current value or it is already listed; else the current one first.
+ */
+export function withCurrentOption<T extends { id: string }>(options: T[], current: T | null): T[] {
+  if (!current?.id || options.some((o) => o.id === current.id)) return options;
+  return [current, ...options];
 }
 ```
 
@@ -143,6 +164,23 @@ async function editedLinks(organizationId: string, formData: FormData, current: 
 `updateTask`: `buildData(org, user, parsed.data, await editedLinks(org, formData, current), { … })` (o `current` já
 traz os três vínculos pelo `SPAWN_SELECT`).
 
+- [ ] **Step 4: TasksManager** (`src/components/tasks/tasks-manager.tsx`): na edição, o contato e a oportunidade atuais
+entram nas opções pelo `withCurrentOption` (o `TaskRow` já traz `contactName` e `opportunityTitle`; sem nome, o
+registro foi apagado: rótulo "—", value do id, e o `editedLink` mantém o id sem consultar):
+
+```tsx
+  const contactOptions = withCurrentOption(
+    contacts,
+    editing?.contactId ? { id: editing.contactId, name: editing.contactName ?? "—" } : null,
+  );
+  const opportunityOptions = withCurrentOption(
+    opportunities,
+    editing?.opportunityId ? { id: editing.opportunityId, name: editing.opportunityTitle ?? "—" } : null,
+  );
+```
+
+e os dois `select` passam a mapear `contactOptions` e `opportunityOptions`.
+
 ### Task 3: financeiro
 
 **Files:** Modify `src/app/actions/finance.ts`.
@@ -184,8 +222,48 @@ newEntryLinks(org, d)) }` (as parcelas herdam do `base`). `updateEntry`: lê o a
 `findFirst({ where: { id }, select: { categoryId, contactId, companyId, opportunityId } })` (não achou → `invalid`)
 e grava `{ ...entryData(d), ...(await editedEntryLinks(org, formData, current)) }`.
 
-- [ ] **Step 4:** typecheck, lint; commit `[Financeiro] - Preserva vínculos ao editar e confere ids contra a empresa`
-(tarefas e financeiro no mesmo commit, com o ajudante e o guia 03).
+- [ ] **Step 4: opções da edição do lançamento com os vínculos atuais.** Em `src/lib/queries/finance.ts` (a DAL),
+`financeEditOptions(organizationId, current: { contactId; companyId; opportunityId })`: chama `financeFormOptions` e,
+para cada vínculo atual que não está na lista (cortada em 1000), busca o registro pelo `tenantDb` e o acrescenta com
+`withCurrentOption` (registro apagado: rótulo "—", value do id). A categoria fica como está: o select é controlado e
+filtrado pelo tipo, e trocar o tipo limpa a categoria de propósito.
+
+```ts
+export async function financeEditOptions(
+  organizationId: string,
+  current: { contactId: string | null; companyId: string | null; opportunityId: string | null },
+) {
+  const options = await financeFormOptions(organizationId);
+  const db = tenantDb(organizationId);
+  const missing = (list: { id: string }[], id: string | null): id is string => !!id && !list.some((o) => o.id === id);
+  const [contact, company, opportunity] = await Promise.all([
+    missing(options.contacts, current.contactId)
+      ? db.contact.findFirst({ where: { id: current.contactId }, select: { id: true, name: true } })
+      : null,
+    missing(options.companies, current.companyId)
+      ? db.company.findFirst({ where: { id: current.companyId }, select: { id: true, name: true } })
+      : null,
+    missing(options.opportunities, current.opportunityId)
+      ? db.opportunity.findFirst({ where: { id: current.opportunityId }, select: { id: true, title: true } })
+      : null,
+  ]);
+  return {
+    ...options,
+    contacts: withCurrentOption(options.contacts, current.contactId ? (contact ?? { id: current.contactId, name: "—" }) : null),
+    companies: withCurrentOption(options.companies, current.companyId ? (company ?? { id: current.companyId, name: "—" }) : null),
+    opportunities: withCurrentOption(
+      options.opportunities,
+      current.opportunityId ? (opportunity ?? { id: current.opportunityId, title: "—" }) : null,
+    ),
+  };
+}
+```
+
+A página `src/app/[locale]/app/finance/entries/[id]/page.tsx` troca `financeFormOptions(org)` por
+`financeEditOptions(org, entry)` (o `getFinanceEntry` já traz os três ids). A guarda da página continua antes de ler.
+
+- [ ] **Step 5:** typecheck, lint; commit `[Financeiro] - Preserva vínculos ao editar e confere ids contra a empresa`
+(tarefas e financeiro no mesmo commit, com o ajudante, o `withCurrentOption` e o guia 03).
 
 ### Task 4: testes, mutações, PR
 
@@ -199,9 +277,27 @@ Empresa A (com CRM e financeiro), empresa A2 (só financeiro, sem CRM) e empresa
      direto no banco) → `ok`, e os vínculos ficam;
   4. categoria de outra empresa no create → gravada `null`; a própria → gravada; contato de outra empresa no create e
      no update → `null`;
-  5. tarefa: contato de outra empresa no update → `null`.
+  5. tarefa: contato de outra empresa no update → `null`;
+  6. tarefa ligada a uma oportunidade **GANHA**, editada pelo formulário de /app/tasks mandando
+     `opportunityId=<id atual>` → continua; e uma tarefa cujo registro de oportunidade foi apagado, mandando o id antigo
+     → continua com o id (passa sem consultar);
+  7. `withCurrentOption` (puro, importado no script): o atual que falta entra na frente; o que já está não duplica;
+     sem valor atual, a lista volta igual;
+  8. `financeEditOptions` (importada no script): com 1000 contatos de nome "A0000" a "A0999" e o lançamento ligado ao
+     contato "ZZZ" (fora do corte de 1000 da lista, ordenada por nome), o contato do lançamento aparece nas opções, na
+     frente; num lançamento ligado a um contato da lista, as opções não mudam.
 - [ ] **Step 2: mutações** (uma por vez, `git checkout --` depois): `editedLink` devolvendo `null` quando o campo não
 vem → falham 1, 2 e 3; `parse` do financeiro sem o `?? undefined` → falha 3; `ownRef` sem conferir (devolve o id) →
-falham 4 e 5.
+falham 4 e 5; `editedLink` sem o atalho do valor atual → falha o 6 (registro apagado); `withCurrentOption` devolvendo
+a lista sem mexer → falham o 7 e o 8.
 - [ ] **Step 3:** as cinco checagens; push; PR em rascunho com o texto neutro, o relato dos casos e das mutações;
-auditor.
+auditor. A conferência no navegador (a edição de uma tarefa com oportunidade ganha, vendo o select) só com a
+autorização do Eduardo.
+
+## Ajuste do auditor (aprovação de f800516)
+
+O valor atual de um vínculo sempre entre as opções do select (`withCurrentOption`, Steps 1b, 2.4 e 3.4): sem isso,
+um `<select defaultValue=X>` sem a option X manda "" e a regra "presente e vazio → limpa" apagaria a oportunidade
+ganha de toda tarefa editada em /app/tasks, e o contato 1001 de um lançamento. E o `editedLink` deixa passar, sem
+consultar, o id igual ao atual (cobre o vínculo antigo cujo registro foi apagado). "Sem mudança de tela" vira "sem
+mudança visual": a option extra só aparece na edição de um registro cujo vínculo está fora da lista.
