@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
 import { hasModule } from "@/config/modules";
-import { getFinanceEntry, financeFormOptions } from "@/lib/queries/finance";
+import { getFinanceEntry, financeEditOptions } from "@/lib/queries/finance";
 import { EntryForm, type EntryDefaults } from "@/components/finance/entry-form";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
@@ -21,12 +21,12 @@ export default async function EditEntryPage({
   const ctx = await requireOrgContext(locale);
   await guardArea(ctx, "finance", locale);
   const t = await getTranslations("finance");
+  const tc = await getTranslations("common");
 
-  const [entry, options] = await Promise.all([
-    getFinanceEntry(ctx.organizationId, id),
-    financeFormOptions(ctx.organizationId),
-  ]);
+  const entry = await getFinanceEntry(ctx.organizationId, id);
   if (!entry) notFound();
+  // The entry's current links always among the options (a select without its value would clear it on save).
+  const options = await financeEditOptions(ctx.organizationId, entry, tc("removedRecord"));
 
   const defaults: EntryDefaults = {
     type: entry.type,

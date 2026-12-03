@@ -7,6 +7,7 @@ import { canAccessScreen } from "@/lib/access";
 import { hasFeatureByModules } from "@/config/modules";
 import { audit } from "@/lib/audit";
 import { entrySchema, categorySchema, type EntryInput } from "@/lib/validations/finance";
+import { editedLink, ownRef } from "@/lib/queries/org-refs";
 
 export type FinanceResult =
   | { ok: true; id?: string }
@@ -35,22 +36,37 @@ function entryData(input: EntryInput) {
     dueDate: new Date(input.dueDate),
     settledAt,
     method: input.method || null,
-    categoryId: input.categoryId || null,
-    contactId: input.contactId || null,
-    companyId: input.companyId || null,
-    opportunityId: input.opportunityId || null,
     notes: input.notes || null,
   };
 }
 
-/**
- * The category, only when it is this company's (FinanceCategory is tenant-scoped, so findFirst filters by company);
- * anything else becomes null, as the task links do.
- */
-async function ownCategoryId(organizationId: string, id: string | undefined): Promise<string | null> {
-  if (!id) return null;
-  const found = await tenantDb(organizationId).financeCategory.findFirst({ where: { id }, select: { id: true } });
-  return found?.id ?? null;
+type EntryLinks = {
+  categoryId: string | null;
+  contactId: string | null;
+  companyId: string | null;
+  opportunityId: string | null;
+};
+
+/** The links of a NEW entry: absent = null, another company's id = null (src/lib/queries/org-refs.ts). */
+async function newEntryLinks(organizationId: string, input: EntryInput): Promise<EntryLinks> {
+  const [categoryId, contactId, companyId, opportunityId] = await Promise.all([
+    ownRef(organizationId, "financeCategory", input.categoryId),
+    ownRef(organizationId, "contact", input.contactId),
+    ownRef(organizationId, "company", input.companyId),
+    ownRef(organizationId, "opportunity", input.opportunityId),
+  ]);
+  return { categoryId, contactId, companyId, opportunityId };
+}
+
+/** The links of an EDITED entry: the CRM fields are not in the form without the CRM module, and must stay. */
+async function editedEntryLinks(organizationId: string, formData: FormData, current: EntryLinks): Promise<EntryLinks> {
+  const [categoryId, contactId, companyId, opportunityId] = await Promise.all([
+    editedLink(organizationId, "financeCategory", formData, "categoryId", current.categoryId),
+    editedLink(organizationId, "contact", formData, "contactId", current.contactId),
+    editedLink(organizationId, "company", formData, "companyId", current.companyId),
+    editedLink(organizationId, "opportunity", formData, "opportunityId", current.opportunityId),
+  ]);
+  return { categoryId, contactId, companyId, opportunityId };
 }
 
 function parse(formData: FormData) {
@@ -60,13 +76,15 @@ function parse(formData: FormData) {
     amount: formData.get("amount"),
     status: formData.get("status") ?? "PENDING",
     dueDate: formData.get("dueDate"),
-    settledAt: formData.get("settledAt"),
-    method: formData.get("method"),
-    categoryId: formData.get("categoryId"),
-    contactId: formData.get("contactId"),
-    companyId: formData.get("companyId"),
-    opportunityId: formData.get("opportunityId"),
-    notes: formData.get("notes"),
+    // A field the form does not render (the CRM ones without the CRM module) arrives as null, which the optional
+    // fields refuse: absent = undefined.
+    settledAt: formData.get("settledAt") ?? undefined,
+    method: formData.get("method") ?? undefined,
+    categoryId: formData.get("categoryId") ?? undefined,
+    contactId: formData.get("contactId") ?? undefined,
+    companyId: formData.get("companyId") ?? undefined,
+    opportunityId: formData.get("opportunityId") ?? undefined,
+    notes: formData.get("notes") ?? undefined,
     // Absent when editing or for a settled entry; null breaks the numeric coerce.
     installments: formData.get("installments") ?? undefined,
   });
@@ -83,10 +101,7 @@ export async function createEntry(formData: FormData): Promise<FinanceResult> {
   const n = parsed.data.installments ?? 1;
 
   try {
-    const base = {
-      ...entryData(parsed.data),
-      categoryId: await ownCategoryId(ctx.organizationId, parsed.data.categoryId),
-    };
+    const base = { ...entryData(parsed.data), ...(await newEntryLinks(ctx.organizationId, parsed.data)) };
 
     // Installments: split the total into N monthly pending entries.
     if (n > 1) {
@@ -151,11 +166,15 @@ export async function updateEntry(id: string, formData: FormData): Promise<Finan
   if (!parsed.success) return { ok: false, error: "invalid" };
 
   try {
-    const data = {
-      ...entryData(parsed.data),
-      categoryId: await ownCategoryId(ctx.organizationId, parsed.data.categoryId),
-    };
-    await tenantDb(ctx.organizationId).financeEntry.updateMany({ where: { id }, data });
+    const db = tenantDb(ctx.organizationId);
+    const current = await db.financeEntry.findFirst({
+      where: { id },
+      select: { categoryId: true, contactId: true, companyId: true, opportunityId: true },
+    });
+    if (!current) return { ok: false, error: "invalid" };
+    // A link the form does not carry stays (the screen did not show it); see src/lib/queries/org-refs.ts.
+    const data = { ...entryData(parsed.data), ...(await editedEntryLinks(ctx.organizationId, formData, current)) };
+    await db.financeEntry.updateMany({ where: { id }, data });
     await audit(ctx, { action: "finance.entry.updated", entity: "FinanceEntry", entityId: id });
     revalidatePath("/app/finance");
     return { ok: true, id };

@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { tenantDb } from "@/lib/tenant-db";
+import { withCurrentOption } from "@/lib/forms/with-current-option";
 
 export type EntryType = "INCOME" | "EXPENSE";
 export type EntryStatus = "PENDING" | "SETTLED";
@@ -181,6 +182,48 @@ export async function financeFormOptions(organizationId: string) {
     }),
   ]);
   return { contacts, companies, opportunities, categories };
+}
+
+/**
+ * The options of an entry's EDIT form: financeFormOptions plus the entry's current contact, company and opportunity
+ * when they are not in the lists (cut at 1000), so the selects never fall back to "—" and clear them on save. A
+ * record that is gone shows with `removedLabel` and keeps its id. The category stays as it is: its select is
+ * controlled and filtered by type, and changing the type clears it on purpose.
+ */
+export async function financeEditOptions(
+  organizationId: string,
+  current: { contactId: string | null; companyId: string | null; opportunityId: string | null },
+  removedLabel: string,
+) {
+  const options = await financeFormOptions(organizationId);
+  const db = tenantDb(organizationId);
+  const missing = (list: { id: string }[], id: string | null): id is string => !!id && !list.some((o) => o.id === id);
+  const [contact, company, opportunity] = await Promise.all([
+    missing(options.contacts, current.contactId)
+      ? db.contact.findFirst({ where: { id: current.contactId }, select: { id: true, name: true } })
+      : null,
+    missing(options.companies, current.companyId)
+      ? db.company.findFirst({ where: { id: current.companyId }, select: { id: true, name: true } })
+      : null,
+    missing(options.opportunities, current.opportunityId)
+      ? db.opportunity.findFirst({ where: { id: current.opportunityId }, select: { id: true, title: true } })
+      : null,
+  ]);
+  return {
+    ...options,
+    contacts: withCurrentOption(
+      options.contacts,
+      current.contactId ? (contact ?? { id: current.contactId, name: removedLabel }) : null,
+    ),
+    companies: withCurrentOption(
+      options.companies,
+      current.companyId ? (company ?? { id: current.companyId, name: removedLabel }) : null,
+    ),
+    opportunities: withCurrentOption(
+      options.opportunities,
+      current.opportunityId ? (opportunity ?? { id: current.opportunityId, title: removedLabel }) : null,
+    ),
+  };
 }
 
 // ── Cash flow (regime de caixa) ──────────────────────────────────────────────

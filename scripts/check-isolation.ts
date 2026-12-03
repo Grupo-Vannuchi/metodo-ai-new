@@ -36,7 +36,7 @@ function checkTenantModels() {
   const models = Prisma.dmmf.datamodel.models;
   const names = new Set(models.map((m) => m.name));
   const withOrg = models.filter((m) => m.fields.some((f) => f.name === "organizationId")).map((m) => m.name);
-  const outside = withOrg.filter((m) => !TENANT_MODELS.has(m) && !(m in NOT_TENANT_SCOPED));
+  const outside = withOrg.filter((m) => !TENANT_MODELS.has(m) && !Object.hasOwn(NOT_TENANT_SCOPED, m));
   assert(
     outside.length === 0,
     `every model with organizationId is tenant-scoped or a listed exception${outside.length ? ` — missing: ${outside.join(", ")}` : ""}`,
