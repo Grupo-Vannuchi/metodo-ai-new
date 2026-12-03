@@ -241,6 +241,10 @@ Postgres faz o que se espera dele.
   `organizationId` ao `where` (ou ao `data`) à mão. Nenhuma das três está em `WHERE_OPS`.
 - `create` aninhado (ex.: `folderLinks: { create: { ... } }` dentro de `contact.create`) não passa
   pelo extends, que só injeta no nível de cima: ponha o `organizationId` do registro aninhado à mão.
+- O mesmo vale para a leitura: `include`/`select` aninhado de uma tabela de negócio vem pela relação, sem o filtro do
+  extends. Em consulta nova, ponha `where: { organizationId }` nele (ex.: `labor` e `equipment` em `getRdoPeriod`, de
+  [src/lib/queries/rdos.ts](../../src/lib/queries/rdos.ts)), para uma linha com o `organizationId` errado não vazar
+  pelo registro de cima. As consultas antigas (o `getRdoView` do mesmo arquivo, entre outras) ainda não têm.
 - `createMany` numa tabela de vínculo (ex.: `ContactFolderLink`) injeta o `organizationId`, mas não
   confere de quem são o `contactId` e o `folderId`: filtre antes pelos ids que são da organização
   (`ownContactIds` e `findFirst` da pasta, em

@@ -16,7 +16,8 @@ import { env } from "@/lib/env";
  * and logs `[ratelimit] <prefix>: …` (at most once a minute per prefix). That
  * is the same protection as having no Redis at all, never worse. Redis only
  * sees a hash of each identifier (`rateLimitKey`), never the e-mail.
- * Covered by `npm run check:ratelimit`.
+ * One exception, `makeStrictRateLimiter`: fail-closed, for a third party's
+ * usage policy. Covered by `npm run check:ratelimit`.
  */
 export type RateLimiter = { limit(identifier: string): Promise<{ success: boolean }> };
 
@@ -55,7 +56,7 @@ export function rateLimitKey(identifier: string): string {
   return createHmac("sha256", env.SESSION_SECRET).update(`ratelimit:${identifier}`).digest("hex").slice(0, 32);
 }
 
-function warnUnavailable(prefix: string, reason: unknown): void {
+function warnUnavailable(prefix: string, reason: unknown, outcome = "letting the request through"): void {
   const now = Date.now();
   if (now - (lastWarnAt.get(prefix) ?? 0) < WARN_EVERY_MS) return;
   lastWarnAt.set(prefix, now);
@@ -63,7 +64,7 @@ function warnUnavailable(prefix: string, reason: unknown): void {
   // identifier (an e-mail, a user id): keep it out of the log.
   const message = reason instanceof Error ? reason.message : String(reason);
   const detail = message.split(", command was:")[0].slice(0, 200);
-  console.warn(`[ratelimit] ${prefix}: Redis unavailable, letting the request through (${detail})`);
+  console.warn(`[ratelimit] ${prefix}: Redis unavailable, ${outcome} (${detail})`);
 }
 
 /**
@@ -101,6 +102,45 @@ export function makeRateLimiter(
       } catch (e) {
         warnUnavailable(prefix, e);
         return { success: true };
+      }
+    },
+  };
+  limiters.set(key, limiter);
+  return limiter;
+}
+
+/**
+ * Like makeRateLimiter, but fail-CLOSED: a Redis error, a timeout or a refused token answers `success: false`. For a
+ * third party's usage policy (the Nominatim's 1 request per second for the whole app, spec §7 of Obras), where going
+ * over is worse than skipping. Null when Redis isn't configured: the caller treats null as "don't". Covered by
+ * `npm run check:ratelimit`.
+ */
+export function makeStrictRateLimiter(prefix: string, limit: number, windowSeconds: number): RateLimiter | null {
+  const r = getRedis();
+  if (!r) return null;
+  const key = `strict|${prefix}|${limit}|${windowSeconds}`;
+  const cached = limiters.get(key);
+  if (cached) return cached;
+
+  const inner = new Ratelimit({
+    redis: r,
+    limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
+    prefix,
+    analytics: false,
+    timeout: RATE_LIMIT_TIMEOUT_MS,
+  });
+  const limiter: RateLimiter = {
+    async limit(identifier) {
+      try {
+        const res = await inner.limit(rateLimitKey(identifier));
+        if (res.reason === "timeout") {
+          warnUnavailable(prefix, `no answer in ${RATE_LIMIT_TIMEOUT_MS} ms`, "refusing the request");
+          return { success: false };
+        }
+        return { success: res.success };
+      } catch (e) {
+        warnUnavailable(prefix, e, "refusing the request");
+        return { success: false };
       }
     },
   };

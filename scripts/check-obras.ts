@@ -7,7 +7,8 @@
  * Loja offers (a preview module only to the companies allowed, never inside a package). Of the RDO photos: the type
  * by its first bytes, the size on the device, the device date and the start of the Brasília month. Of the
  * occurrences: the validation (each impact only with its switch); of the timeline: the merge of the sources, the page
- * cursor and a tie at the cut.
+ * cursor and a tie at the cut. Of the map: what is geocoded and when, the BrasilAPI and Nominatim URLs, reading their
+ * answers (Brazil only) and the OpenStreetMap links. Of the period PDF: the period (up to 31 days) and the documents.
  *
  * Run: npm run check:obras
  */
@@ -31,6 +32,23 @@ import { obraSchema } from "../src/lib/validations/obra";
 import { MODULES, MODULE_BY_ID, MODULE_PRESETS, isModuleOffered, monthlyTotal } from "../src/config/modules";
 import { RDO_MOVES, movesFrom, isEditable } from "../src/lib/obras/rdo-status";
 import { rdoSchema, EMPTY_RDO, toRdoInput } from "../src/lib/validations/rdo";
+import {
+  BRASILAPI_BASE,
+  NOMINATIM_BASE,
+  brasilApiCepUrl,
+  nominatimSearchUrl,
+  coordsFromBrasilApi,
+  coordsFromNominatim,
+  inBrazil,
+  isGeocodable,
+  sameGeoAddress,
+  needsGeocode,
+  osmEmbedUrl,
+  osmLinkUrl,
+  type GeoAddress,
+} from "../src/lib/obras/geo";
+import { RDO_PERIOD_MAX_DAYS, RDO_PERIOD_PHOTOS, parseRdoPeriod, defaultRdoPeriod } from "../src/lib/obras/rdo-period";
+import { renderRdoDocument, renderRdoPeriodDocument, type RdoDocumentData } from "../src/lib/obras/rdo-document";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -234,6 +252,180 @@ check("timeline: a tie at the cut goes whole into the page (the next page asks f
   );
   assert.deepEqual(names(tied.events).sort(), ["x1", "x2", "y1"]);
   assert.equal(tied.next?.toISOString(), "2026-12-02T15:00:00.000Z");
+});
+
+const addr = (o: Partial<GeoAddress> = {}): GeoAddress => ({
+  zip: null,
+  street: null,
+  number: null,
+  city: null,
+  uf: null,
+  ...o,
+});
+
+check("geo: what is geocodable, and when a save looks it up", () => {
+  assert.equal(isGeocodable(addr()), false);
+  assert.equal(isGeocodable(addr({ zip: "01310-100" })), true);
+  assert.equal(isGeocodable(addr({ zip: "0131" })), false);
+  assert.equal(isGeocodable(addr({ street: "Av. Paulista" })), false, "a street without a city is not enough");
+  assert.equal(isGeocodable(addr({ street: "Av. Paulista", city: "São Paulo" })), true);
+  const a = addr({ street: "Av. Paulista", number: "1000", city: "São Paulo", uf: "SP" });
+  assert.equal(sameGeoAddress(a, { ...a, street: " av. paulista " }), true, "case and spaces do not move the obra");
+  assert.equal(sameGeoAddress(a, { ...a, number: "1001" }), false);
+  assert.equal(needsGeocode(null, a), true, "a new obra with an address");
+  assert.equal(needsGeocode({ ...a, latitude: -23.56, longitude: -46.65 }, a), false, "same address, has coordinates");
+  assert.equal(needsGeocode({ ...a, latitude: null, longitude: null }, a), true, "same address, still without: try again");
+  assert.equal(needsGeocode({ ...a, latitude: -23.56, longitude: -46.65 }, { ...a, number: "1001" }), true, "moved");
+  assert.equal(needsGeocode({ ...a, latitude: -23.56, longitude: -46.65 }, addr()), false, "no address: nothing to look up");
+});
+
+check("geo: the BrasilAPI and Nominatim URLs (structured search, Brazil only, one result)", () => {
+  assert.equal(brasilApiCepUrl(BRASILAPI_BASE, "01310100"), "https://brasilapi.com.br/api/cep/v2/01310100");
+  const u = new URL(
+    nominatimSearchUrl(NOMINATIM_BASE, addr({ street: "Av. Paulista", number: "1000", city: "São Paulo", uf: "sp" }))!,
+  );
+  assert.equal(u.origin + u.pathname, "https://nominatim.openstreetmap.org/search");
+  assert.equal(u.searchParams.get("street"), "1000 Av. Paulista");
+  assert.equal(u.searchParams.get("city"), "São Paulo");
+  assert.equal(u.searchParams.get("state"), "São Paulo");
+  assert.equal(u.searchParams.get("countrycodes"), "br");
+  assert.equal(u.searchParams.get("limit"), "1");
+  assert.equal(u.searchParams.get("format"), "jsonv2");
+  assert.equal(u.searchParams.get("postalcode"), null, "street + city: no CEP in the query");
+  const byCep = new URL(nominatimSearchUrl(NOMINATIM_BASE, addr({ zip: "01310100" }))!);
+  assert.equal(byCep.searchParams.get("postalcode"), "01310-100");
+  assert.equal(byCep.searchParams.get("street"), null);
+  assert.equal(nominatimSearchUrl(NOMINATIM_BASE, addr({ street: "Rua Sem Cidade" })), null);
+});
+
+check("geo: reading the answers, only coordinates inside Brazil", () => {
+  assert.deepEqual(
+    coordsFromBrasilApi({ location: { type: "Point", coordinates: { latitude: "-23.5613", longitude: "-46.6565" } } }),
+    { lat: -23.5613, lng: -46.6565 },
+  );
+  assert.equal(coordsFromBrasilApi({ location: { type: "Point", coordinates: {} } }), null);
+  assert.equal(coordsFromBrasilApi({ location: { coordinates: { latitude: "", longitude: "" } } }), null, "empty is not 0,0");
+  assert.equal(coordsFromBrasilApi({ cep: "01310100" }), null);
+  assert.equal(coordsFromBrasilApi(null), null);
+  assert.deepEqual(coordsFromNominatim([{ lat: "-22.9068", lon: "-43.1729" }]), { lat: -22.9068, lng: -43.1729 });
+  assert.equal(coordsFromNominatim([]), null);
+  assert.equal(coordsFromNominatim({ error: "x" }), null);
+  assert.equal(coordsFromNominatim([{ lat: "48.85", lon: "2.35" }]), null, "Paris is not a Brazilian obra");
+  assert.equal(inBrazil({ lat: -3.85, lng: -32.42 }), true, "Fernando de Noronha");
+  assert.equal(inBrazil({ lat: 0, lng: 0 }), false);
+});
+
+check("geo: the OpenStreetMap embed and link carry the point", () => {
+  const p = { lat: -23.5613, lng: -46.6565 };
+  const embed = new URL(osmEmbedUrl(p));
+  assert.equal(embed.origin + embed.pathname, "https://www.openstreetmap.org/export/embed.html");
+  assert.equal(embed.searchParams.get("marker"), "-23.561300,-46.656500");
+  assert.equal(embed.searchParams.get("bbox"), "-46.660500,-23.565300,-46.652500,-23.557300");
+  assert.equal(
+    osmLinkUrl(p),
+    "https://www.openstreetmap.org/?mlat=-23.561300&mlon=-46.656500#map=17/-23.561300/-46.656500",
+  );
+});
+
+check("period: up to 31 days, start not after the end, real days; the default is the Brasília month so far", () => {
+  assert.equal(RDO_PERIOD_MAX_DAYS, 31);
+  assert.deepEqual(parseRdoPeriod("2026-11-01", "2026-11-30"), { from: "2026-11-01", to: "2026-11-30" });
+  assert.deepEqual(parseRdoPeriod("2026-11-01", "2026-12-01"), { from: "2026-11-01", to: "2026-12-01" }, "31 days");
+  assert.equal(parseRdoPeriod("2026-11-01", "2026-12-02"), null, "32 days");
+  assert.deepEqual(parseRdoPeriod("2026-11-05", "2026-11-05"), { from: "2026-11-05", to: "2026-11-05" });
+  assert.equal(parseRdoPeriod("2026-11-06", "2026-11-05"), null);
+  assert.equal(parseRdoPeriod("2026-02-29", "2026-03-01"), null);
+  assert.equal(parseRdoPeriod(null, "2026-11-05"), null);
+  assert.equal(parseRdoPeriod("05/11/2026", "2026-11-05"), null);
+  assert.deepEqual(
+    defaultRdoPeriod(new Date("2026-12-01T02:00:00Z")),
+    { from: "2026-11-01", to: "2026-11-30" },
+    "23:00 of 30/11 in Brasília",
+  );
+  assert.deepEqual(defaultRdoPeriod(new Date("2026-12-03T15:00:00Z")), { from: "2026-12-01", to: "2026-12-03" });
+});
+
+const docObra: RdoDocumentData["obra"] = {
+  id: "obra1",
+  code: "0001/26",
+  name: "Casa <Teste>",
+  artNumber: null,
+  street: "Rua A",
+  number: "10",
+  complement: null,
+  neighborhood: null,
+  city: "Campinas",
+  uf: "SP",
+  companyName: "Cliente & Cia",
+  technicalLeadName: null,
+  foremanName: null,
+};
+const docRdo = (number: number, date: string, status: string): RdoDocumentData["rdo"] => ({
+  number,
+  status,
+  values: { ...EMPTY_RDO, date, labor: [{ supplierId: "", companyName: "", role: "Pedreiro", quantity: 3 }] },
+  approvedAt: null,
+  approvedByName: null,
+  history: [],
+});
+const docPhoto = (i: number) => ({ id: `f${i}`, name: `foto${i}.jpg`, takenAt: null });
+const sheets = (html: string) => html.split('<div class="sheet">').length - 1;
+
+check("period PDF: a cover, then one page per RDO in the order given, escaped, without photos by default", () => {
+  const html = renderRdoPeriodDocument({
+    orgName: "Construtora <X>",
+    obra: docObra,
+    from: "2026-11-01",
+    to: "2026-11-30",
+    withPhotos: false,
+    drafts: 2,
+    items: [
+      { rdo: docRdo(3, "2026-11-03", "APPROVED"), photos: [], morePhotos: 0 },
+      { rdo: docRdo(4, "2026-11-04", "SUBMITTED"), photos: [], morePhotos: 0 },
+    ],
+  });
+  assert.equal(sheets(html), 3, "cover + 2");
+  assert.ok(html.indexOf("Relatório Diário de Obra nº 3") < html.indexOf("Relatório Diário de Obra nº 4"));
+  assert.ok(html.includes("01/11/2026 a 30/11/2026"));
+  assert.ok(html.includes("2 RDOs: 1 aprovado, 1 aguardando aprovação."));
+  assert.ok(html.includes("2 rascunhos do período ficam fora deste PDF."));
+  assert.ok(!html.includes("<h2>Fotos</h2>") && !html.includes("<img"), "no photo section without fotos=1");
+  assert.ok(html.includes("Construtora &lt;X&gt;") && html.includes("Casa &lt;Teste&gt;") && !html.includes("<Teste>"));
+  assert.ok(html.includes(".sheet+.sheet{break-before:page}"));
+});
+
+check("period PDF: with photos, the ones given plus how many stayed out; an empty period says so", () => {
+  const html = renderRdoPeriodDocument({
+    orgName: "X",
+    obra: docObra,
+    from: "2026-11-01",
+    to: "2026-11-30",
+    withPhotos: true,
+    drafts: 0,
+    items: [{ rdo: docRdo(3, "2026-11-03", "APPROVED"), photos: [1, 2, 3, 4].map(docPhoto), morePhotos: 2 }],
+  });
+  assert.equal(html.split("<img ").length - 1, 4);
+  assert.ok(html.includes("Mais 2 fotos deste RDO no sistema."));
+  assert.ok(html.includes(`Até ${RDO_PERIOD_PHOTOS} fotos por RDO.`));
+  const empty = renderRdoPeriodDocument({
+    orgName: "X",
+    obra: docObra,
+    from: "2026-11-01",
+    to: "2026-11-30",
+    withPhotos: false,
+    drafts: 1,
+    items: [],
+  });
+  assert.equal(sheets(empty), 1);
+  assert.ok(empty.includes("Nenhum RDO enviado no período."));
+  assert.ok(empty.includes("1 rascunho do período fica fora deste PDF."));
+});
+
+check("the one-RDO document keeps one sheet and its photo section", () => {
+  const html = renderRdoDocument({ orgName: "X", obra: docObra, rdo: docRdo(3, "2026-11-03", "APPROVED"), photos: [] });
+  assert.equal(sheets(html), 1);
+  assert.ok(html.includes('<h2>Fotos</h2><p class="empty">Sem fotos.</p>'));
+  assert.ok(!html.includes("break-before"));
 });
 
 console.log(`\n${passed} verificações do módulo Obras passaram.`);
