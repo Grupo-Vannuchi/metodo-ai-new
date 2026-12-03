@@ -4722,6 +4722,15 @@
       "open": "Abrir no mapa",
       "frameTitle": "Mapa da obra",
       "hint": "O mapa vem do OpenStreetMap e só carrega quando você pede."
+    },
+    "rdoPeriod": {
+      "title": "PDF do período",
+      "from": "De",
+      "to": "Até",
+      "photos": "Com fotos (até {max} por RDO)",
+      "submit": "Gerar PDF",
+      "hint": "Os RDOs enviados e aprovados do período, um por página; os rascunhos ficam de fora.",
+      "invalid": "Escolha um período de até {max} dias, com o início antes do fim."
     }
   },
   "emailUnsubscribe": {

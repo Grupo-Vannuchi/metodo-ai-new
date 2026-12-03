@@ -4722,6 +4722,15 @@
       "open": "Open in map",
       "frameTitle": "Site map",
       "hint": "The map comes from OpenStreetMap and only loads when you ask."
+    },
+    "rdoPeriod": {
+      "title": "Period PDF",
+      "from": "From",
+      "to": "To",
+      "photos": "With photos (up to {max} per report)",
+      "submit": "Create PDF",
+      "hint": "The period's submitted and approved reports, one per page; drafts are left out.",
+      "invalid": "Pick a period of up to {max} days, starting before it ends."
     }
   },
   "emailUnsubscribe": {

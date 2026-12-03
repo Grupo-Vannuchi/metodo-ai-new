@@ -1,10 +1,11 @@
 import "server-only";
-import type { RdoStatus } from "@prisma/client";
+import type { Prisma, RdoStatus } from "@prisma/client";
 import { tenantDb } from "@/lib/tenant-db";
 import { memberNames } from "@/lib/queries/obras";
-import { dateToDay } from "@/lib/obras/dates";
+import { dateToDay, dayToDate } from "@/lib/obras/dates";
 import type { RdoFormValues } from "@/lib/validations/rdo";
-import type { RdoPhoto } from "@/lib/obras/photo-rules";
+import { RDO_PHOTOS_MAX, type RdoPhoto } from "@/lib/obras/photo-rules";
+import { RDO_PERIOD_MAX_DAYS } from "@/lib/obras/rdo-period";
 
 export type RdoRow = {
   id: string;
@@ -16,6 +17,42 @@ export type RdoRow = {
 };
 
 const sum = (lines: { quantity: number }[]) => lines.reduce((s, l) => s + l.quantity, 0);
+
+type RdoWithLines = Prisma.RdoGetPayload<{ include: { labor: true; equipment: true } }>;
+
+/** The form values of an RDO row with its labor and equipment (the editor and the PDFs read the same shape). */
+function rdoValues(rdo: RdoWithLines): RdoFormValues {
+  return {
+    date: dateToDay(rdo.date),
+    weatherMorning: rdo.weatherMorning,
+    weatherAfternoon: rdo.weatherAfternoon,
+    weatherNight: rdo.weatherNight,
+    workableMorning: rdo.workableMorning,
+    workableAfternoon: rdo.workableAfternoon,
+    workableNight: rdo.workableNight,
+    workStart: rdo.workStart ?? "",
+    workEnd: rdo.workEnd ?? "",
+    productiveHours: rdo.productiveHours == null ? null : Number(rdo.productiveHours),
+    activitiesDone: rdo.activitiesDone ?? "",
+    activitiesStopped: rdo.activitiesStopped ?? "",
+    materialsReceived: rdo.materialsReceived ?? "",
+    materialsUsed: rdo.materialsUsed ?? "",
+    visits: rdo.visits ?? "",
+    comments: rdo.comments ?? "",
+    labor: rdo.labor.map((l) => ({
+      supplierId: l.supplierId ?? "",
+      companyName: l.companyName ?? "",
+      role: l.role,
+      quantity: l.quantity,
+    })),
+    equipment: rdo.equipment.map((e) => ({
+      assetId: e.assetId ?? "",
+      name: e.name,
+      quantity: e.quantity,
+      hours: e.hours == null ? null : Number(e.hours),
+    })),
+  };
+}
 
 /** The RDOs of an obra, newest day first. */
 export async function listRdos(organizationId: string, obraId: string): Promise<RdoRow[]> {
@@ -63,36 +100,7 @@ export async function getRdoView(organizationId: string, obraId: string, rdoId: 
   const names = await memberNames(organizationId, [rdo.createdById, rdo.approvedById, ...history.map((h) => h.userId)]);
   const name = (id: string | null) => (id ? (names.get(id) ?? null) : null);
 
-  const values: RdoFormValues = {
-    date: dateToDay(rdo.date),
-    weatherMorning: rdo.weatherMorning,
-    weatherAfternoon: rdo.weatherAfternoon,
-    weatherNight: rdo.weatherNight,
-    workableMorning: rdo.workableMorning,
-    workableAfternoon: rdo.workableAfternoon,
-    workableNight: rdo.workableNight,
-    workStart: rdo.workStart ?? "",
-    workEnd: rdo.workEnd ?? "",
-    productiveHours: rdo.productiveHours == null ? null : Number(rdo.productiveHours),
-    activitiesDone: rdo.activitiesDone ?? "",
-    activitiesStopped: rdo.activitiesStopped ?? "",
-    materialsReceived: rdo.materialsReceived ?? "",
-    materialsUsed: rdo.materialsUsed ?? "",
-    visits: rdo.visits ?? "",
-    comments: rdo.comments ?? "",
-    labor: rdo.labor.map((l) => ({
-      supplierId: l.supplierId ?? "",
-      companyName: l.companyName ?? "",
-      role: l.role,
-      quantity: l.quantity,
-    })),
-    equipment: rdo.equipment.map((e) => ({
-      assetId: e.assetId ?? "",
-      name: e.name,
-      quantity: e.quantity,
-      hours: e.hours == null ? null : Number(e.hours),
-    })),
-  };
+  const values = rdoValues(rdo);
 
   return {
     id: rdo.id,
@@ -128,6 +136,66 @@ export async function listRdoPhotos(organizationId: string, obraId: string, rdoI
     select: { id: true, name: true, takenAt: true },
   });
   return rows.map((r) => ({ id: r.id, name: r.name, takenAt: r.takenAt?.toISOString() ?? null }));
+}
+
+/**
+ * The period PDF (spec §3): the obra's SUBMITTED and APPROVED RDOs between two Brasília days, oldest first, with the
+ * "sent by" line, and the first `photosPerRdo` photos of each (0 = none) plus how many stayed out. Drafts only counted.
+ * The labor and equipment lines carry their own organizationId filter: tenantDb only filters the top level.
+ */
+export async function getRdoPeriod(organizationId: string, obraId: string, from: string, to: string, photosPerRdo: number) {
+  const db = tenantDb(organizationId);
+  const date = { gte: dayToDate(from), lte: dayToDate(to) };
+  const [rows, drafts] = await Promise.all([
+    db.rdo.findMany({
+      where: { obraId, date, status: { in: ["SUBMITTED", "APPROVED"] } },
+      orderBy: { date: "asc" },
+      take: RDO_PERIOD_MAX_DAYS,
+      include: {
+        labor: { where: { organizationId }, orderBy: { id: "asc" } },
+        equipment: { where: { organizationId }, orderBy: { id: "asc" } },
+      },
+    }),
+    db.rdo.count({ where: { obraId, date, status: "DRAFT" } }),
+  ]);
+  const ids = rows.map((r) => r.id);
+  const [sent, photos] = await Promise.all([
+    ids.length
+      ? db.statusTransition.findMany({
+          where: { entity: "Rdo", entityId: { in: ids }, to: "SUBMITTED" },
+          orderBy: { createdAt: "asc" },
+          select: { entityId: true, to: true, userId: true, createdAt: true },
+        })
+      : [],
+    ids.length && photosPerRdo > 0
+      ? db.obraFile.findMany({
+          where: { obraId, rdoId: { in: ids }, kind: "PHOTO", deletedAt: null },
+          orderBy: { createdAt: "asc" },
+          take: ids.length * RDO_PHOTOS_MAX,
+          select: { id: true, name: true, takenAt: true, rdoId: true },
+        })
+      : [],
+  ]);
+  const names = await memberNames(organizationId, [...rows.map((r) => r.approvedById), ...sent.map((s) => s.userId)]);
+  const name = (id: string | null) => (id ? (names.get(id) ?? null) : null);
+  const items = rows.map((r) => {
+    const mine = photos.filter((p) => p.rdoId === r.id);
+    return {
+      rdo: {
+        number: r.number,
+        status: r.status,
+        values: rdoValues(r),
+        approvedAt: r.approvedAt,
+        approvedByName: name(r.approvedById),
+        history: sent
+          .filter((s) => s.entityId === r.id)
+          .map((s) => ({ to: s.to, createdAt: s.createdAt, userName: name(s.userId) })),
+      },
+      photos: mine.slice(0, photosPerRdo).map((p) => ({ id: p.id, name: p.name, takenAt: p.takenAt?.toISOString() ?? null })),
+      morePhotos: Math.max(0, mine.length - photosPerRdo),
+    };
+  });
+  return { items, drafts };
 }
 
 /** The RDO numbers of the obra's Geral panel (spec §4). */

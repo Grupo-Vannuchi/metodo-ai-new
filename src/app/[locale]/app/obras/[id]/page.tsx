@@ -11,6 +11,7 @@ import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
 import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences";
 import { listObraTimeline } from "@/lib/queries/obra-timeline";
 import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
+import { defaultRdoPeriod } from "@/lib/obras/rdo-period";
 import { ObraDocuments } from "@/components/obras/obra-documents";
 import { RdoList } from "@/components/obras/rdo-list";
 import { RdoNew } from "@/components/obras/rdo-new";
@@ -18,6 +19,7 @@ import { OccurrenceList } from "@/components/obras/occurrence-list";
 import { ObraTimeline } from "@/components/obras/obra-timeline";
 import { ObraTabs } from "@/components/obras/obra-tabs";
 import { ObraMap } from "@/components/obras/obra-map";
+import { RdoPeriodPdf } from "@/components/obras/rdo-period-pdf";
 import { TasksManager } from "@/components/tasks/tasks-manager";
 import { OBRA_STATUS_STYLE } from "@/components/obras/status-style";
 import { buttonVariants } from "@/components/ui/button";
@@ -222,6 +224,7 @@ export default async function ObraPage({
       ) : tab === "rdo" ? (
         <div className="flex flex-col gap-4">
           <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />
+          {rdos.length > 0 ? <RdoPeriodPdf obraId={obra.id} {...defaultRdoPeriod()} today={brasiliaDay()} /> : null}
           <RdoList obraId={obra.id} rows={rdos} />
         </div>
       ) : tab === "ocorrencias" ? (
