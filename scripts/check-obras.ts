@@ -49,6 +49,14 @@ import {
 } from "../src/lib/obras/geo";
 import { RDO_PERIOD_MAX_DAYS, RDO_PERIOD_PHOTOS, parseRdoPeriod, defaultRdoPeriod } from "../src/lib/obras/rdo-period";
 import { renderRdoDocument, renderRdoPeriodDocument, type RdoDocumentData } from "../src/lib/obras/rdo-document";
+import {
+  buildSchedule,
+  moveTargets,
+  scheduleDays,
+  isScheduleDay,
+  SCHEDULE_MAX_DEPTH,
+  type ActivityRecord,
+} from "../src/lib/obras/schedule";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -426,6 +434,110 @@ check("the one-RDO document keeps one sheet and its photo section", () => {
   assert.equal(sheets(html), 1);
   assert.ok(html.includes('<h2>Fotos</h2><p class="empty">Sem fotos.</p>'));
   assert.ok(!html.includes("break-before"));
+});
+
+const created = new Date("2026-12-01T12:00:00Z");
+const act = (id: string, parentId: string | null, position: number, extra: Partial<ActivityRecord> = {}): ActivityRecord => ({
+  id,
+  parentId,
+  position,
+  createdAt: created,
+  name: id.toUpperCase(),
+  startDate: null,
+  endDate: null,
+  budget: null,
+  ...extra,
+});
+const dd = (s: string) => new Date(`${s}T00:00:00Z`);
+const dated = (start: string, end: string, budget: number | null = null) => ({ startDate: dd(start), endDate: dd(end), budget });
+const treeA = [
+  act("b", null, 7, dated("2026-12-01", "2026-12-10")),
+  act("a", null, 3),
+  act("a2", "a", 9, dated("2026-12-05", "2026-12-06", 100.1)),
+  act("a1", "a", 2, dated("2026-11-01", "2026-11-30", 200.2)),
+];
+
+check("schedule: the code comes from the order among siblings, never from the stored position", () => {
+  const rows = buildSchedule(treeA, "2026-12-03");
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.code, r.depth]),
+    [["a", "1", 1], ["a1", "1.1", 2], ["a2", "1.2", 2], ["b", "2", 1]],
+  );
+});
+
+check("schedule: a group takes the first start, the last end, the sum of values and late if any leaf is late", () => {
+  const [a] = buildSchedule(treeA, "2026-12-03");
+  assert.deepEqual(
+    [a.kind, a.start, a.end, a.days, a.budget, a.situation, a.height, a.childCount],
+    ["group", "2026-11-01", "2026-12-06", 36, 300.3, "late", 2, 2],
+  );
+});
+
+check("schedule: an activity is late only after its end day; an undated item stays out of the group values", () => {
+  const rows = buildSchedule(
+    [act("g", null, 1), act("x", "g", 1, dated("2026-12-01", "2026-12-03", 50)), act("u", "g", 2)],
+    "2026-12-03",
+  );
+  const by = new Map(rows.map((r) => [r.id, r]));
+  assert.equal(by.get("x")!.situation, "onTime");
+  assert.deepEqual([by.get("u")!.kind, by.get("u")!.situation, by.get("u")!.budget], ["undated", "noDates", null]);
+  const g = by.get("g")!;
+  assert.deepEqual([g.start, g.end, g.budget, g.situation], ["2026-12-01", "2026-12-03", 50, "onTime"]);
+});
+
+check("schedule: an empty group, or one with only undated items, has no dates and asks for them", () => {
+  const rows = buildSchedule([act("g", null, 1), act("h", null, 2), act("u", "h", 1)], "2026-12-03");
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.kind, r.situation]),
+    [["g", "undated", "noDates"], ["h", "group", "noDates"], ["u", "undated", "noDates"]],
+  );
+});
+
+check("schedule: a tie in position falls back to the creation, then to the id", () => {
+  const at = (iso: string) => ({ createdAt: new Date(iso) });
+  const rows = buildSchedule(
+    [act("z", null, 1, at("2026-12-01T10:00:00Z")), act("y", null, 1, at("2026-12-01T09:00:00Z")), act("c", null, 1, at("2026-12-01T10:00:00Z"))],
+    "2026-12-03",
+  );
+  assert.deepEqual(rows.map((r) => r.id), ["y", "c", "z"]);
+});
+
+check("schedule: a cycle or an orphan never loops and never vanishes", () => {
+  const rows = buildSchedule([act("x", "y", 1), act("y", "x", 2), act("o", "missing", 5), act("r", null, 1)], "2026-12-03");
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows.slice(0, 2).map((r) => [r.id, r.code]), [["r", "1"], ["o", "2"]]);
+  assert.deepEqual(new Set(rows.slice(2).map((r) => r.id)), new Set(["x", "y"]));
+});
+
+check("schedule: days count both ends; dates only from 2000 to 2100", () => {
+  assert.equal(scheduleDays("2026-12-01", "2026-12-01"), 1);
+  assert.equal(scheduleDays("2026-11-30", "2026-12-01"), 2);
+  assert.equal(scheduleDays("2028-02-28", "2028-03-01"), 3);
+  assert.ok(isScheduleDay("2000-01-01") && isScheduleDay("2100-12-31"));
+  assert.ok(!isScheduleDay("1999-12-31") && !isScheduleDay("2101-01-01"));
+  assert.ok(!isScheduleDay("0226-12-01") && !isScheduleDay("2026-02-30"));
+});
+
+check("schedule: never into its own subtree nor past 4 levels; into an activity it converts it", () => {
+  // 1 a > 1.1 b > 1.1.1 c (activity); 2 d (activity); 3 e > 3.1 f > 3.1.1 g > 3.1.1.1 h (activity)
+  const rows = buildSchedule(
+    [
+      act("a", null, 1),
+      act("b", "a", 1),
+      act("c", "b", 1, dated("2026-12-01", "2026-12-02")),
+      act("d", null, 2, dated("2026-12-01", "2026-12-02")),
+      act("e", null, 3),
+      act("f", "e", 1),
+      act("g", "f", 1),
+      act("h", "g", 1, dated("2026-12-01", "2026-12-02")),
+    ],
+    "2026-12-03",
+  );
+  const where = (id: string) => moveTargets(rows, id).map((t) => `${t.parentId ?? "root"}${t.converts ? "*" : ""}`);
+  assert.deepEqual(where("a"), ["d*", "e"]); // height 3: only under a first-level item outside its own branch
+  assert.deepEqual(where("c"), ["root", "a", "d*", "e", "f", "g"]); // not b (its parent), not h (5 levels)
+  assert.deepEqual(where("e"), []); // height 4 and already at the root
+  assert.equal(SCHEDULE_MAX_DEPTH, 4);
 });
 
 console.log(`\n${passed} verificações do módulo Obras passaram.`);

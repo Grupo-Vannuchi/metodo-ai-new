@@ -1,0 +1,185 @@
+/**
+ * The schedule (cronograma) of an obra, pure (no server-only): check:obras, the actions and the screen use it. An item
+ * without children is an activity when it has both dates, or an "undated" item (a group still empty, or one that lost
+ * its last child); an item with children is a group, whose dates and value come from its descendants (spec etapa 2 §1).
+ * The code ("1.2.3") is never stored: it comes from the order among siblings. The stored position only orders: gaps do
+ * not matter, and ties fall back to createdAt, then id.
+ */
+import { dateToDay, isDay } from "@/lib/obras/dates";
+
+export const SCHEDULE_MAX_ITEMS = 500;
+export const SCHEDULE_MAX_DEPTH = 4;
+export const ACTIVITY_NAME_MAX = 160;
+export const ACTIVITY_BUDGET_MAX = 999_999_999_999.99;
+/** Activity dates fall in this range, on the screen and in the spreadsheet: a mistyped year never stretches the curve. */
+export const SCHEDULE_FIRST_DAY = "2000-01-01";
+export const SCHEDULE_LAST_DAY = "2100-12-31";
+
+const DAY_MS = 86_400_000;
+
+/** A real day "AAAA-MM-DD" inside the schedule range. */
+export function isScheduleDay(s: string): boolean {
+  return isDay(s) && s >= SCHEDULE_FIRST_DAY && s <= SCHEDULE_LAST_DAY;
+}
+
+/** Calendar days from start to end, both included. */
+export function scheduleDays(start: string, end: string): number {
+  return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / DAY_MS) + 1;
+}
+
+/** An item as stored (budget already a number, or null when the member may not see it). */
+export type ActivityRecord = {
+  id: string;
+  parentId: string | null;
+  position: number;
+  createdAt: Date;
+  name: string;
+  startDate: Date | null;
+  endDate: Date | null;
+  budget: number | null;
+};
+
+export type ScheduleKind = "activity" | "group" | "undated";
+export type ScheduleSituation = "late" | "onTime" | "noDates";
+
+/** One line of the schedule, in display order. Dates as "AAAA-MM-DD" (serializable to the client). */
+export type ScheduleRow = {
+  id: string;
+  parentId: string | null;
+  position: number;
+  code: string;
+  depth: number;
+  /** Levels of the subtree, the item included (1 for an item without children). */
+  height: number;
+  childCount: number;
+  name: string;
+  kind: ScheduleKind;
+  start: string | null;
+  end: string | null;
+  days: number | null;
+  budget: number | null;
+  situation: ScheduleSituation;
+};
+
+function siblingOrder(a: ActivityRecord, b: ActivityRecord): number {
+  return (
+    a.position - b.position ||
+    a.createdAt.getTime() - b.createdAt.getTime() ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
+
+type Span = { start: string | null; end: string | null; budget: number | null; late: boolean; dated: number; height: number };
+
+/**
+ * The rows in display order (depth first, siblings in order), each with its code, depth and height, and the values a
+ * group takes from its descendants: first start, last end, sum of values (null when none has one), late if any dated
+ * leaf ends before `today` (the Brasília day). A record whose parent is not in the list shows at the root; a cycle
+ * (never made by the actions, which hold the obra's lock) shows at the end of the first level instead of looping.
+ */
+export function buildSchedule(records: readonly ActivityRecord[], today: string): ScheduleRow[] {
+  const known = new Set(records.map((r) => r.id));
+  const kids = new Map<string, ActivityRecord[]>();
+  const roots: ActivityRecord[] = [];
+  for (const r of records) {
+    if (r.parentId !== null && r.parentId !== r.id && known.has(r.parentId)) {
+      const list = kids.get(r.parentId);
+      if (list) list.push(r);
+      else kids.set(r.parentId, [r]);
+    } else roots.push(r);
+  }
+  for (const list of kids.values()) list.sort(siblingOrder);
+  roots.sort(siblingOrder);
+
+  const out: ScheduleRow[] = [];
+  const seen = new Set<string>();
+
+  function walk(r: ActivityRecord, code: string, depth: number): Span {
+    seen.add(r.id);
+    const index = out.length;
+    out.push({
+      id: r.id,
+      parentId: r.parentId,
+      position: r.position,
+      code,
+      depth,
+      height: 1,
+      childCount: 0,
+      name: r.name,
+      kind: "undated",
+      start: null,
+      end: null,
+      days: null,
+      budget: null,
+      situation: "noDates",
+    });
+    const children = (kids.get(r.id) ?? []).filter((c) => !seen.has(c.id));
+    if (children.length === 0) {
+      if (!r.startDate || !r.endDate) return { start: null, end: null, budget: null, late: false, dated: 0, height: 1 };
+      const start = dateToDay(r.startDate);
+      const end = dateToDay(r.endDate);
+      const late = end < today;
+      out[index] = {
+        ...out[index],
+        kind: "activity",
+        start,
+        end,
+        days: scheduleDays(start, end),
+        budget: r.budget,
+        situation: late ? "late" : "onTime",
+      };
+      return { start, end, budget: r.budget, late, dated: 1, height: 1 };
+    }
+    const span: Span = { start: null, end: null, budget: null, late: false, dated: 0, height: 0 };
+    for (const [i, c] of children.entries()) {
+      const s = walk(c, `${code}.${i + 1}`, depth + 1);
+      if (s.start !== null && (span.start === null || s.start < span.start)) span.start = s.start;
+      if (s.end !== null && (span.end === null || s.end > span.end)) span.end = s.end;
+      if (s.budget !== null) span.budget = Math.round(((span.budget ?? 0) + s.budget) * 100) / 100;
+      span.late ||= s.late;
+      span.dated += s.dated;
+      span.height = Math.max(span.height, s.height);
+    }
+    span.height += 1;
+    out[index] = {
+      ...out[index],
+      kind: "group",
+      height: span.height,
+      childCount: children.length,
+      start: span.start,
+      end: span.end,
+      days: span.start !== null && span.end !== null ? scheduleDays(span.start, span.end) : null,
+      budget: span.budget,
+      situation: span.dated === 0 ? "noDates" : span.late ? "late" : "onTime",
+    };
+    return span;
+  }
+
+  for (const [i, r] of roots.entries()) walk(r, String(i + 1), 1);
+  let next = roots.length;
+  for (const r of [...records].sort(siblingOrder)) if (!seen.has(r.id)) walk(r, String(++next), 1);
+  return out;
+}
+
+export type MoveTarget = { parentId: string | null; converts: boolean };
+
+/**
+ * Where an item may go (spec §1, "Mover"): the first level (when it is not there) or any item outside its own subtree,
+ * other than its current parent, as long as the moved subtree still fits in SCHEDULE_MAX_DEPTH levels. `converts` = the
+ * new parent is an activity, which becomes a group (its dates and value are cleared, after a confirmation). `rows` in
+ * display order, as buildSchedule returns them (parents before children: one pass finds the subtree).
+ */
+export function moveTargets(rows: readonly ScheduleRow[], id: string): MoveTarget[] {
+  const self = rows.find((r) => r.id === id);
+  if (!self) return [];
+  const inside = new Set([id]);
+  for (const r of rows) if (r.parentId !== null && inside.has(r.parentId)) inside.add(r.id);
+  const targets: MoveTarget[] = [];
+  if (self.depth > 1) targets.push({ parentId: null, converts: false });
+  for (const r of rows) {
+    if (inside.has(r.id) || r.id === self.parentId) continue;
+    if (r.depth + self.height > SCHEDULE_MAX_DEPTH) continue;
+    targets.push({ parentId: r.id, converts: r.kind === "activity" });
+  }
+  return targets;
+}
