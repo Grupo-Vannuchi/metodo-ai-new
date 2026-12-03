@@ -8,6 +8,7 @@ import { getOrgContext } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { tenantDb, type TenantDb } from "@/lib/tenant-db";
 import { purchaseOrderSchema, receiveSchema, type PurchaseOrderInput } from "@/lib/validations/purchase";
+import { editedValue, ownRef } from "@/lib/queries/org-refs";
 
 const money = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -53,6 +54,14 @@ function lineRows(organizationId: string, input: PurchaseOrderInput, validItems:
   });
 }
 
+/**
+ * Whether the purchase form sent the obra field. The form sends `obraId` (always a string) only when it shows the
+ * field; a screen without it does not send the key, and editing then keeps the obra (src/lib/queries/org-refs.ts).
+ */
+function sentObra(input: unknown): boolean {
+  return typeof input === "object" && input !== null && Object.hasOwn(input, "obraId");
+}
+
 function orderTotal(rows: { total: number }[]) {
   return Number(rows.reduce((sum, r) => sum + r.total, 0).toFixed(2));
 }
@@ -79,6 +88,8 @@ export async function createPurchaseOrder(input: unknown): Promise<PurchaseResul
     ]);
     const rows = lineRows(ctx.organizationId, d, validItems);
     const code = await nextCode(db);
+    // The obra only with the Obras screen: without it, an obraId sent by hand counts as absent.
+    const obraId = canUseScreen(ctx, "obras") ? await ownRef(ctx.organizationId, "obra", d.obraId) : null;
 
     const po = await db.purchaseOrder.create({
       data: {
@@ -89,6 +100,7 @@ export async function createPurchaseOrder(input: unknown): Promise<PurchaseResul
         status: "DRAFT",
         expectedAt: d.expectedAt ?? null,
         notes: s(d.notes),
+        obraId,
         total: orderTotal(rows),
         createdById: ctx.userId,
         items: { create: rows },
@@ -112,9 +124,17 @@ export async function updatePurchaseOrder(id: string, input: unknown): Promise<P
 
   try {
     const db = tenantDb(ctx.organizationId);
-    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { id: true, status: true } });
+    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { id: true, status: true, obraId: true } });
     if (!po) return { ok: false, error: "unknown" };
     if (po.status !== "DRAFT") return { ok: false, error: "state" };
+    // Absent (or no Obras screen) keeps the obra; "" clears it; another id is checked against the company.
+    const obraId = await editedValue(
+      ctx.organizationId,
+      "obra",
+      canUseScreen(ctx, "obras") && sentObra(input),
+      d.obraId,
+      po.obraId,
+    );
 
     const [supplierId, warehouseId, validItems] = await Promise.all([
       validSupplier(db, d.supplierId),
@@ -131,6 +151,7 @@ export async function updatePurchaseOrder(id: string, input: unknown): Promise<P
         warehouseId,
         expectedAt: d.expectedAt ?? null,
         notes: s(d.notes),
+        obraId,
         total: orderTotal(rows),
       },
     });
@@ -289,7 +310,16 @@ export async function postPurchaseToFinance(id: string): Promise<PurchaseResult>
   try {
     const po = await prisma.purchaseOrder.findFirst({
       where: { id, organizationId: org },
-      select: { id: true, code: true, status: true, total: true, supplierId: true, expectedAt: true, financeEntryId: true },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        total: true,
+        supplierId: true,
+        expectedAt: true,
+        financeEntryId: true,
+        obraId: true,
+      },
     });
     if (!po) return { ok: false, error: "unknown" };
     if (po.financeEntryId) return { ok: false, error: "state" };
@@ -314,6 +344,8 @@ export async function postPurchaseToFinance(id: string): Promise<PurchaseResult>
           status: "PENDING",
           dueDate: po.expectedAt ?? new Date(),
           purchaseOrderId: po.id,
+          // The expense belongs to the purchase's obra (checked when the purchase was saved).
+          obraId: po.obraId,
           createdById: ctx.userId,
         },
         select: { id: true },

@@ -18,6 +18,7 @@ export const purchaseOrderSchema = z.object({
   warehouseId: optStr(40),
   expectedAt: optDate,
   notes: optStr(2000),
+  obraId: optStr(40),
   items: z.array(purchaseItemSchema).min(1),
 });
 
