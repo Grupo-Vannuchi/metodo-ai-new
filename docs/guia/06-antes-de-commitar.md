@@ -370,7 +370,13 @@ leitura, e a projeção cabe no limite do servidor) e a leitura de um .xlsx de v
 ([src/lib/obras/progress.ts](../../src/lib/obras/progress.ts)): o % oficial (o RDO aprovado de dia mais recente; o
 rascunho nunca conta; o reaberto sai na hora), o aguardando aprovação, o anterior de um RDO, os pesos (pelo valor só
 se todas têm; senão pela duração), o % do grupo (para baixo; 100 só com todas), a situação, a linha inválida, a
-escolha no RDO, a validação das linhas e a seção nos PDFs.
+escolha no RDO, a validação das linhas e a seção nos PDFs. Da curva S
+([src/lib/obras/scurve.ts](../../src/lib/obras/scurve.ts)): a fração planejada, o eixo (semana, mês e o teto de 20
+anos), o histórico do aprovado (o enviado nunca conta; o do próprio dia conta), os pontos depois de hoje sem
+realizado, a curva financeira (o medido pelo valor, nunca pelo peso), o pago (o último ponto soma todos), o "hoje" da
+obra encerrada (nunca depois de hoje) e a curva sem R$. Do dia do pagamento (`paymentDay`): meia-noite UTC é a data
+gravada; qualquer outro instante, o dia de Brasília. Dos números do Geral: previsto × realizado, as atrasadas e a
+programação da semana (a faixa que cruza a semana, nas duas pontas).
 Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`, `src/lib/validations/obra.ts`,
 `src/lib/validations/rdo.ts`, `src/lib/validations/obra-activity.ts` ou no registro de módulos. Roda também no CI.
 

@@ -4442,7 +4442,15 @@
       "purchasesOpen": "Open purchases not yet in finance",
       "purchasesOpenValue": "{count} · {total}",
       "tasksOpen": "Open tasks",
-      "newEntry": "New entry for this site"
+      "newEntry": "New entry for this site",
+      "planTitle": "Schedule",
+      "openSchedule": "Open the schedule",
+      "planVsActual": "Planned today × actual",
+      "planVsActualValue": "{planned}% × {actual}%",
+      "lateActivities": "Late activities",
+      "weekPlan": "This week's plan ({from} to {to})",
+      "weekEmpty": "No activity this week.",
+      "weekMore": "And {n} more in the Planning tab."
     },
     "form": {
       "newTitle": "New construction site",
@@ -4847,6 +4855,25 @@
         "groupFieldsIgnored": "it is a group: this line's dates and amount were ignored (they come from the sub-items)",
         "renumbered": "{n, plural, one {# code was renumbered} other {# codes were renumbered}} to follow the sequence; the preview shows the old code"
       }
+    },
+    "curve": {
+      "physicalTitle": "Physical S curve",
+      "financialTitle": "Financial S curve",
+      "now": "Planned today {planned}% · Actual {actual}%",
+      "today": "Today",
+      "end": "End",
+      "planned": "Planned",
+      "actual": "Actual",
+      "plannedValue": "Planned",
+      "measured": "Measured",
+      "paid": "Paid",
+      "withoutBudget": "{n, plural, one {# activity without a budget counts as zero in this curve.} other {# activities without a budget count as zero in this curve.}}",
+      "tooLong": "The schedule spans more than 20 years, so the curve is not drawn. Check the activity dates.",
+      "table": "View as table",
+      "week": "Week",
+      "month": "Month",
+      "period": "{from} to {to}",
+      "chartLabel": "{title}, from {from} to {to}. Each point's values are under \"View as table\"."
     }
   },
   "emailUnsubscribe": {

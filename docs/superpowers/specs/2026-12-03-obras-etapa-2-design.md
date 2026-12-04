@@ -127,7 +127,9 @@ em hoje. Sem atividade com datas, a aba mostra só o cronograma, sem curva.
 
 - **Obra concluída ou arquivada** (`DONE`/`ARCHIVED`): o "hoje" da curva para no **maior entre o maior fim e o último
   RDO aprovado**; pagamento posterior entra no último ponto (simétrico ao pagamento anterior ao início, que entra no
-  primeiro). Sem isso, o eixo de uma obra encerrada cresceria para sempre.
+  primeiro). Sem isso, o eixo de uma obra encerrada cresceria para sempre. Esse dia **nunca passa de hoje**: numa obra
+  encerrada antes do fim planejado (cancelada ou entregue adiantada), o "hoje" da curva é hoje (ajuste do auditor no
+  plano do 4c, 04/12/2026).
 - **Teto do eixo:** 20 anos (240 pontos mensais). Acima disso a curva não é desenhada e a tela pede para conferir as
   datas (a faixa de 2000 a 2100 já barra um ano digitado errado como 0226, mas não 2026 → 2062).
 

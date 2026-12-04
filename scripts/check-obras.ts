@@ -23,6 +23,7 @@ import {
   daysSince,
   isFutureDay,
   brasiliaMonthStart,
+  paymentDay,
 } from "../src/lib/obras/dates";
 import { photoMimeFromBytes, fitWithin, takenAtFrom } from "../src/lib/obras/photo-rules";
 import { occurrenceSchema, emptyOccurrence } from "../src/lib/validations/occurrence";
@@ -70,6 +71,19 @@ import {
   RDO_PROGRESS_MAX_LINES,
   type ProgressEntry,
 } from "../src/lib/obras/progress";
+import {
+  addDays,
+  weekOf,
+  monthOf,
+  plannedFraction,
+  curveAxis,
+  approvedHistory,
+  buildSCurve,
+  withoutValues,
+  curveToday,
+  planNumbers,
+  type SCurve,
+} from "../src/lib/obras/scurve";
 import ExcelJS from "exceljs";
 import {
   parseScheduleRows,
@@ -735,6 +749,213 @@ check("progress labels: in the schedule's order, with today's code and name", ()
       { activityId: "gone", code: "—", name: "—", percent: 5 },
     ],
   );
+});
+
+check("payment day: the form's UTC midnight is that day; any other instant is its Brasília day", () => {
+  assert.equal(paymentDay(new Date("2026-11-09T00:00:00.000Z")), "2026-11-09");
+  assert.equal(paymentDay(new Date("2026-11-09T02:59:59.000Z")), "2026-11-08");
+  assert.equal(paymentDay(new Date("2026-11-09T03:00:00.000Z")), "2026-11-09");
+  // "Mark as paid" exactly at 21:00:00.000 in Brasília on 09/11 reads as the form's 10/11 (accepted, spec §3).
+  assert.equal(paymentDay(new Date("2026-11-10T00:00:00.000Z")), "2026-11-10");
+});
+
+check("curve calendar: weeks Monday to Sunday, months to their last day, days across the year", () => {
+  for (const d of ["2026-11-30", "2026-12-04", "2026-12-06"]) {
+    assert.deepEqual(weekOf(d), { monday: "2026-11-30", sunday: "2026-12-06" });
+  }
+  assert.deepEqual(monthOf("2024-02-10"), { first: "2024-02-01", last: "2024-02-29" });
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+  assert.equal(addDays("2026-03-01", -1), "2026-02-28");
+});
+
+check("curve: planned fraction 0 before the start, linear counting both ends, 1 from the end on", () => {
+  assert.equal(plannedFraction("2026-11-02", "2026-11-08", "2026-11-01"), 0);
+  assert.equal(plannedFraction("2026-11-02", "2026-11-08", "2026-11-02"), 1 / 7);
+  assert.equal(plannedFraction("2026-11-02", "2026-11-08", "2026-11-05"), 4 / 7);
+  assert.equal(plannedFraction("2026-11-02", "2026-11-08", "2026-11-08"), 1);
+  assert.equal(plannedFraction("2026-11-02", "2026-11-08", "2026-11-20"), 1);
+});
+
+check("curve axis: a point per week up to 104, then per month up to 240, then none", () => {
+  const w = curveAxis("2026-11-04", "2026-11-30");
+  assert.equal(w?.step, "week");
+  assert.deepEqual(w?.periods.map((p) => [p.from, p.day]), [
+    ["2026-11-02", "2026-11-08"],
+    ["2026-11-09", "2026-11-15"],
+    ["2026-11-16", "2026-11-22"],
+    ["2026-11-23", "2026-11-29"],
+    ["2026-11-30", "2026-12-06"],
+  ]);
+  assert.equal(curveAxis("2024-01-01", "2025-12-28")?.periods.length, 104);
+  const m = curveAxis("2024-01-01", "2025-12-29");
+  assert.equal(m?.step, "month");
+  assert.equal(m?.periods.length, 24);
+  assert.deepEqual(m?.periods[0], { from: "2024-01-01", day: "2024-01-31" });
+  assert.equal(m?.periods[23].day, "2025-12-31");
+  assert.equal(curveAxis("2000-01-01", "2019-12-31")?.periods.length, 240);
+  assert.equal(curveAxis("2000-01-01", "2020-01-01"), null);
+});
+
+const historyEntries = [
+  pe("x", "2026-11-05", "APPROVED", 50),
+  pe("x", "2026-11-12", "APPROVED", 80),
+  pe("x", "2026-11-20", "SUBMITTED", 90),
+  pe("x", "2026-11-21", "DRAFT", 95),
+];
+
+check("curve: the % on a day is the approved RDO of the latest day up to it; submitted and draft never count", () => {
+  const p = approvedHistory(historyEntries);
+  assert.deepEqual(
+    ["2026-11-04", "2026-11-05", "2026-11-11", "2026-11-12", "2026-12-31"].map((d) => p("x", d)),
+    [0, 50, 50, 80, 80],
+  );
+  assert.equal(p("nobody", "2026-12-31"), 0);
+  // On the last day it is the official % of the schedule.
+  assert.equal(p("x", "2026-12-31"), officialProgress(historyEntries).get("x")?.percent);
+});
+
+// Two one-week activities: X 02–08/11 (R$ 700) and Y 09–15/11 (R$ 300). Weights by value: 0.7 and 0.3.
+const curveRecords = (yBudget: number | null = 300, xBudget: number | null = 700) => [
+  act("x", null, 1, dated("2026-11-02", "2026-11-08", xBudget)),
+  act("y", null, 2, dated("2026-11-09", "2026-11-15", yBudget)),
+];
+const curveOf = (
+  entries: ProgressEntry[],
+  asOf: string,
+  payments: { day: string; amount: number }[] | null = null,
+  records = curveRecords(),
+) => buildSCurve({ rows: buildSchedule(records, asOf, scheduleProgress(entries)), entries, payments, asOf }) as SCurve;
+const curveEntries = [pe("x", "2026-11-05", "APPROVED", 50), pe("y", "2026-11-10", "SUBMITTED", 100)];
+const curvePayments = [
+  { day: "2026-11-09", amount: 100 },
+  { day: "2026-11-03", amount: 50 },
+  { day: "2026-11-25", amount: 7 },
+];
+
+check("curve: physical planned by the weights, actual only from approved RDOs, up to the curve's today", () => {
+  const c = curveOf(curveEntries, "2026-11-18");
+  assert.equal(c.step, "week");
+  assert.equal(c.weightsBy, "budget");
+  assert.deepEqual(c.points.map((p) => p.day), ["2026-11-08", "2026-11-15", "2026-11-22"]);
+  assert.deepEqual(c.points.map((p) => p.planned), [70, 100, 100]);
+  assert.deepEqual(c.points.map((p) => p.actual), [35, 35, 35]);
+  assert.deepEqual(c.now, { planned: 100, actual: 35 });
+  const approved = curveOf([curveEntries[0], pe("y", "2026-11-10", "APPROVED", 100)], "2026-11-18");
+  assert.deepEqual(approved.points.map((p) => p.actual), [35, 65, 65]);
+});
+
+check("curve: a period that starts after the curve's today has no actual, measured nor paid", () => {
+  const c = curveOf(curveEntries, "2026-11-06", curvePayments);
+  assert.deepEqual(c.points.map((p) => p.day), ["2026-11-08", "2026-11-15"]);
+  // The first point is the last one with a real day: it takes every payment (decision 3), the later ones included.
+  assert.deepEqual(c.points.map((p) => [p.actual, p.measuredValue, p.paidValue]), [
+    [35, 350, 157],
+    [null, null, null],
+  ]);
+});
+
+check("curve: financial planned and measured by value; paid by day, every payment in the last point", () => {
+  const c = curveOf(curveEntries, "2026-11-18", curvePayments);
+  assert.equal(c.financial, true);
+  assert.equal(c.paid, true);
+  assert.equal(c.withoutBudget, 0);
+  assert.deepEqual(c.points.map((p) => p.plannedValue), [700, 1000, 1000]);
+  assert.deepEqual(c.points.map((p) => p.measuredValue), [350, 350, 350]);
+  // 03/11 in the first week, the Monday 09/11 in the second, the 25/11 (after today) in the last point.
+  assert.deepEqual(c.points.map((p) => p.paidValue), [50, 150, 157]);
+  assert.equal(curveOf(curveEntries, "2026-11-18").paid, false);
+});
+
+check("curve: one activity without value → weights by duration; the financial counts it zero and says so", () => {
+  const c = curveOf(curveEntries, "2026-11-18", null, curveRecords(null));
+  assert.equal(c.weightsBy, "duration");
+  assert.deepEqual(c.points.map((p) => p.planned), [50, 100, 100]);
+  assert.equal(c.withoutBudget, 1);
+  assert.deepEqual(c.points.map((p) => p.plannedValue), [700, 700, 700]);
+  // Measured by the value, never by the weight (here the duration: 7 days).
+  assert.deepEqual(c.points.map((p) => p.measuredValue), [350, 350, 350]);
+  const none = curveOf(curveEntries, "2026-11-18", curvePayments, curveRecords(null, null));
+  assert.equal(none.financial, false);
+  assert.equal(none.paid, false);
+  assert.deepEqual(none.points.map((p) => [p.plannedValue, p.measuredValue, p.paidValue]), [
+    [null, null, null],
+    [null, null, null],
+    [null, null, null],
+  ]);
+});
+
+check("curve: the actual reaches 100 only when every activity is at 100, as a group's % (nit c)", () => {
+  // R$ 1 at 0% against R$ 100 million at 100%: 99.999999% is still not done.
+  const records = [
+    act("x", null, 1, dated("2026-11-02", "2026-11-08", 1)),
+    act("y", null, 2, dated("2026-11-09", "2026-11-15", 100_000_000)),
+  ];
+  const entries = [pe("y", "2026-11-12", "APPROVED", 100)];
+  const almost = curveOf(entries, "2026-11-18", null, records);
+  assert.deepEqual(almost.now, { planned: 100, actual: 99 });
+  assert.equal(almost.points[2].actual, 99.9);
+  const rows = buildSchedule(records, "2026-11-18", scheduleProgress(entries));
+  assert.equal(planNumbers(rows, entries, "2026-11-18", "2026-11-18")?.actual, 99);
+  const all = [...entries, pe("x", "2026-11-12", "APPROVED", 100)];
+  const done = curveOf(all, "2026-11-18", null, records);
+  assert.deepEqual([done.now.actual, done.points[2].actual], [100, 100]);
+});
+
+check("curve: no dated activity → no curve; more than 20 years → too long", () => {
+  assert.equal(
+    buildSCurve({ rows: buildSchedule([act("g", null, 1)], "2026-12-04"), entries: [], payments: null, asOf: "2026-12-04" }),
+    null,
+  );
+  const long = buildSchedule([act("l", null, 1, dated("2000-01-01", "2026-12-31"))], "2026-12-04");
+  assert.deepEqual(buildSCurve({ rows: long, entries: [], payments: null, asOf: "2026-12-04" }), { tooLong: true });
+});
+
+check("curve: without permission every amount goes, the physical curve stays", () => {
+  const c = withoutValues(curveOf(curveEntries, "2026-11-18", curvePayments)) as SCurve;
+  assert.equal(c.financial, false);
+  assert.equal(c.paid, false);
+  assert.equal(c.withoutBudget, 0);
+  assert.deepEqual(c.points.map((p) => [p.planned, p.actual, p.plannedValue, p.measuredValue, p.paidValue]), [
+    [70, 35, null, null, null],
+    [100, 35, null, null, null],
+    [100, 35, null, null, null],
+  ]);
+  assert.equal(withoutValues(null), null);
+  assert.deepEqual(withoutValues({ tooLong: true }), { tooLong: true });
+});
+
+check("curve today: today for an open obra; a closed one stops at its last end or last approved RDO, never after today", () => {
+  const rows = buildSchedule([act("c", null, 1, dated("2025-01-06", "2025-01-12", 100))], "2026-12-04");
+  assert.equal(curveToday("2026-12-04", false, null, rows), "2026-12-04");
+  assert.equal(curveToday("2026-12-04", true, null, rows), "2025-01-12");
+  assert.equal(curveToday("2026-12-04", true, "2025-02-03", rows), "2025-02-03");
+  // Closed before its planned end (cancelled, or delivered early): the curve's today is today, never 2027.
+  const early = buildSchedule([act("e", null, 1, dated("2026-11-02", "2027-03-31", 100))], "2026-12-04");
+  assert.equal(curveToday("2026-12-04", true, null, early), "2026-12-04");
+  const closed = buildSCurve({ rows, entries: [], payments: [{ day: "2026-11-20", amount: 10 }], asOf: "2025-01-12" }) as SCurve;
+  assert.deepEqual(closed.points.map((p) => [p.day, p.paidValue]), [["2025-01-12", 10]]);
+});
+
+check("Geral: planned × actual today (whole, rounded down), late activities and this week's plan (up to 30)", () => {
+  const c = buildSchedule(curveRecords(), "2026-12-04", scheduleProgress(curveEntries));
+  const n = planNumbers(c, curveEntries, "2026-12-04", "2026-12-04");
+  assert.deepEqual([n?.planned, n?.actual, n?.late], [100, 35, 2]);
+  assert.deepEqual(n?.week, { monday: "2026-11-30", sunday: "2026-12-06", items: [], more: 0 });
+  const week = [
+    act("r", null, 1, dated("2026-11-01", "2026-11-30")), // ends on the Monday: in
+    act("p", null, 2, dated("2026-12-06", "2026-12-30")), // starts on the Sunday: in
+    act("o", null, 3, dated("2026-11-01", "2026-11-29")), // ended the Sunday before: out
+    act("n", null, 4, dated("2026-12-07", "2026-12-10")), // starts the next Monday: out
+    ...Array.from({ length: 30 }, (_, i) => act(`z${i}`, null, 5 + i, dated("2026-12-01", "2026-12-02"))),
+  ];
+  const w = planNumbers(buildSchedule(week, "2026-12-04"), [], "2026-12-04", "2026-12-04");
+  assert.deepEqual(w?.week.items.slice(0, 2).map((i) => [i.code, i.name, i.percent, i.situation]), [
+    ["1", "R", 0, "late"],
+    ["2", "P", 0, "onTime"],
+  ]);
+  assert.equal(w?.week.items.length, 30);
+  assert.equal(w?.week.more, 2);
+  assert.equal(planNumbers(buildSchedule([act("g", null, 1)], "2026-12-04"), [], "2026-12-04", "2026-12-04"), null);
 });
 
 check("schedule sheet: headers without case or accents, siblings by number, gaps renumbered with the old code kept", () => {

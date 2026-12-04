@@ -10,7 +10,7 @@ import { listMembers } from "@/lib/queries/organizations";
 import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
 import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences";
 import { listObraTimeline } from "@/lib/queries/obra-timeline";
-import { listObraSchedule } from "@/lib/queries/obra-activities";
+import { listObraSchedule, obraPlanNumbers } from "@/lib/queries/obra-activities";
 import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
 import { defaultRdoPeriod } from "@/lib/obras/rdo-period";
 import { ObraDocuments } from "@/components/obras/obra-documents";
@@ -19,6 +19,8 @@ import { RdoNew } from "@/components/obras/rdo-new";
 import { OccurrenceList } from "@/components/obras/occurrence-list";
 import { ObraTimeline } from "@/components/obras/obra-timeline";
 import { ScheduleView } from "@/components/obras/schedule-view";
+import { ObraCurves } from "@/components/obras/obra-curves";
+import { ObraPlanSummary } from "@/components/obras/obra-plan-summary";
 import { ObraTabs } from "@/components/obras/obra-tabs";
 import { ObraMap } from "@/components/obras/obra-map";
 import { RdoPeriodPdf } from "@/components/obras/rdo-period-pdf";
@@ -61,9 +63,14 @@ export default async function ObraPage({
   const isAdmin = hasRole(ctx.role, "ADMIN");
   // The contract value is for OWNER/ADMIN and whoever has the finance screen (spec §4).
   const showValue = isAdmin || canUseScreen(ctx, "finance");
+  const open = obra.status !== "DONE" && obra.status !== "ARCHIVED";
   // Without showValue every amount is dropped by the query itself, before anything reaches the client (the weights
-  // still use them, spec §3/§4).
-  const schedule = tab === "planejamento" ? await listObraSchedule(ctx.organizationId, id, { withBudget: showValue }) : null;
+  // and the financial curve still use them, spec §3/§4); the expenses are read only with the finance screen.
+  const schedule =
+    tab === "planejamento"
+      ? await listObraSchedule(ctx.organizationId, id, { withBudget: showValue, withPaid: canFinance, closed: !open })
+      : null;
+  const plan = tab === "geral" ? await obraPlanNumbers(ctx.organizationId, id, !open) : null;
   const documents = tab === "documentos" ? await listObraDocuments(ctx.organizationId, id) : [];
   const rdos = tab === "rdo" ? await listRdos(ctx.organizationId, id) : [];
   const stats = tab === "geral" ? await obraRdoStats(ctx.organizationId, id) : null;
@@ -79,7 +86,6 @@ export default async function ObraPage({
     tab === "tarefas"
       ? await Promise.all([listTasks(ctx.organizationId, { obraId: id, withObra: true }), listMembers(ctx.organizationId)])
       : [[], []];
-  const open = obra.status !== "DONE" && obra.status !== "ARCHIVED";
 
   const days = daysSince(obra.startDate);
   const address = [
@@ -161,6 +167,7 @@ export default async function ObraPage({
               </div>
             ))}
           </div>
+          {plan ? <ObraPlanSummary obraId={obra.id} plan={plan} /> : null}
           {links?.finance || links?.purchases || links?.openTasks != null ? (
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -227,7 +234,17 @@ export default async function ObraPage({
           ) : null}
         </div>
       ) : tab === "planejamento" ? (
-        <ScheduleView obraId={obra.id} rows={schedule?.rows ?? []} weightsBy={schedule?.weightsBy ?? null} canEdit={isAdmin && open} showBudget={showValue} closed={!open} />
+        <div className="flex flex-col gap-4">
+          {schedule ? <ObraCurves curve={schedule.curve} closed={!open} /> : null}
+          <ScheduleView
+            obraId={obra.id}
+            rows={schedule?.rows ?? []}
+            weightsBy={schedule?.weightsBy ?? null}
+            canEdit={isAdmin && open}
+            showBudget={showValue}
+            closed={!open}
+          />
+        </div>
       ) : tab === "rdo" ? (
         <div className="flex flex-col gap-4">
           <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />
