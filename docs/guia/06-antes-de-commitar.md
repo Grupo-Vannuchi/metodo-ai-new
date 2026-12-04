@@ -360,8 +360,14 @@ diferenciar maiúscula nem espaço), as URLs da BrasilAPI e do Nominatim (só ru
 leitura das respostas (só ponto dentro do Brasil; vazio não vira 0,0) e os links do OpenStreetMap. Do PDF do período:
 o período (dias reais, até 31, o padrão é o mês de Brasília até hoje, inclusive às 23h do dia 30) e os documentos (a
 capa, uma folha por RDO na ordem, o escape, as fotos só com `fotos=1`, e o PDF de um RDO com uma folha só e a seção
-de fotos). Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`,
-`src/lib/validations/obra.ts`, `src/lib/validations/rdo.ts` ou no registro de módulos. Roda também no CI.
+de fotos). Do cronograma: o código pela ordem entre irmãos (nunca pela posição gravada), o desempate (posição,
+criação, id), os valores dos grupos, a situação, ciclo e órfão, os dias com as duas pontas e a faixa de 2000 a 2100, e
+para onde um item pode ir (nunca para dentro de si mesmo nem passando de 4 níveis). Da planilha do cronograma:
+cabeçalhos e sinônimos, o código pelo número e a renumeração, as datas (texto, serial do Excel, nunca ano de 2 dígitos,
+nunca o `cell.text`), os valores em reais (o 0 é sem valor), os erros por linha, a projeção nas cinco colunas (o
+parse dela é igual ao do original, numa planilha de 40 colunas) e a leitura de um .xlsx de verdade, gerado na hora.
+Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`, `src/lib/validations/obra.ts`,
+`src/lib/validations/rdo.ts`, `src/lib/validations/obra-activity.ts` ou no registro de módulos. Roda também no CI.
 
 `npm run check:obras-geo` cobre a geocodificação de verdade ([src/lib/obras/geocode.ts](../../src/lib/obras/geocode.ts))
 contra uma BrasilAPI e um Nominatim falsos em 127.0.0.1: a BrasilAPI primeiro, o Nominatim só quando ela não acha

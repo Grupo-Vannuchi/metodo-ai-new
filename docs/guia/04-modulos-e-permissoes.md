@@ -276,6 +276,17 @@ pelo `tenantDb`; responsável técnico e encarregado como membros), e um id que 
 um responsável que saiu da empresa não travar a obra. O valor do contrato só aparece para OWNER/ADMIN ou para quem
 tem a tela `finance`.
 
+**Cronograma** (aba Planejamento da obra; [src/app/actions/obra-activities.ts](../../src/app/actions/obra-activities.ts),
+regras puras em [src/lib/obras/schedule.ts](../../src/lib/obras/schedule.ts) e
+[src/lib/obras/schedule-import.ts](../../src/lib/obras/schedule-import.ts)). Quem tem a tela `obras` vê. Criar, editar,
+mover, reordenar, apagar e importar planilha pedem OWNER/ADMIN (`forbidden`); em obra concluída ou arquivada, toda
+mudança responde `closed`. O valor orçado segue a regra do valor do contrato (OWNER/ADMIN ou tela `finance`), e quem
+decide é a página: sem a permissão, `listObraSchedule(..., { withBudget: false })` tira o valor **antes** de montar a
+árvore, então nem a soma de um grupo chega ao navegador. Um subitem numa atividade, ou mover para dentro dela, faz a
+atividade virar grupo e perder datas e valor: só com a bandeira `convertParent` igual a `true` (`needs_confirm` sem
+ela, nada muda), e a tela pergunta antes. Trocar um cronograma que já existe pela planilha pede `replace` igual a
+`true` do mesmo jeito. Até 500 itens por obra (`limit`) e 4 níveis.
+
 **RDO** ([src/app/actions/rdo.ts](../../src/app/actions/rdo.ts)). Quem tem a tela `obras` abre o RDO do dia, edita o
 rascunho, envia e exclui o que nunca foi enviado (o próprio; OWNER/ADMIN excluem qualquer um). Aprovar, devolver e
 reabrir pedem OWNER/ADMIN (`forbidden`); devolver e reabrir pedem motivo. Os movimentos permitidos ficam em

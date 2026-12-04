@@ -3044,6 +3044,7 @@ model Obra {
   files ObraFile[]
   rdos  Rdo[]
   occurrences ObraOccurrence[]
+  activities  ObraActivity[]
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -3087,6 +3088,31 @@ model ObraOccurrence {
 
   @@index([organizationId, obraId, date])
   @@map("obra_occurrences")
+}
+
+/// An item of an obra's schedule (cronograma, etapa 2). Without children it is an activity (both dates) or an item
+/// waiting for dates; with children it is a group, whose dates and value come from them (computed on read). The code
+/// "1.2.3" is never stored: it comes from the order among siblings; `position` only orders (gaps are fine).
+model ObraActivity {
+  id             String    @id @default(cuid())
+  organizationId String
+  obraId         String
+  parentId       String?
+  position       Int
+  name           String
+  startDate      DateTime? @db.Date
+  endDate        DateTime? @db.Date
+  budget         Decimal?  @db.Decimal(14, 2)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  obra     Obra           @relation(fields: [obraId], references: [id], onDelete: Restrict)
+  parent   ObraActivity?  @relation("ObraActivityTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children ObraActivity[] @relation("ObraActivityTree")
+
+  @@index([organizationId, obraId])
+  @@index([organizationId, parentId])
+  @@map("obra_activities")
 }
 
 /// Documents of the obra and photos of the RDO and of occurrences, always in private storage.

@@ -20,7 +20,7 @@ organização ativa e devolve o mesmo client Prisma cru de
 `$allOperations`: toda chamada, em qualquer model, passa por essa função antes de chegar no
 banco.
 
-A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **94 hoje**
+A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **95 hoje**
 (é a contagem das entradas do array; cresce conforme o schema cresce). A lista mora em
 [src/lib/tenant-models.ts](../../src/lib/tenant-models.ts), sem `server-only`, para o `check:isolation`
 poder ler. Para qualquer model fora dessa lista, o extends devolve a query sem tocar nela:
@@ -217,7 +217,7 @@ mas verifica compatibilidade de versão do Node — não tem relação com isola
 **O que o script prova, com precisão — não mais que isso.** Ele importa só `PrismaClient` +
 `PrismaPg`, nunca `tenantDb` nem nada de [src/lib/queries/](../../src/lib/queries/): cria duas
 organizações reais no Postgres local, popula cada uma com dado próprio (membro, empresa, conexão
-de integração, campanha, job de extração, conversa, envio de e-mail, destinatário, bloqueio de e-mail, domínio de envio, coluna do quadro de tarefas, assinatura de e-mail, rodada de adição a grupo do WhatsApp, item da rodada e conta de envio de e-mail, com uma Microsoft, uma Google e uma SMTP na mesma empresa, além de pasta de contato, contato, vínculo de contato com pasta e conversa do WhatsApp oficial) e roda **32 asserções**, todas com
+de integração, campanha, job de extração, conversa, envio de e-mail, destinatário, bloqueio de e-mail, domínio de envio, coluna do quadro de tarefas, assinatura de e-mail, rodada de adição a grupo do WhatsApp, item da rodada e conta de envio de e-mail, com uma Microsoft, uma Google e uma SMTP na mesma empresa, além de pasta de contato, contato, vínculo de contato com pasta e conversa do WhatsApp oficial, e uma obra com RDO, ocorrência, vínculos e cronograma) e roda **52 asserções**, todas com
 `where: { organizationId: ... }` escrito à mão contra o client **cru** — inclusive um
 `updateMany` com filtro de organização trocado, que precisa afetar zero linhas. Isso prova que o
 Postgres honra o filtro de organização quando a query o inclui. **Não prova que o código da
@@ -249,6 +249,18 @@ Postgres faz o que se espera dele.
   confere de quem são o `contactId` e o `folderId`: filtre antes pelos ids que são da organização
   (`ownContactIds` e `findFirst` da pasta, em
   [src/lib/crm/contact-folder-links.ts](../../src/lib/crm/contact-folder-links.ts)).
+- Árvore numa tabela só, com o pai em RESTRICT (o cronograma da obra, `ObraActivity.parentId`): apagar um pai que
+  ainda tem filho é barrado, mas o Postgres aceita apagar a árvore inteira num `deleteMany` só (provado no local).
+  Mesmo assim, por defesa, `importSchedule`
+  ([src/app/actions/obra-activities.ts](../../src/app/actions/obra-activities.ts)) e a limpeza do `check:isolation`
+  cortam o pai antes (`updateMany({ parentId: null })` no mesmo filtro) e só depois apagam. Um item com filhos não
+  se apaga sozinho (`has_children`).
+- Mudança que decide em cima do estado de vários registros (o cronograma: mover, reordenar, importar): toma a trava da
+  obra **antes** de ler, `lockObraSchedule(tx, org, obraId)` de
+  [src/lib/queries/obra-activities.ts](../../src/lib/queries/obra-activities.ts) (`pg_advisory_xact_lock`, solta no
+  fim da transação), com o `obraId` **lido no banco**, nunca o texto mandado pelo cliente. Depois da trava, lê com
+  `readActivityRecords(tx, org, obraId)`, que põe `organizationId` no filtro à mão. Sem a trava, duas pessoas movendo
+  A para dentro de B e B para dentro de A ao mesmo tempo fariam um ciclo. O mesmo molde do `lockTaskBoard`.
 - Model de negócio novo: adicione em `TENANT_MODELS` ([src/lib/tenant-models.ts](../../src/lib/tenant-models.ts)),
   senão o extends passa direto por ele (e a trava do schema no `check:isolation` fica vermelha).
 - Id de vínculo vindo de formulário (contato, empresa, oportunidade, categoria, obra): confira com `ownRef` de

@@ -10,6 +10,7 @@ import { listMembers } from "@/lib/queries/organizations";
 import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
 import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences";
 import { listObraTimeline } from "@/lib/queries/obra-timeline";
+import { listObraSchedule } from "@/lib/queries/obra-activities";
 import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
 import { defaultRdoPeriod } from "@/lib/obras/rdo-period";
 import { ObraDocuments } from "@/components/obras/obra-documents";
@@ -17,6 +18,7 @@ import { RdoList } from "@/components/obras/rdo-list";
 import { RdoNew } from "@/components/obras/rdo-new";
 import { OccurrenceList } from "@/components/obras/occurrence-list";
 import { ObraTimeline } from "@/components/obras/obra-timeline";
+import { ScheduleView } from "@/components/obras/schedule-view";
 import { ObraTabs } from "@/components/obras/obra-tabs";
 import { ObraMap } from "@/components/obras/obra-map";
 import { RdoPeriodPdf } from "@/components/obras/rdo-period-pdf";
@@ -30,7 +32,7 @@ import { resolveLocale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["geral", "rdo", "ocorrencias", "tarefas", "documentos", "linha"] as const;
+const TABS = ["geral", "planejamento", "rdo", "ocorrencias", "tarefas", "documentos", "linha"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ObraPage({
@@ -59,6 +61,8 @@ export default async function ObraPage({
   const isAdmin = hasRole(ctx.role, "ADMIN");
   // The contract value is for OWNER/ADMIN and whoever has the finance screen (spec §4).
   const showValue = isAdmin || canUseScreen(ctx, "finance");
+  // Without showValue the amounts are dropped by the query itself, before anything reaches the client.
+  const schedule = tab === "planejamento" ? await listObraSchedule(ctx.organizationId, id, { withBudget: showValue }) : [];
   const documents = tab === "documentos" ? await listObraDocuments(ctx.organizationId, id) : [];
   const rdos = tab === "rdo" ? await listRdos(ctx.organizationId, id) : [];
   const stats = tab === "geral" ? await obraRdoStats(ctx.organizationId, id) : null;
@@ -221,6 +225,8 @@ export default async function ObraPage({
             </div>
           ) : null}
         </div>
+      ) : tab === "planejamento" ? (
+        <ScheduleView obraId={obra.id} rows={schedule} canEdit={isAdmin && open} showBudget={showValue} closed={!open} />
       ) : tab === "rdo" ? (
         <div className="flex flex-col gap-4">
           <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />

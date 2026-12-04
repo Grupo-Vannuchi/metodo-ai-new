@@ -49,6 +49,24 @@ import {
 } from "../src/lib/obras/geo";
 import { RDO_PERIOD_MAX_DAYS, RDO_PERIOD_PHOTOS, parseRdoPeriod, defaultRdoPeriod } from "../src/lib/obras/rdo-period";
 import { renderRdoDocument, renderRdoPeriodDocument, type RdoDocumentData } from "../src/lib/obras/rdo-document";
+import {
+  buildSchedule,
+  moveTargets,
+  scheduleDays,
+  isScheduleDay,
+  SCHEDULE_MAX_DEPTH,
+  type ActivityRecord,
+} from "../src/lib/obras/schedule";
+import ExcelJS from "exceljs";
+import {
+  parseScheduleRows,
+  parseImportDay,
+  parseBrlAmount,
+  projectScheduleRows,
+  xlsxScheduleRows,
+  type ScheduleCell,
+} from "../src/lib/obras/schedule-import";
+import { activitySchema, scheduleRowsSchema } from "../src/lib/validations/obra-activity";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -428,4 +446,320 @@ check("the one-RDO document keeps one sheet and its photo section", () => {
   assert.ok(!html.includes("break-before"));
 });
 
-console.log(`\n${passed} verificações do módulo Obras passaram.`);
+const created = new Date("2026-12-01T12:00:00Z");
+const act = (id: string, parentId: string | null, position: number, extra: Partial<ActivityRecord> = {}): ActivityRecord => ({
+  id,
+  parentId,
+  position,
+  createdAt: created,
+  name: id.toUpperCase(),
+  startDate: null,
+  endDate: null,
+  budget: null,
+  ...extra,
+});
+const dd = (s: string) => new Date(`${s}T00:00:00Z`);
+const dated = (start: string, end: string, budget: number | null = null) => ({ startDate: dd(start), endDate: dd(end), budget });
+const treeA = [
+  act("b", null, 7, dated("2026-12-01", "2026-12-10")),
+  act("a", null, 3),
+  act("a2", "a", 9, dated("2026-12-05", "2026-12-06", 100.1)),
+  act("a1", "a", 2, dated("2026-11-01", "2026-11-30", 200.2)),
+];
+
+check("schedule: the code comes from the order among siblings, never from the stored position", () => {
+  const rows = buildSchedule(treeA, "2026-12-03");
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.code, r.depth]),
+    [["a", "1", 1], ["a1", "1.1", 2], ["a2", "1.2", 2], ["b", "2", 1]],
+  );
+});
+
+check("schedule: a group takes the first start, the last end, the sum of values and late if any leaf is late", () => {
+  const [a] = buildSchedule(treeA, "2026-12-03");
+  assert.deepEqual(
+    [a.kind, a.start, a.end, a.days, a.budget, a.situation, a.height, a.childCount],
+    ["group", "2026-11-01", "2026-12-06", 36, 300.3, "late", 2, 2],
+  );
+});
+
+check("schedule: an activity is late only after its end day; an undated item stays out of the group values", () => {
+  const rows = buildSchedule(
+    [act("g", null, 1), act("x", "g", 1, dated("2026-12-01", "2026-12-03", 50)), act("u", "g", 2)],
+    "2026-12-03",
+  );
+  const by = new Map(rows.map((r) => [r.id, r]));
+  assert.equal(by.get("x")!.situation, "onTime");
+  assert.deepEqual([by.get("u")!.kind, by.get("u")!.situation, by.get("u")!.budget], ["undated", "noDates", null]);
+  const g = by.get("g")!;
+  assert.deepEqual([g.start, g.end, g.budget, g.situation], ["2026-12-01", "2026-12-03", 50, "onTime"]);
+});
+
+check("schedule: an empty group, or one with only undated items, has no dates and asks for them", () => {
+  const rows = buildSchedule([act("g", null, 1), act("h", null, 2), act("u", "h", 1)], "2026-12-03");
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.kind, r.situation]),
+    [["g", "undated", "noDates"], ["h", "group", "noDates"], ["u", "undated", "noDates"]],
+  );
+});
+
+check("schedule: a tie in position falls back to the creation, then to the id", () => {
+  const at = (iso: string) => ({ createdAt: new Date(iso) });
+  const rows = buildSchedule(
+    [act("z", null, 1, at("2026-12-01T10:00:00Z")), act("y", null, 1, at("2026-12-01T09:00:00Z")), act("c", null, 1, at("2026-12-01T10:00:00Z"))],
+    "2026-12-03",
+  );
+  assert.deepEqual(rows.map((r) => r.id), ["y", "c", "z"]);
+});
+
+check("schedule: a cycle or an orphan never loops and never vanishes", () => {
+  const rows = buildSchedule([act("x", "y", 1), act("y", "x", 2), act("o", "missing", 5), act("r", null, 1)], "2026-12-03");
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows.slice(0, 2).map((r) => [r.id, r.code]), [["r", "1"], ["o", "2"]]);
+  assert.deepEqual(new Set(rows.slice(2).map((r) => r.id)), new Set(["x", "y"]));
+});
+
+check("schedule: days count both ends; dates only from 2000 to 2100", () => {
+  assert.equal(scheduleDays("2026-12-01", "2026-12-01"), 1);
+  assert.equal(scheduleDays("2026-11-30", "2026-12-01"), 2);
+  assert.equal(scheduleDays("2028-02-28", "2028-03-01"), 3);
+  assert.ok(isScheduleDay("2000-01-01") && isScheduleDay("2100-12-31"));
+  assert.ok(!isScheduleDay("1999-12-31") && !isScheduleDay("2101-01-01"));
+  assert.ok(!isScheduleDay("0226-12-01") && !isScheduleDay("2026-02-30"));
+});
+
+check("schedule: never into its own subtree nor past 4 levels; into an activity it converts it", () => {
+  // 1 a > 1.1 b > 1.1.1 c (activity); 2 d (activity); 3 e > 3.1 f > 3.1.1 g > 3.1.1.1 h (activity)
+  const rows = buildSchedule(
+    [
+      act("a", null, 1),
+      act("b", "a", 1),
+      act("c", "b", 1, dated("2026-12-01", "2026-12-02")),
+      act("d", null, 2, dated("2026-12-01", "2026-12-02")),
+      act("e", null, 3),
+      act("f", "e", 1),
+      act("g", "f", 1),
+      act("h", "g", 1, dated("2026-12-01", "2026-12-02")),
+    ],
+    "2026-12-03",
+  );
+  const where = (id: string) => moveTargets(rows, id).map((t) => `${t.parentId ?? "root"}${t.converts ? "*" : ""}`);
+  assert.deepEqual(where("a"), ["d*", "e"]); // height 3: only under a first-level item outside its own branch
+  assert.deepEqual(where("c"), ["root", "a", "d*", "e", "f", "g"]); // not b (its parent), not h (5 levels)
+  assert.deepEqual(where("e"), []); // height 4 and already at the root
+  assert.equal(SCHEDULE_MAX_DEPTH, 4);
+});
+
+check("schedule sheet: headers without case or accents, siblings by number, gaps renumbered with the old code kept", () => {
+  const r = parseScheduleRows([
+    [],
+    ["Item", "Descrição", "Data Início", "Término", "Valor Orçado"],
+    ["1", "Fundação", null, null, null],
+    ["1.10", "Estacas", "01/12/2026", "05/12/2026", "1.234,56"],
+    ["1.2", "Sapatas", "2026-12-06", "2026-12-10", 1500],
+    ["3", "Estrutura", "06/12/2026 08:00", "20/12/2026", ""],
+  ]);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(
+    r.items.map((i) => [i.original, i.code, i.group]),
+    [["1", "1", true], ["1.2", "1.1", false], ["1.10", "1.2", false], ["3", "2", false]],
+  );
+  const estacas = r.items.find((i) => i.original === "1.10")!;
+  assert.deepEqual(
+    [estacas.line, estacas.start, estacas.end, estacas.budget, estacas.raw.value],
+    [4, "2026-12-01", "2026-12-05", 1234.56, "1.234,56"],
+  );
+  assert.equal(r.items[3].start, "2026-12-06"); // the hour another system wrote is dropped
+  assert.deepEqual(r.warnings, [{ line: 4, code: "renumbered", count: 3 }]);
+});
+
+check("schedule sheet: the main header name wins over a synonym in another column", () => {
+  const r = parseScheduleRows([["Item", "Código", "Nome", "Início", "Fim"], ["9", "1", "A", "01/12/2026", "02/12/2026"]]);
+  assert.deepEqual(r.items.map((i) => i.key), ["1"]);
+});
+
+check("schedule sheet: dates in text, an Excel serial, never a 2-digit year, only 2000 to 2100", () => {
+  assert.equal(parseImportDay("3/12/2026"), "2026-12-03");
+  assert.equal(parseImportDay("2026-12-03T10:00:00Z"), "2026-12-03");
+  assert.equal(parseImportDay("03/12/2026 14:30:00"), "2026-12-03");
+  assert.equal(parseImportDay(46359), "2026-12-03");
+  assert.equal(parseImportDay("03/12/26"), null);
+  assert.equal(parseImportDay("31/02/2026"), null);
+  assert.equal(parseImportDay("Wed Dec 02 2026 21:00:00 GMT-0300"), null); // what cell.text gives for a date
+  const r = parseScheduleRows([
+    ["código", "nome", "início", "fim"],
+    ["1", "A", "01/01/1999", "02/01/1999"],
+    ["2", "B", 46359, 46360],
+  ]);
+  assert.deepEqual(r.errors, [{ line: 2, code: "dateRange" }]);
+  assert.deepEqual([r.items[1].start, r.items[1].end], ["2026-12-03", "2026-12-04"]);
+});
+
+check("schedule sheet: amounts in reais, read the Brazilian way; 0 counts as no value, as on the screen", () => {
+  assert.equal(parseBrlAmount("1.234,56"), 1234.56);
+  assert.equal(parseBrlAmount("1234,5"), 1234.5);
+  assert.equal(parseBrlAmount("R$ 1.234"), 1234);
+  assert.equal(parseBrlAmount("1.234"), 1234);
+  assert.equal(parseBrlAmount("1234.56"), 1234.56);
+  assert.equal(parseBrlAmount(1500.456), 1500.46);
+  assert.equal(parseBrlAmount("1,234.56"), null); // English format: refused, never misread
+  assert.equal(parseBrlAmount("-3"), null);
+  assert.equal(parseBrlAmount(1e15), null);
+  assert.equal(parseBrlAmount("abc"), null);
+  const zero = parseScheduleRows([
+    ["codigo", "nome", "inicio", "fim", "valor"],
+    ["1", "A", "01/12/2026", "02/12/2026", "0,00"],
+    ["2", "B", "01/12/2026", "02/12/2026", 0],
+  ]);
+  assert.deepEqual(zero.errors, []);
+  assert.deepEqual(zero.items.map((i) => i.budget), [null, null]);
+});
+
+check("schedule sheet: each problem points at its line", () => {
+  const r = parseScheduleRows([
+    ["codigo", "nome", "inicio", "fim", "valor"],
+    ["1", "A", "01/12/2026", "02/12/2026", ""],
+    ["1", "Repetido", "01/12/2026", "02/12/2026", ""],
+    ["1.a", "X", "", "", ""],
+    ["0", "Zero", "", "", ""],
+    ["1.1.1.1.1", "Fundo", "", "", ""],
+    ["5.1", "Sem pai", "01/12/2026", "02/12/2026", ""],
+    ["2", "", "01/12/2026", "02/12/2026", ""],
+    ["3", "x".repeat(161), "01/12/2026", "02/12/2026", ""],
+    ["4", "Sem fim", "01/12/2026", "", ""],
+    ["6", "Invertida", "10/12/2026", "01/12/2026", ""],
+    ["7", "Valor", "01/12/2026", "02/12/2026", "-5"],
+    ["8", "Grupo", "01/12/2026", "02/12/2026", "10"],
+    ["8.1", "Filho", "01/12/2026", "02/12/2026", ""],
+  ]);
+  assert.deepEqual(
+    r.errors.map((e) => [e.line, e.code]),
+    [
+      [3, "codeRepeated"],
+      [4, "codeFormat"],
+      [5, "codeFormat"],
+      [6, "tooDeep"],
+      [7, "parentMissing"],
+      [8, "nameMissing"],
+      [9, "nameLong"],
+      [10, "dateMissing"],
+      [11, "endBeforeStart"],
+      [12, "valueInvalid"],
+    ],
+  );
+  assert.ok(r.warnings.some((w) => w.line === 13 && w.code === "groupFieldsIgnored"));
+});
+
+check("schedule sheet: no header, nothing below it, more than 500 items", () => {
+  assert.deepEqual(parseScheduleRows([["nome", "inicio"], ["A", "01/12/2026"]]).errors, [{ line: 1, code: "header" }]);
+  assert.deepEqual(parseScheduleRows([[], [null, ""]]).errors, [{ line: 1, code: "empty" }]);
+  assert.deepEqual(parseScheduleRows([["codigo", "nome", "inicio", "fim"]]).errors, [{ line: 1, code: "empty" }]);
+  const many = [
+    ["codigo", "nome", "inicio", "fim"],
+    ...Array.from({ length: 501 }, (_, i) => [String(i + 1), "A", "01/12/2026", "02/12/2026"]),
+  ];
+  assert.deepEqual(parseScheduleRows(many).errors, [{ line: 502, code: "tooMany" }]);
+});
+
+check("schedule sheet: only the five columns travel, and the projection reads exactly like the original", () => {
+  // A wide export: 40 columns, the value in the 35th, notes in columns the import does not read.
+  const wide = (cells: Record<number, ScheduleCell>): ScheduleCell[] => Array.from({ length: 40 }, (_, i) => cells[i] ?? null);
+  const header = wide(
+    Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i, `Coluna ${i + 1}`])) as Record<number, ScheduleCell>,
+  );
+  Object.assign(header, { 0: "Responsável", 1: "Item", 2: "Descrição", 5: "Data Início", 9: "Término", 34: "Custo" });
+  const rows: ScheduleCell[][] = [
+    [],
+    header,
+    wide({ 0: "Ana", 1: "1", 2: "Fundação", 20: "obs" }),
+    wide({ 0: "Ana", 1: "1.10", 2: "Estacas", 5: "01/12/2026", 9: "05/12/2026", 34: "1.234,56", 39: "fim" }),
+    wide({}),
+    wide({ 1: "1.2", 2: "Sapatas", 5: 46359, 9: 46360, 34: 1500 }),
+    wide({ 20: "só uma observação" }), // a note alone is not an item, in both readings
+    wide({ 1: "2", 2: "", 5: "01/12/2026", 9: "02/12/2026" }),
+    wide({ 1: "3", 2: "Valor zero", 5: "01/12/2026", 9: "02/12/2026", 34: "0" }),
+    ...Array.from({ length: 5 }, () => wide({ 3: "" })),
+    [],
+  ];
+  const original = parseScheduleRows(rows);
+  assert.deepEqual(original.errors, [{ line: 8, code: "nameMissing" }]);
+  assert.deepEqual(original.warnings, [{ line: 4, code: "renumbered", count: 2 }]);
+  assert.deepEqual(
+    original.items.map((i) => [i.line, i.code, i.budget]),
+    [[3, "1", null], [6, "1.1", 1500], [4, "1.2", 1234.56], [8, "2", null], [9, "3", null]],
+  );
+
+  const projected = projectScheduleRows(rows);
+  assert.equal(projected.length, 9); // the blank lines at the end are cut
+  assert.ok(projected.every((row) => row.length <= 5));
+  assert.deepEqual(projected[0], []);
+  assert.deepEqual(projected[1], ["codigo", "nome", "inicio", "fim", "valor"]);
+  assert.deepEqual(projected[4], []);
+  assert.deepEqual(parseScheduleRows(projected), original);
+
+  for (const other of [[], [[], ["nome", "inicio"], ["A", "01/12/2026"]], [["codigo", "nome", "inicio", "fim"]]] as ScheduleCell[][][]) {
+    assert.deepEqual(parseScheduleRows(projectScheduleRows(other)), parseScheduleRows(other));
+  }
+});
+
+check("schedule item: both dates or none, end not before start, value only with dates; at most 5 cells travel", () => {
+  const valid = (v: unknown) => activitySchema.safeParse(v).success;
+  assert.ok(valid({ name: "A", startDate: "2026-12-01", endDate: "2026-12-01", budget: 10 }));
+  assert.ok(valid({ name: "Grupo" }));
+  assert.ok(valid({ name: "Grupo", startDate: "", endDate: "", budget: null }));
+  assert.ok(!valid({ name: "A", startDate: "2026-12-01" }));
+  assert.ok(!valid({ name: "A", startDate: "2026-12-02", endDate: "2026-12-01" }));
+  assert.ok(!valid({ name: "A", budget: 10 }));
+  assert.ok(!valid({ name: "A", startDate: "1999-12-31", endDate: "2026-12-01" }));
+  assert.ok(!valid({ name: "   " }));
+  assert.ok(!valid({ name: "x".repeat(161) }));
+  assert.ok(scheduleRowsSchema.safeParse([[], ["a", 1, null, "d", "e"]]).success);
+  assert.ok(!scheduleRowsSchema.safeParse([["a", "b", "c", "d", "e", "f"]]).success);
+});
+
+async function checkAsync(name: string, fn: () => Promise<void>): Promise<void> {
+  await fn();
+  passed++;
+  console.log(`  ✓ ${name}`);
+}
+
+async function main() {
+  await checkAsync("schedule sheet: an .xlsx is read by value — a date by its UTC parts, a number stays a number", async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Cronograma");
+    ws.addRow(["Código", "Nome", "Início", "Fim", "Valor"]);
+    ws.addRow([]);
+    ws.addRow([
+      "1",
+      { richText: [{ text: "Funda" }, { text: "ção" }] },
+      new Date(Date.UTC(2026, 11, 3)),
+      { formula: "C3+4", result: new Date(Date.UTC(2026, 11, 7)) },
+      1234.5,
+    ]);
+    // Date cells keep a date format, so exceljs reads them back as Date (the path that must never use cell.text).
+    ws.getCell("C3").numFmt = "dd/mm/yyyy";
+    ws.getCell("D3").numFmt = "dd/mm/yyyy";
+    ws.addRow(["2", "Serial", 46359, 46360, "1.234,56"]);
+    wb.addWorksheet("Outra").addRow(["ignorada"]);
+    const data = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+
+    const rows = await xlsxScheduleRows(ExcelJS, data);
+    assert.deepEqual([rows[2][0], rows[2][1], rows[2][2], rows[2][4]], ["1", "Fundação", "2026-12-03", 1234.5]);
+    const r = parseScheduleRows(rows);
+    assert.deepEqual(r.errors, []);
+    assert.deepEqual(
+      r.items.map((i) => [i.line, i.name, i.start, i.end, i.budget]),
+      [
+        [3, "Fundação", "2026-12-03", "2026-12-07", 1234.5],
+        [4, "Serial", "2026-12-03", "2026-12-04", 1234.56],
+      ],
+    );
+  });
+
+  console.log(`\n${passed} verificações do módulo Obras passaram.`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

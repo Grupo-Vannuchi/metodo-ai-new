@@ -646,6 +646,30 @@ async function main() {
       assert(count === 0, `${label} rows of org A's obra counted with org B filter: 0`);
     }
 
+    // 24) The schedule of an obra (etapa 2 §5) is tenant-scoped.
+    const actA = await prisma.obraActivity.create({
+      data: { organizationId: orgA.id, obraId: obraA.id, position: 1, name: "Fundação" },
+    });
+    await prisma.obraActivity.create({
+      data: {
+        organizationId: orgA.id,
+        obraId: obraA.id,
+        parentId: actA.id,
+        position: 1,
+        name: "Estacas",
+        startDate: new Date("2026-12-01T00:00:00Z"),
+        endDate: new Date("2026-12-05T00:00:00Z"),
+        budget: 10,
+      },
+    });
+    const activitiesB = await prisma.obraActivity.count({ where: { organizationId: orgB.id } });
+    assert(activitiesB === 0, "schedule items scoped to org B exclude org A's");
+    const wrongActivity = await prisma.obraActivity.updateMany({
+      where: { id: actA.id, organizationId: orgB.id },
+      data: { name: "x" },
+    });
+    assert(wrongActivity.count === 0, "editing org A's schedule item with org B filter affects 0 rows");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -672,6 +696,15 @@ async function main() {
       where: { organizationId: { in: created.orgs } },
     });
     await prisma.purchaseOrder.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    // The schedule: one deleteMany of the whole tree passes the RESTRICT parent link; the link is cut first anyway,
+    // as defense (as importSchedule does).
+    await prisma.obraActivity.updateMany({
+      where: { organizationId: { in: created.orgs } },
+      data: { parentId: null },
+    });
+    await prisma.obraActivity.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
     await prisma.obra.deleteMany({

@@ -19,3 +19,11 @@ export const OCCURRENCE_KIND_STYLE: Record<string, string> = {
   ACCIDENT: "bg-red-500/10 text-red-600",
   OTHER: "bg-muted text-muted-foreground",
 };
+
+/**
+ * Pill colors of a schedule line's situation. Only "noDates" shows in the 4a: late and on time need the progress
+ * (spec etapa 2 §1: late = ended before today AND below 100%), so they arrive with it in the 4b.
+ */
+export const SCHEDULE_SITUATION_STYLE: Partial<Record<string, string>> = {
+  noDates: "bg-amber-500/10 text-amber-600",
+};
