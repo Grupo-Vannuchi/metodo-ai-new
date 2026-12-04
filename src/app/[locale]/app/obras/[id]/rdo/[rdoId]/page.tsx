@@ -3,6 +3,7 @@ import { requireOrgContext, hasRole } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { guardArea } from "@/lib/page-guards";
 import { getRdoView, listRdoPhotos, rdoOptions } from "@/lib/queries/rdos";
+import { rdoActivityOptions } from "@/lib/queries/obra-activities";
 import { movesFrom } from "@/lib/obras/rdo-status";
 import { brasiliaDay } from "@/lib/obras/dates";
 import { RdoEditor } from "@/components/obras/rdo-editor";
@@ -27,6 +28,8 @@ export default async function RdoPage({
     rdoOptions(ctx.organizationId, canUseScreen(ctx, "supplies")),
   ]);
   if (!rdo) notFound();
+  // Spec §2: the activities this RDO may point at, with the % before its saved day. Never a value.
+  const activities = await rdoActivityOptions(ctx.organizationId, rdo.obraId, rdo.values.date);
   const isAdmin = hasRole(ctx.role, "ADMIN");
 
   return (
@@ -36,6 +39,7 @@ export default async function RdoPage({
       rdo={rdo}
       photos={photos}
       options={options}
+      activities={activities}
       moves={movesFrom(rdo.status, isAdmin)}
       canDelete={!rdo.submittedAt && (rdo.createdById === ctx.userId || isAdmin)}
       today={brasiliaDay()}

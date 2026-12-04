@@ -227,7 +227,7 @@ export default async function ObraPage({
           ) : null}
         </div>
       ) : tab === "planejamento" ? (
-        <ScheduleView obraId={obra.id} rows={schedule?.rows ?? []} canEdit={isAdmin && open} showBudget={showValue} closed={!open} />
+        <ScheduleView obraId={obra.id} rows={schedule?.rows ?? []} weightsBy={schedule?.weightsBy ?? null} canEdit={isAdmin && open} showBudget={showValue} closed={!open} />
       ) : tab === "rdo" ? (
         <div className="flex flex-col gap-4">
           <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />

@@ -4609,7 +4609,8 @@
         "weather": "Weather",
         "labor": "Labor",
         "equipment": "Equipment",
-        "notes": "Activities and records"
+        "notes": "Activities and records",
+        "progress": "Activity progress"
       },
       "date": "Date",
       "workStart": "Workday start",
@@ -4688,7 +4689,22 @@
         "locked": "This report is no longer a draft. The page was refreshed.",
         "conflict": "Someone changed this report before you. Refresh the page.",
         "duplicate": "This site already has a report for that day.",
-        "unknown": "Could not finish right now. Try again."
+        "unknown": "Could not finish right now. Try again.",
+        "progress_invalid": "Progress line {line} points to an activity that no longer takes progress (it became a group, was deleted or belongs to another site). Replace or remove that line: nothing was saved, and your changes are still kept on this device."
+      },
+      "progress": {
+        "hint": "Pick the schedule activity and enter how far it has come (accumulated %). It only counts once the RDO is approved.",
+        "search": "Search by code or name",
+        "add": "Add activity",
+        "choose": "Add activity…",
+        "suggested": "In progress or late",
+        "others": "Other activities",
+        "percent": "Accumulated %",
+        "previous": "Previously approved: {n}%",
+        "lower": "Lower than before: check it (it counts as a correction).",
+        "unavailable": "This activity no longer takes progress (it became a group, was deleted or belongs to another site). Replace or remove the line.",
+        "max": "Limit of {max} activities per RDO.",
+        "empty": "No activity reported in this RDO."
       }
     },
     "documents": {
@@ -4767,7 +4783,10 @@
       "confirmConvertAction": "Make it a group",
       "confirmDelete": "Delete {code} {name}?",
       "situation": {
-        "noDates": "Set the dates"
+        "noDates": "Set the dates",
+        "late": "Late",
+        "onTime": "On time",
+        "done": "Done"
       },
       "errors": {
         "unauthorized": "You don't have access to construction sites.",
@@ -4778,8 +4797,14 @@
         "limit": "Limit of {max} items per site.",
         "needs_confirm": "Someone changed the schedule just now. Check it and try again.",
         "has_children": "Delete or move the sub-items first.",
-        "unknown": "Something went wrong. Try again."
-      }
+        "unknown": "Something went wrong. Try again.",
+        "has_progress": "Progress was already reported in an RDO: the activity cannot be deleted or become a group, and the schedule cannot be replaced by a spreadsheet."
+      },
+      "pending": "{n}% reported on {day}, awaiting approval",
+      "weightsBudget": "Group % is weighted by the budgeted value.",
+      "weightsDuration": "Group % is weighted by duration (not every activity has a budgeted value).",
+      "importLocked": "Import is off once an RDO has reported progress on this site.",
+      "percentLabel": "{n}%"
     },
     "scheduleImport": {
       "title": "Import spreadsheet",

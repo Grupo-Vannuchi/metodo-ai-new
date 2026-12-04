@@ -11,12 +11,15 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/lib/obras/dates";
 import { RDO_STATUS_STYLE } from "@/components/obras/status-style";
+import { RdoProgress } from "@/components/obras/rdo-progress";
+import type { RdoActivityOption } from "@/lib/obras/progress";
 import {
   RDO_WEATHER,
   toRdoInput,
   type RdoFormValues,
   type RdoLaborRow,
   type RdoEquipmentRow,
+  type RdoProgressRow,
 } from "@/lib/validations/rdo";
 import type { RdoMove } from "@/lib/obras/rdo-status";
 import type { RdoView, RdoOptions } from "@/lib/queries/rdos";
@@ -64,7 +67,11 @@ function clearLocal(rdoId: string) {
     /* nothing to clear */
   }
 }
-const same = (a: RdoFormValues, b: RdoFormValues) => JSON.stringify(a) === JSON.stringify(b);
+/** A copy saved before the progress existed has no `progress`: it keeps the server's lines, never an empty list. */
+function withProgress(copy: LocalCopy | null, server: RdoProgressRow[]): LocalCopy | null {
+  return copy && !Array.isArray(copy.values.progress) ? { ...copy, values: { ...copy.values, progress: server } } : copy;
+}
+const same =(a: RdoFormValues, b: RdoFormValues) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Only complete lines go to the server (a row being typed would make the whole save invalid). */
 function sendable(v: RdoFormValues) {
@@ -90,12 +97,13 @@ const TEXTS = ["activitiesDone", "activitiesStopped", "materialsReceived", "mate
  * The RDO editor, phone first (spec §5). A draft saves by itself: each change waits 1.5 s, one save at a time, always
  * with the version the screen holds; the newest state goes next. The local copy survives a lost signal and is never
  * thrown away on a conflict: saving pauses until the person picks "see the new version", "reapply mine" or "discard
- * mine". Outside DRAFT everything is read only.
+ * mine". Outside DRAFT everything is read only. Progress lines: see RdoProgress.
  */
 export function RdoEditor({
   rdo,
   photos,
   options,
+  activities,
   moves,
   canDelete,
   today,
@@ -103,6 +111,7 @@ export function RdoEditor({
   rdo: RdoView;
   photos: RdoPhoto[];
   options: RdoOptions;
+  activities: RdoActivityOption[];
   moves: RdoMove[];
   canDelete: boolean;
   today: string;
@@ -119,12 +128,15 @@ export function RdoEditor({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [photosBusy, setPhotosBusy] = useState(false);
+  const [badLine, setBadLine] = useState<number | null>(null);
 
   const version = useRef(rdo.version);
   const latest = useRef(rdo.values);
   const dirty = useRef(false);
   const inFlight = useRef(false);
   const paused = useRef(false);
+  const hold = useRef(false);
+  const edits = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function schedule(ms = SAVE_DELAY_MS) {
@@ -143,8 +155,10 @@ export function RdoEditor({
     setSaveState("saving");
     let retry = false;
     try {
+      const sent = edits.current;
       const r = await saveRdo(rdo.id, version.current, sendable(latest.current));
       if (r.ok) {
+        setBadLine(null);
         version.current = r.version;
         if (dirty.current) writeLocal(rdo.id, { base: r.version, values: latest.current });
         else {
@@ -162,9 +176,13 @@ export function RdoEditor({
         setMessage(t(`error.${r.error}`));
         router.refresh();
       } else {
+        // Only "unknown" may pass by itself: any other refusal waits for the next change instead of a request every
+        // 1.5 s (a change made while this was on its way still goes).
         dirty.current = true;
+        hold.current = r.error !== "unknown" && edits.current === sent;
+        setBadLine(r.error === "progress_invalid" ? (r.line ?? null) : null);
         setSaveState("error");
-        setMessage(t(`error.${r.error}`));
+        setMessage(t(`error.${r.error}`, { line: r.line ?? 0 }));
       }
     } catch {
       // No signal: the copy is on this device; try again later and when the signal comes back.
@@ -173,12 +191,15 @@ export function RdoEditor({
       setSaveState("offline");
     } finally {
       inFlight.current = false;
-      if (!paused.current && dirty.current) schedule(retry ? RETRY_MS : SAVE_DELAY_MS);
+      if (!paused.current && !hold.current && dirty.current) schedule(retry ? RETRY_MS : SAVE_DELAY_MS);
     }
   }
 
   function update(patch: Partial<RdoFormValues>) {
     if (!editable) return;
+    edits.current++;
+    hold.current = false;
+    setBadLine(null);
     const next = { ...latest.current, ...patch };
     latest.current = next;
     setValues(next);
@@ -199,7 +220,7 @@ export function RdoEditor({
   useEffect(() => {
     if (!editable) return;
     const restore = () => {
-      const local = readLocal(rdo.id);
+      const local = withProgress(readLocal(rdo.id), rdo.values.progress);
       if (!local) return;
       if (same(local.values, rdo.values)) {
         clearLocal(rdo.id);
@@ -234,7 +255,7 @@ export function RdoEditor({
   // Back online → send; leaving with unsent changes → the browser asks.
   useEffect(() => {
     const online = () => {
-      if (dirty.current && !paused.current) void flush();
+      if (dirty.current && !paused.current && !hold.current) void flush();
     };
     const leave = (e: BeforeUnloadEvent) => {
       if (dirty.current || inFlight.current) e.preventDefault();
@@ -302,6 +323,7 @@ export function RdoEditor({
     }
     const ok = await confirm({ description: t("copy.confirm", { day: formatDay(r.day) }), confirmLabel: t("copy.button") });
     if (!ok) return;
+    // Labor and equipment only (spec §2: never the progress).
     update({ labor: r.labor, equipment: r.equipment });
   }
 
@@ -321,7 +343,8 @@ export function RdoEditor({
       if (m === "submit") {
         await flush();
         if (inFlight.current || dirty.current || paused.current) {
-          setMessage(t("saveFirst"));
+          // A refusal (hold) already says what to fix; otherwise a save is still on its way.
+          if (!hold.current) setMessage(t("saveFirst"));
           return;
         }
       }
@@ -360,6 +383,10 @@ export function RdoEditor({
     update({ labor: values.labor.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const setEquipment = (i: number, patch: Partial<RdoEquipmentRow>) =>
     update({ equipment: values.equipment.map((e, j) => (j === i ? { ...e, ...patch } : e)) });
+  const progressName = (id: string) => {
+    const o = activities.find((a) => a.id === id) ?? rdo.progress.find((l) => l.activityId === id);
+    return o ? `${o.code} ${o.name}` : "—";
+  };
   const yesNo = (b: boolean | null) => (b === true ? "yes" : b === false ? "no" : "");
   const laborTotal = values.labor.reduce((s, l) => s + (l.role.trim() ? l.quantity : 0), 0);
   const moveIcon = { submit: Send, approve: CheckCircle2, return: Undo2, reopen: RotateCcw } as const;
@@ -422,6 +449,7 @@ export function RdoEditor({
               {TEXTS.map((f) => (stale.values[f] ? `${t(`text.${f}`)}:\n${stale.values[f]}\n\n` : "")).join("")}
               {stale.values.labor.map((l) => `${l.quantity} × ${l.role}${l.companyName ? ` (${l.companyName})` : ""}\n`).join("")}
               {stale.values.equipment.map((e) => `${e.quantity} × ${e.name}${e.hours != null ? ` · ${e.hours} h` : ""}\n`).join("")}
+              {stale.values.progress.map((p) => `${progressName(p.activityId)} · ${p.percent}%\n`).join("")}
             </pre>
           </details>
         </div>
@@ -676,6 +704,17 @@ export function RdoEditor({
           ) : null}
         </div>
       </fieldset>
+
+      {activities.length > 0 || values.progress.length > 0 ? (
+        <RdoProgress
+          lines={values.progress}
+          options={activities}
+          labels={rdo.progress}
+          editable={editable}
+          badLine={badLine}
+          onChange={(progress) => update({ progress })}
+        />
+      ) : null}
 
       <fieldset className="rounded-xl border border-border bg-card p-4" disabled={!editable}>
         <legend className="px-1 text-sm font-medium">{t("section.notes")}</legend>
