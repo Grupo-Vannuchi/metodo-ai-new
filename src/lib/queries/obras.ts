@@ -5,6 +5,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { companyOptions } from "@/lib/queries/companies";
 import { contactOptions } from "@/lib/queries/contacts";
 import type { ObraStatusFilter } from "@/lib/validations/obra";
+import { PURCHASE_OPEN_STATUSES } from "@/lib/supplies/purchase-status";
 
 export type ObraRow = {
   id: string;
@@ -233,7 +234,7 @@ export async function obraLinkNumbers(
           .aggregate({
             // Open purchases NOT yet posted to Finance (financeEntryId is set once posted): a posted one is counted in
             // "a pagar" only, so the cards add up without counting anything twice.
-            where: { obraId, status: { in: ["DRAFT", "APPROVED", "ORDERED", "PARTIAL"] }, financeEntryId: null },
+            where: { obraId, status: { in: PURCHASE_OPEN_STATUSES }, financeEntryId: null },
             _count: true,
             _sum: { total: true },
           })

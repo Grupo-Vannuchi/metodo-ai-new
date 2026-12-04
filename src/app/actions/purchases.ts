@@ -9,12 +9,26 @@ import { canUseScreen } from "@/lib/access";
 import { tenantDb, type TenantDb } from "@/lib/tenant-db";
 import { purchaseOrderSchema, receiveSchema, type PurchaseOrderInput } from "@/lib/validations/purchase";
 import { editedValue, ownRef } from "@/lib/queries/org-refs";
+import { transition } from "@/lib/status/transition";
+import { getApprovalPolicy, supplyMembers, type SupplyMember } from "@/lib/queries/purchase-approvals";
+import { approvalDecision, approversToNotify, type ApprovalPolicyRule } from "@/lib/supplies/approval";
+import {
+  PURCHASE_CANCELABLE_STATUSES,
+  PURCHASE_PENDING_STATUSES,
+  PURCHASE_POSTABLE_STATUSES,
+  PURCHASE_RECEIVABLE_STATUSES,
+} from "@/lib/supplies/purchase-status";
 
 const money = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
-export type PurchaseResult =
-  | { ok: true; id: string }
-  | { ok: false; error: "unauthorized" | "invalid" | "unknown" | "state" | "nothing" };
+type PurchaseError = "unauthorized" | "invalid" | "unknown" | "state" | "nothing" | "conflict" | "forbidden";
+export type PurchaseResult = { ok: true; id: string } | { ok: false; error: PurchaseError };
+const fail = (error: PurchaseError): PurchaseResult => ({ ok: false, error });
+
+function revalidatePurchase(id: string) {
+  revalidatePath("/app/supplies/purchases");
+  revalidatePath(`/app/supplies/purchases/${id}`);
+}
 
 const s = (v?: string) => (v && v.trim() ? v.trim() : null);
 
@@ -74,9 +88,9 @@ async function nextCode(db: TenantDb): Promise<string> {
 
 export async function createPurchaseOrder(input: unknown): Promise<PurchaseResult> {
   const ctx = await getOrgContext();
-  if (!ctx || !canUseScreen(ctx, "supplies")) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "supplies")) return fail("unauthorized");
   const parsed = purchaseOrderSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "invalid" };
+  if (!parsed.success) return fail("invalid");
   const d = parsed.data;
 
   try {
@@ -111,93 +125,235 @@ export async function createPurchaseOrder(input: unknown): Promise<PurchaseResul
     return { ok: true, id: po.id };
   } catch (e) {
     console.error("createPurchaseOrder failed", e);
-    return { ok: false, error: "unknown" };
+    return fail("unknown");
   }
 }
 
-export async function updatePurchaseOrder(id: string, input: unknown): Promise<PurchaseResult> {
+/**
+ * Edit a draft (etapa 3 §3): the version the person saw goes with it. The header update is conditioned on DRAFT +
+ * that version and adds 1, and only then are the lines swapped, in the same transaction: an edit racing a submission
+ * either lands before it (the submission then gets `conflict`) or gets `conflict` itself. Never lines changed on a
+ * purchase already sent.
+ */
+export async function updatePurchaseOrder(id: string, input: unknown, version: number): Promise<PurchaseResult> {
   const ctx = await getOrgContext();
-  if (!ctx || !canUseScreen(ctx, "supplies")) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "supplies")) return fail("unauthorized");
   const parsed = purchaseOrderSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "invalid" };
+  if (!parsed.success || !Number.isInteger(version)) return fail("invalid");
   const d = parsed.data;
+  const org = ctx.organizationId;
 
   try {
-    const db = tenantDb(ctx.organizationId);
-    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { id: true, status: true, obraId: true } });
-    if (!po) return { ok: false, error: "unknown" };
-    if (po.status !== "DRAFT") return { ok: false, error: "state" };
+    const db = tenantDb(org);
+    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { status: true, obraId: true, version: true } });
+    if (!po) return fail("unknown");
+    if (po.status !== "DRAFT") return fail("state");
+    if (po.version !== version) return fail("conflict");
     // Absent (or no Obras screen) keeps the obra; "" clears it; another id is checked against the company.
-    const obraId = await editedValue(
-      ctx.organizationId,
-      "obra",
-      canUseScreen(ctx, "obras") && sentObra(input),
-      d.obraId,
-      po.obraId,
-    );
+    const obraId = await editedValue(org, "obra", canUseScreen(ctx, "obras") && sentObra(input), d.obraId, po.obraId);
 
     const [supplierId, warehouseId, validItems] = await Promise.all([
       validSupplier(db, d.supplierId),
       validWarehouse(db, d.warehouseId),
       validItemIds(db, d.items.map((i) => i.itemId ?? "")),
     ]);
-    const rows = lineRows(ctx.organizationId, d, validItems);
+    const rows = lineRows(org, d, validItems);
 
-    await db.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id } });
-    await db.purchaseOrder.updateMany({
-      where: { id },
-      data: {
-        supplierId,
-        warehouseId,
-        expectedAt: d.expectedAt ?? null,
-        notes: s(d.notes),
-        obraId,
-        total: orderTotal(rows),
-      },
+    const done = await db.$transaction(async (tx) => {
+      const head = await tx.purchaseOrder.updateMany({
+        where: { id, organizationId: org, status: "DRAFT", version },
+        data: {
+          supplierId,
+          warehouseId,
+          expectedAt: d.expectedAt ?? null,
+          notes: s(d.notes),
+          obraId,
+          total: orderTotal(rows),
+          version: { increment: 1 },
+        },
+      });
+      if (head.count === 0) return false;
+      await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id, organizationId: org } });
+      await tx.purchaseOrderItem.createMany({ data: rows.map((r) => ({ ...r, purchaseOrderId: id })) });
+      return true;
     });
-    await db.purchaseOrderItem.createMany({ data: rows.map((r) => ({ ...r, purchaseOrderId: id })) });
-    revalidatePath("/app/supplies/purchases");
-    revalidatePath(`/app/supplies/purchases/${id}`);
+    if (!done) return fail("conflict");
+    revalidatePurchase(id);
     return { ok: true, id };
   } catch (e) {
     console.error("updatePurchaseOrder failed", e);
-    return { ok: false, error: "unknown" };
+    return fail("unknown");
   }
 }
 
-const TRANSITIONS: Record<string, { from: string[]; to: string }> = {
-  approve: { from: ["DRAFT"], to: "APPROVED" },
-  order: { from: ["APPROVED"], to: "ORDERED" },
-  cancel: { from: ["DRAFT", "APPROVED", "ORDERED", "PARTIAL"], to: "CANCELED" },
-};
+type PurchaseMove = "submit" | "approve" | "return" | "order" | "cancel";
 
-export async function setPurchaseOrderStatus(id: string, action: string): Promise<PurchaseResult> {
+/**
+ * Notices (etapa 3 §3): submitted → the managers (no valid manager: the board; no policy: OWNER and ADMIN); sent on
+ * to the board → the board; approved or returned → who submitted it (the last move to PENDING_MANAGER). Only members
+ * with the supplies screen (they open the link), never the person who acted. A failure here never undoes the move.
+ */
+async function notifyPurchaseMove(
+  db: TenantDb,
+  org: string,
+  n: {
+    m: PurchaseMove;
+    to: PurchaseOrderStatus;
+    id: string;
+    code: string | null;
+    actor: { id: string; name: string };
+    reason: string;
+    policy: ApprovalPolicyRule | null;
+    members: SupplyMember[];
+  },
+) {
+  try {
+    let users: string[] = [];
+    let type: string | null = null;
+    if (n.m === "submit") {
+      users = approversToNotify(n.policy, n.members, "PENDING_MANAGER");
+      type = "PURCHASE_SUBMITTED";
+    } else if (n.m === "approve" && n.to === "PENDING_DIRECTOR") {
+      users = approversToNotify(n.policy, n.members, "PENDING_DIRECTOR");
+      type = "PURCHASE_TO_DIRECTOR";
+    } else if (n.m === "approve" || n.m === "return") {
+      const sent = await db.statusTransition.findFirst({
+        where: { entity: "PurchaseOrder", entityId: n.id, to: "PENDING_MANAGER" },
+        orderBy: { createdAt: "desc" },
+        select: { userId: true },
+      });
+      const eligible = new Set(n.members.map((x) => x.userId));
+      users = sent?.userId && eligible.has(sent.userId) ? [sent.userId] : [];
+      type = n.m === "approve" ? "PURCHASE_APPROVED" : "PURCHASE_RETURNED";
+    }
+    users = [...new Set(users)].filter((u) => u !== n.actor.id);
+    if (!type || users.length === 0) return;
+    const kind = type;
+    await db.notification.createMany({
+      data: users.map((userId) => ({
+        organizationId: org,
+        userId,
+        type: kind,
+        data: { actor: n.actor.name, title: n.code ? `OC ${n.code}` : "OC", ...(n.reason ? { name: n.reason } : {}) },
+        link: `/app/supplies/purchases/${n.id}`,
+      })),
+    });
+  } catch (error) {
+    console.error("[purchases] notify failed", error);
+  }
+}
+
+/**
+ * Every status change of a purchase goes through transition() (etapa 3 §3), with the version the person saw. Approve
+ * and return ask approvalDecision() with the policy and the members of this moment; the limit is checked against the
+ * stored total, which the version pins.
+ */
+async function move(id: string, m: PurchaseMove, version: number, note: unknown = ""): Promise<PurchaseResult> {
   const ctx = await getOrgContext();
-  if (!ctx || !canUseScreen(ctx, "supplies")) return { ok: false, error: "unauthorized" };
-  const rule = TRANSITIONS[action];
-  if (!rule) return { ok: false, error: "invalid" };
+  if (!ctx || !canUseScreen(ctx, "supplies")) return fail("unauthorized");
+  if (!Number.isInteger(version)) return fail("invalid");
+  const reason = typeof note === "string" ? note.trim() : "";
+  if (m === "return" && (reason.length < 3 || reason.length > 1000)) return fail("invalid");
+  const org = ctx.organizationId;
+  const db = tenantDb(org);
 
   try {
-    const db = tenantDb(ctx.organizationId);
-    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { status: true } });
-    if (!po) return { ok: false, error: "unknown" };
-    if (!rule.from.includes(po.status)) return { ok: false, error: "state" };
+    const po = await db.purchaseOrder.findFirst({
+      where: { id },
+      select: {
+        status: true,
+        version: true,
+        total: true,
+        code: true,
+        _count: { select: { items: { where: { organizationId: org } } } },
+      },
+    });
+    if (!po) return fail("unknown");
+    if (po.version !== version) return fail("conflict");
+    const from = po.status;
+    const total = Number(po.total);
+    const usesPolicy = m === "submit" || m === "approve" || m === "return";
+    const [policy, members] = usesPolicy
+      ? await Promise.all([getApprovalPolicy(org), supplyMembers(org)])
+      : [null, [] as SupplyMember[]];
 
-    const data: Prisma.PurchaseOrderUpdateManyMutationInput = { status: rule.to as PurchaseOrderStatus };
-    if (rule.to === "APPROVED") {
-      data.approvedAt = new Date();
-      data.approvedById = ctx.userId;
-    } else if (rule.to === "ORDERED") {
-      data.orderedAt = new Date();
+    let to: PurchaseOrderStatus;
+    let data: Prisma.PurchaseOrderUpdateManyMutationInput = {};
+    let snapshot: Prisma.InputJsonValue | undefined;
+    if (m === "submit") {
+      if (from !== "DRAFT") return fail("state");
+      // Nothing to approve: no lines, or a total of 0 (an approved purchase never changes price; the 5b creates them
+      // at 0 from a request). Parecer do auditor sobre a789ace, nit a.
+      if (po._count.items === 0 || total <= 0) return fail("nothing");
+      to = "PENDING_MANAGER";
+    } else if (m === "approve" || m === "return") {
+      if (!PURCHASE_PENDING_STATUSES.includes(from)) return fail("state");
+      const decision = approvalDecision(policy, members, ctx.userId, from, total);
+      if (!decision.can) return fail("forbidden");
+      if (m === "return") {
+        to = "DRAFT";
+      } else {
+        to = decision.to;
+        snapshot = { as: decision.as, total, limit: policy?.limit ?? null };
+        if (to === "APPROVED") data = { approvedAt: new Date(), approvedById: ctx.userId };
+      }
+    } else if (m === "order") {
+      if (from !== "APPROVED") return fail("state");
+      to = "ORDERED";
+      data = { orderedAt: new Date() };
+    } else {
+      if (!PURCHASE_CANCELABLE_STATUSES.includes(from)) return fail("state");
+      to = "CANCELED";
     }
-    await db.purchaseOrder.updateMany({ where: { id }, data });
-    revalidatePath("/app/supplies/purchases");
-    revalidatePath(`/app/supplies/purchases/${id}`);
+
+    const done = await db.$transaction((tx) =>
+      transition(tx, {
+        organizationId: org,
+        entity: "PurchaseOrder",
+        id,
+        from,
+        to,
+        userId: ctx.userId,
+        note: m === "return" ? reason : null,
+        snapshot,
+        version,
+        data,
+      }),
+    );
+    if (!done) return fail("conflict");
+
+    await notifyPurchaseMove(db, org, {
+      m,
+      to,
+      id,
+      code: po.code,
+      actor: { id: ctx.userId, name: ctx.user.name },
+      reason: m === "return" ? reason : "",
+      policy,
+      members,
+    });
+    revalidatePurchase(id);
     return { ok: true, id };
   } catch (e) {
-    console.error("setPurchaseOrderStatus failed", e);
-    return { ok: false, error: "unknown" };
+    console.error(`[purchases] ${m} failed`, e);
+    return fail("unknown");
   }
+}
+
+export async function submitPurchaseOrder(id: string, version: number): Promise<PurchaseResult> {
+  return move(id, "submit", version);
+}
+export async function approvePurchaseOrder(id: string, version: number): Promise<PurchaseResult> {
+  return move(id, "approve", version);
+}
+export async function returnPurchaseOrder(id: string, version: number, note: string): Promise<PurchaseResult> {
+  return move(id, "return", version, note);
+}
+export async function orderPurchaseOrder(id: string, version: number): Promise<PurchaseResult> {
+  return move(id, "order", version);
+}
+export async function cancelPurchaseOrder(id: string, version: number): Promise<PurchaseResult> {
+  return move(id, "cancel", version);
 }
 
 /**
@@ -205,19 +361,24 @@ export async function setPurchaseOrderStatus(id: string, action: string): Promis
  * the remaining (ordered − already received). Lines linked to a stock-controlled
  * item post a StockMovement IN into the order's warehouse and refresh the item's
  * last cost; free lines just record the receipt. Status becomes RECEIVED when all
- * lines are complete, otherwise PARTIAL.
+ * lines are complete, otherwise PARTIAL. With the version the person saw (etapa 3 §3).
  */
-export async function receivePurchaseOrder(id: string, input: unknown): Promise<PurchaseResult> {
+export async function receivePurchaseOrder(id: string, input: unknown, version: number): Promise<PurchaseResult> {
   const ctx = await getOrgContext();
-  if (!ctx || !canUseScreen(ctx, "supplies")) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "supplies")) return fail("unauthorized");
   const parsed = receiveSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "invalid" };
+  if (!parsed.success || !Number.isInteger(version)) return fail("invalid");
+  const org = ctx.organizationId;
 
   try {
-    const db = tenantDb(ctx.organizationId);
-    const po = await db.purchaseOrder.findFirst({ where: { id }, include: { items: true } });
-    if (!po) return { ok: false, error: "unknown" };
-    if (!["APPROVED", "ORDERED", "PARTIAL"].includes(po.status)) return { ok: false, error: "state" };
+    const db = tenantDb(org);
+    const po = await db.purchaseOrder.findFirst({
+      where: { id },
+      include: { items: { where: { organizationId: org } } },
+    });
+    if (!po) return fail("unknown");
+    if (!PURCHASE_RECEIVABLE_STATUSES.includes(po.status)) return fail("state");
+    if (po.version !== version) return fail("conflict");
 
     const byId = new Map(po.items.map((i) => [i.id, i]));
     const itemIds = po.items.map((i) => i.itemId).filter(Boolean) as string[];
@@ -250,7 +411,7 @@ export async function receivePurchaseOrder(id: string, input: unknown): Promise<
       lineUpdates.push({ lineId, newReceived: Number(line.receivedQty) + actual });
       if (line.itemId && controls.get(line.itemId)) {
         movements.push({
-          organizationId: ctx.organizationId,
+          organizationId: org,
           itemId: line.itemId,
           warehouseId: po.warehouseId,
           type: "IN",
@@ -264,15 +425,7 @@ export async function receivePurchaseOrder(id: string, input: unknown): Promise<
       }
     }
 
-    if (!lineUpdates.length) return { ok: false, error: "nothing" };
-
-    if (movements.length) await db.stockMovement.createMany({ data: movements });
-    for (const u of lineUpdates) {
-      await db.purchaseOrderItem.updateMany({ where: { id: u.lineId }, data: { receivedQty: u.newReceived } });
-    }
-    for (const c of costUpdates) {
-      await db.supplyItem.updateMany({ where: { id: c.itemId }, data: { lastCost: c.cost } });
-    }
+    if (!lineUpdates.length) return fail("nothing");
 
     const fresh = po.items.map((i) => {
       const u = lineUpdates.find((x) => x.lineId === i.id);
@@ -280,31 +433,60 @@ export async function receivePurchaseOrder(id: string, input: unknown): Promise<
     });
     const allReceived = fresh.every((f) => f.r >= f.q);
     const anyReceived = fresh.some((f) => f.r > 0);
-    const status = allReceived ? "RECEIVED" : anyReceived ? "PARTIAL" : po.status;
+    const status: PurchaseOrderStatus = allReceived ? "RECEIVED" : anyReceived ? "PARTIAL" : po.status;
 
-    await db.purchaseOrder.updateMany({
-      where: { id },
-      data: { status, receivedAt: allReceived ? new Date() : po.receivedAt },
+    // The lines above were computed from the version read; the first statement takes the row only if it is still that
+    // version (and adds 1). A second receipt with the same version waits on the row, then finds version + 1 → conflict:
+    // stock never gets the same goods twice (etapa 3 §3, ajuste 2).
+    const done = await db.$transaction(async (tx) => {
+      const head = await tx.purchaseOrder.updateMany({
+        where: { id, organizationId: org, status: po.status, version },
+        data: { status, receivedAt: allReceived ? new Date() : po.receivedAt, version: { increment: 1 } },
+      });
+      if (head.count === 0) return false;
+      if (movements.length) await tx.stockMovement.createMany({ data: movements });
+      for (const u of lineUpdates) {
+        await tx.purchaseOrderItem.updateMany({
+          where: { id: u.lineId, organizationId: org },
+          data: { receivedQty: u.newReceived },
+        });
+      }
+      for (const c of costUpdates) {
+        await tx.supplyItem.updateMany({ where: { id: c.itemId, organizationId: org }, data: { lastCost: c.cost } });
+      }
+      if (status !== po.status) {
+        await tx.statusTransition.create({
+          data: {
+            organizationId: org,
+            entity: "PurchaseOrder",
+            entityId: id,
+            from: po.status,
+            to: status,
+            userId: ctx.userId,
+          },
+        });
+      }
+      return true;
     });
-    revalidatePath("/app/supplies/purchases");
-    revalidatePath(`/app/supplies/purchases/${id}`);
+    if (!done) return fail("conflict");
+    revalidatePurchase(id);
     revalidatePath("/app/supplies/stock");
     return { ok: true, id };
   } catch (e) {
     console.error("receivePurchaseOrder failed", e);
-    return { ok: false, error: "unknown" };
+    return fail("unknown");
   }
 }
 
 /**
- * Post the order to the finance ledger as a payable (EXPENSE / PENDING), once.
- * Mirrors the payroll→finance bridge: raw prisma with explicit org, the created
- * entry's id is stored back on the order so it can't be posted twice. Only
- * committed orders (approved onward, not canceled) with a positive total qualify.
+ * Post the order to the finance ledger as a payable (EXPENSE / PENDING), once. Raw prisma with the company explicit
+ * (it crosses into Finance). The transaction starts by taking the purchase only if it still has the version seen, no
+ * entry yet and a postable status (and adds 1), so two clicks never create two entries (etapa 3 §3, ajuste 2).
  */
-export async function postPurchaseToFinance(id: string): Promise<PurchaseResult> {
+export async function postPurchaseToFinance(id: string, version: number): Promise<PurchaseResult> {
   const ctx = await getOrgContext();
-  if (!ctx || !canUseScreen(ctx, "supplies")) return { ok: false, error: "unauthorized" };
+  if (!ctx || !canUseScreen(ctx, "supplies")) return fail("unauthorized");
+  if (!Number.isInteger(version)) return fail("invalid");
   const org = ctx.organizationId;
 
   try {
@@ -319,14 +501,15 @@ export async function postPurchaseToFinance(id: string): Promise<PurchaseResult>
         expectedAt: true,
         financeEntryId: true,
         obraId: true,
+        version: true,
       },
     });
-    if (!po) return { ok: false, error: "unknown" };
-    if (po.financeEntryId) return { ok: false, error: "state" };
-    if (!["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"].includes(po.status)) return { ok: false, error: "state" };
+    if (!po) return fail("unknown");
+    if (po.financeEntryId || !PURCHASE_POSTABLE_STATUSES.includes(po.status)) return fail("state");
+    if (po.version !== version) return fail("conflict");
     const amount = money(Number(po.total));
-    if (amount <= 0) return { ok: false, error: "nothing" };
-    if (!(await orgHasFeature(org, "finance"))) return { ok: false, error: "unknown" };
+    if (amount <= 0) return fail("nothing");
+    if (!(await orgHasFeature(org, "finance"))) return fail("unknown");
 
     const supplier = po.supplierId
       ? await prisma.supplier.findFirst({ where: { id: po.supplierId, organizationId: org }, select: { name: true } })
@@ -334,7 +517,18 @@ export async function postPurchaseToFinance(id: string): Promise<PurchaseResult>
     const label = po.code ? `Compra OC ${po.code}` : "Compra";
     const description = supplier?.name ? `${label} — ${supplier.name}` : label;
 
-    await prisma.$transaction(async (tx) => {
+    const done = await prisma.$transaction(async (tx) => {
+      const head = await tx.purchaseOrder.updateMany({
+        where: {
+          id: po.id,
+          organizationId: org,
+          version,
+          financeEntryId: null,
+          status: { in: PURCHASE_POSTABLE_STATUSES },
+        },
+        data: { version: { increment: 1 } },
+      });
+      if (head.count === 0) return false;
       const entry = await tx.financeEntry.create({
         data: {
           organizationId: org,
@@ -354,27 +548,28 @@ export async function postPurchaseToFinance(id: string): Promise<PurchaseResult>
         where: { id: po.id, organizationId: org },
         data: { financeEntryId: entry.id },
       });
+      return true;
     });
+    if (!done) return fail("conflict");
 
-    revalidatePath("/app/supplies/purchases");
-    revalidatePath(`/app/supplies/purchases/${id}`);
+    revalidatePurchase(id);
     revalidatePath("/app/finance/entries");
     return { ok: true, id };
   } catch (e) {
     console.error("postPurchaseToFinance failed", e);
-    return { ok: false, error: "unknown" };
+    return fail("unknown");
   }
 }
 
+/** Delete a draft or a canceled purchase. One conditional statement: racing a submission, only one of the two wins. */
 export async function deletePurchaseOrder(id: string): Promise<{ ok: boolean }> {
   const ctx = await getOrgContext();
   if (!ctx || !canUseScreen(ctx, "supplies")) return { ok: false };
   try {
-    const db = tenantDb(ctx.organizationId);
-    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { status: true } });
-    if (!po) return { ok: false };
-    if (!["DRAFT", "CANCELED"].includes(po.status)) return { ok: false };
-    await db.purchaseOrder.deleteMany({ where: { id } });
+    const res = await tenantDb(ctx.organizationId).purchaseOrder.deleteMany({
+      where: { id, status: { in: ["DRAFT", "CANCELED"] } },
+    });
+    if (res.count === 0) return { ok: false };
     revalidatePath("/app/supplies/purchases");
     return { ok: true };
   } catch (e) {

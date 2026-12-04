@@ -84,6 +84,7 @@ export const TENANT_MODELS = new Set<string>([
   "StockReservation",
   "PurchaseOrder",
   "PurchaseOrderItem",
+  "PurchaseApprovalPolicy",
   "Asset",
   "MaintenanceEvent",
   "ServiceTicket",

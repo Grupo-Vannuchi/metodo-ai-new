@@ -223,7 +223,9 @@ para gestores), as metas e o catálogo (`goals.ts` e `product-services.ts`, tela
 no CRM), as Conexões (`connections.ts`, tela `connections`, além do `canManageConnection`) e o WhatsApp pela
 Evolution (`evolution.ts`, telas `inbox` ou `connections`, porque se conecta nas duas, além do `ownsConnection`), as
 automações (`automations.ts`, tela `crm`, como a página) e o Baixador (`downloader.ts`, tela `downloader`; antes,
-só o módulo).
+só o módulo). Desde a etapa 3 de Obras (PR 5a), a compra passa por aprovação: a regra fica em
+[src/lib/supplies/approval.ts](../../src/lib/supplies/approval.ts) (função pura) e a configuração em
+`/app/supplies/approvals` (todos com a tela `supplies` veem; só OWNER/ADMIN editam, `forbidden` para os demais).
 
 **Ficam sem tela, de propósito**, as actions do próprio usuário ou públicas: `account`, `address`, `auth`,
 `auth-recovery`, `email-change`, `email-unsubscribe`, `unsubscribe`, `profile`, `notifications` e `hub`; o
@@ -370,6 +372,25 @@ chave é resolvida no servidor e passada por prop:
 
 Herança: a compra lançada no Financeiro leva a obra para o lançamento, e a próxima ocorrência de uma tarefa recorrente
 copia a obra. O assistente, as automações e o agente de WhatsApp não conhecem obra.
+
+**Aprovação de compra** ([src/app/actions/purchases.ts](../../src/app/actions/purchases.ts)). O rascunho é enviado
+(`PENDING_MANAGER`) por quem tem a tela `supplies`.
+
+- **Sem configuração**, OWNER e ADMIN aprovam qualquer valor, numa aprovação só.
+- **Com configuração**, o gestor aprova até o limite (inclusive). Acima dele, a compra vai para `PENDING_DIRECTOR`,
+  e a diretoria (os escolhidos e o dono, sempre) aprova de qualquer um dos dois pendentes.
+- **Devolver** (com motivo) volta ao rascunho e é de quem pode aprovar aquele passo.
+- **Quem aprova** é decidido por `approvalDecision`, só entre os membros com a tela `supplies`: quem saiu ou perdeu
+  a tela é ignorado. A página usa essa função para mostrar o botão, e a action decide de novo.
+- **Versão:** toda mudança leva a versão vista e passa pelo `transition()`. Editar, receber e lançar no Financeiro
+  também levam a versão, numa transação condicional. Com outra versão, a resposta é `conflict`.
+- **Avisos:** enviada → gestores (sem gestor válido, a diretoria); para a diretoria → diretoria; aprovada ou
+  devolvida → quem enviou. Nunca para quem agiu.
+- **Limite mudado depois do envio:** vale o limite do momento de cada aprovação. Uma compra que já foi para
+  `PENDING_DIRECTOR` continua com a diretoria mesmo que o limite suba depois (o gestor não age nesse status).
+- **Envio:** só com linhas e total maior que zero (`nothing`).
+- **Compras em aberto:** quem conta usa `PURCHASE_OPEN_STATUSES`
+  ([src/lib/supplies/purchase-status.ts](../../src/lib/supplies/purchase-status.ts)). Os pendentes entram ali.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca

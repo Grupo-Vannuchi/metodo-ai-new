@@ -376,8 +376,13 @@ anos), o histórico do aprovado (o enviado nunca conta; o do próprio dia conta)
 realizado, a curva financeira (o medido pelo valor, nunca pelo peso), o pago (o último ponto soma todos), o "hoje" da
 obra encerrada (nunca depois de hoje) e a curva sem R$. Do dia do pagamento (`paymentDay`): meia-noite UTC é a data
 gravada; qualquer outro instante, o dia de Brasília. Dos números do Geral: previsto × realizado, as atrasadas e a
-programação da semana (a faixa que cruza a semana, nas duas pontas).
-Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`, `src/lib/validations/obra.ts`,
+programação da semana (a faixa que cruza a semana, nas duas pontas). Da aprovação de compra
+([src/lib/supplies/approval.ts](../../src/lib/supplies/approval.ts)): sem configuração (OWNER/ADMIN, de uma vez);
+o gestor até o limite, no limite exato e acima dele, comparando em centavos; a diretoria pelos dois pendentes; o
+dono sempre; quem saiu ou perdeu a tela; o status de origem errado; quem recebe o aviso; a validação da política; e
+que a lista de status bate com o enum do banco.
+Rode sempre que mexer em `src/lib/obras/`, `src/lib/supplies/approval.ts`, `src/lib/supplies/purchase-status.ts`,
+`src/lib/validations/purchase-approval.ts`, `src/lib/validations/occurrence.ts`, `src/lib/validations/obra.ts`,
 `src/lib/validations/rdo.ts`, `src/lib/validations/obra-activity.ts` ou no registro de módulos. Roda também no CI.
 
 `npm run check:obras-geo` cobre a geocodificação de verdade ([src/lib/obras/geocode.ts](../../src/lib/obras/geocode.ts))

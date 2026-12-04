@@ -19,6 +19,7 @@ import { getSupplyIndicators } from "@/lib/queries/supply-indicators";
 import { listSupplyItems } from "@/lib/queries/supply-items";
 import { listPurchaseOrders } from "@/lib/queries/purchases";
 import { listMaintenanceEvents } from "@/lib/queries/maintenance";
+import { PURCHASE_OPEN_STATUSES } from "@/lib/supplies/purchase-status";
 
 /**
  * Read-only tool set (phases 0–1). Every tool executes under the caller's org
@@ -463,7 +464,7 @@ export async function runAssistantTool(
 
     if (name === "list_open_purchases") {
       const orders = await listPurchaseOrders(ctx.organizationId);
-      const open = orders.filter((o) => ["DRAFT", "APPROVED", "ORDERED", "PARTIAL"].includes(o.status));
+      const open = orders.filter((o) => PURCHASE_OPEN_STATUSES.includes(o.status));
       if (open.length === 0) return "Nenhuma ordem de compra em aberto.";
       return JSON.stringify(
         open.slice(0, 15).map((o) => ({

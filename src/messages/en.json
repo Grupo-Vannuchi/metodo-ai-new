@@ -3489,7 +3489,11 @@
       "HR_PROBATION_ENDING": "{count, plural, one {# probation period ending} other {# probation periods ending}}",
       "HR_DOCS_EXPIRING": "{count, plural, one {# document expiring} other {# documents expiring}}",
       "HR_TIMEOFF_REQUEST": "{actor} requested time off for {name}",
-      "HR_TIMEOFF_DECIDED": "{actor} decided your time-off request"
+      "HR_TIMEOFF_DECIDED": "{actor} decided your time-off request",
+      "PURCHASE_SUBMITTED": "{actor} submitted a purchase for approval",
+      "PURCHASE_TO_DIRECTOR": "{actor} approved a purchase as manager; the board is next",
+      "PURCHASE_APPROVED": "{actor} approved the purchase you submitted",
+      "PURCHASE_RETURNED": "{actor} returned a purchase: {name}"
     },
     "entity": {
       "TASK": "a task",
@@ -3903,7 +3907,9 @@
       "maintenance": "Maintenance",
       "clientEquipment": "Client equipment",
       "registries": "Registries",
-      "suppliers": "Suppliers"
+      "suppliers": "Suppliers",
+      "orders": "Purchase orders",
+      "approvals": "Approval"
     },
     "clientEquipment": {
       "title": "Client equipment",
@@ -4070,7 +4076,9 @@
         "ORDERED": "Ordered",
         "PARTIAL": "Partially received",
         "RECEIVED": "Received",
-        "CANCELED": "Canceled"
+        "CANCELED": "Canceled",
+        "PENDING_MANAGER": "Awaiting manager",
+        "PENDING_DIRECTOR": "Awaiting board"
       },
       "supplier": "Supplier",
       "warehouse": "Destination warehouse",
@@ -4107,7 +4115,22 @@
       "confirmReceive": "Confirm receipt",
       "errNothingToReceive": "Enter the quantities to receive.",
       "receivedAt": "Received on",
-      "obra": "Site"
+      "obra": "Site",
+      "submit": "Submit for approval",
+      "submitConfirm": "Submit this purchase for approval? Once submitted, it can only be edited again if it is returned.",
+      "approveToDirector": "Approve and send to the board",
+      "approveConfirm": "Approve this {total} purchase?",
+      "return": "Return",
+      "returnReason": "Reason (the person who submitted it will see it)",
+      "conflictError": "This purchase changed since you opened the page. Reload and try again.",
+      "forbiddenError": "You can't approve this purchase.",
+      "history": {
+        "title": "History",
+        "line": "{when} · {from} → {to} · {name}",
+        "reason": "Reason: {note}",
+        "asManager": "as manager",
+        "asDirector": "as board"
+      }
     },
     "stock": {
       "title": "Stock",
@@ -4331,6 +4354,24 @@
         "invalid": "Check the fields.",
         "unknown": "Something went wrong."
       }
+    },
+    "approvals": {
+      "title": "Purchase approval",
+      "subtitle": "Who approves the company's purchases, and up to what amount a manager approves alone.",
+      "limit": "Manager limit (R$)",
+      "limitHint": "Up to this amount, the manager's approval is enough. Above it, the purchase also goes to the board.",
+      "managers": "Managers",
+      "directors": "Board",
+      "ownerAlways": "company owner, always on the board",
+      "onlyWithScreen": "Only members with access to Supplies are listed.",
+      "noPolicy": "Not set up yet: the owner and the admins approve any amount, in a single approval.",
+      "readOnly": "Only the owner and the admins can change this.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saveError": "Couldn't save.",
+      "invalid": "Check the limit and the people chosen.",
+      "conflict": "Someone else saved at the same time. Reload the page.",
+      "updated": "Updated on {when} by {name}"
     }
   },
   "assistant": {

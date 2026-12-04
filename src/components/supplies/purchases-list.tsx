@@ -6,7 +6,8 @@ import { Plus, ShoppingCart } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { PURCHASE_STATUSES, statusBadgeCls } from "@/components/supplies/purchase-status";
+import { statusBadgeCls } from "@/components/supplies/purchase-status";
+import { PURCHASE_STATUSES } from "@/lib/supplies/purchase-status";
 import type { PurchaseOrderRow } from "@/lib/queries/purchases";
 
 export function PurchasesList({ orders }: { orders: PurchaseOrderRow[] }) {

@@ -682,6 +682,18 @@ async function main() {
     });
     assert(wrongProgress.count === 0, "changing org A's RDO progress with org B filter affects 0 rows");
 
+    // 26) The purchase approval policy (etapa 3 §3) is tenant-scoped: one per company, invisible to another.
+    await prisma.purchaseApprovalPolicy.create({
+      data: { organizationId: orgA.id, limit: 1000, managerIds: [userA.id], directorIds: [] },
+    });
+    const policyB = await prisma.purchaseApprovalPolicy.count({ where: { organizationId: orgB.id } });
+    assert(policyB === 0, "approval policy scoped to org B excludes org A's");
+    const wrongPolicy = await prisma.purchaseApprovalPolicy.updateMany({
+      where: { organizationId: orgB.id },
+      data: { limit: 1 },
+    });
+    assert(wrongPolicy.count === 0, "changing the approval policy with org B filter affects 0 rows");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -705,6 +717,9 @@ async function main() {
       where: { organizationId: { in: created.orgs } },
     });
     await prisma.financeEntry.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    await prisma.purchaseApprovalPolicy.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
     await prisma.purchaseOrder.deleteMany({

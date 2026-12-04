@@ -10,6 +10,7 @@ import {
   searchStock,
   suppliesSummary,
 } from "@/lib/queries/mcp/suprimentos";
+import { PURCHASE_STATUSES } from "@/lib/supplies/purchase-status";
 
 const idParam = (what: string) => z.string().min(1).optional().describe(`Id ${what}`);
 
@@ -64,9 +65,12 @@ export const suprimentosTools: McpToolDef[] = [
       "(previsão, aprovação, pedido, recebimento). Período aplicado à data de criação.",
     input: {
       status: z
-        .enum(["DRAFT", "APPROVED", "ORDERED", "PARTIAL", "RECEIVED", "CANCELED"])
+        .enum(PURCHASE_STATUSES)
         .optional()
-        .describe("DRAFT, APPROVED, ORDERED, PARTIAL (recebido em parte), RECEIVED ou CANCELED"),
+        .describe(
+          "DRAFT, PENDING_MANAGER (aguardando gestor), PENDING_DIRECTOR (aguardando diretoria), APPROVED, ORDERED, " +
+            "PARTIAL (recebido em parte), RECEIVED ou CANCELED",
+        ),
       supplierId: idParam("do fornecedor"),
       ...periodShape,
       ...pageShape,
