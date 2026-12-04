@@ -294,6 +294,26 @@ mas pode deduzir a proporção do orçamento; decisão do Eduardo de 04/12/2026)
 RDO, rascunho inclusive, não vira grupo (subitem ou mover para dentro) nem é apagada, e a obra com avanço não importa
 planilha: `has_progress`, conferido sob a trava da obra e antes do `needs_confirm`.
 
+**Curva S e números do Geral** (regras puras em [src/lib/obras/scurve.ts](../../src/lib/obras/scurve.ts); consultas
+`listObraSchedule` e `obraPlanNumbers` em [src/lib/queries/obra-activities.ts](../../src/lib/queries/obra-activities.ts);
+desenho em [src/components/obras/obra-curves.tsx](../../src/components/obras/obra-curves.tsx), SVG próprio com "Ver em
+tabela"). A curva física (previsto × realizado, em %) aparece para quem tem a tela `obras`, com os mesmos pesos do %
+do grupo e só com RDO **aprovado**. A financeira (planejado × medido, em R$; o medido é o valor de cada atividade vezes
+o % aprovado, nunca o peso) segue a regra do valor orçado (OWNER/ADMIN ou tela `finance`) e só aparece quando alguma
+atividade tem valor. A linha do **pago** (despesas quitadas da obra) pede a tela `finance`, que exige o Financeiro
+instalado: a página passa `withPaid: canFinance`, e sem ela as despesas nem são lidas. Sem a permissão do valor,
+`withoutValues` tira todo R$ da curva na consulta, antes de devolver. O dia de cada pagamento é o `settledAt` (ou o
+vencimento, em dado antigo) por `paymentDay`: meia-noite UTC exata é a data que o formulário gravou; qualquer outro
+instante vira o dia de Brasília. O eixo tem um ponto por semana (segunda a domingo, valor do domingo); passando de 104
+semanas, um por mês; passando de 240 meses (20 anos), a curva não é desenhada e aparece um aviso. Realizado, medido e
+pago param em "hoje": o ponto da semana corrente usa o dia de hoje, e o período que começa depois fica sem eles. Numa
+obra concluída ou arquivada, "hoje" é o maior entre o fim da última atividade e o último RDO aprovado, nunca depois de
+hoje (senão o eixo cresceria para sempre), e o gráfico mostra "Fim". O último ponto com realizado soma todos os
+pagamentos, os posteriores inclusive, para a linha terminar no "Pago" do Geral. O Geral ganha o quadro **Cronograma**
+para quem tem a tela `obras`, nunca com R$: previsto hoje × realizado (inteiros, para baixo; o realizado chega a 100 só
+com todas as atividades em 100), as atividades atrasadas e a programação da semana (as atividades cuja faixa cruza a
+semana de hoje, até 30, e "E mais N").
+
 **RDO** ([src/app/actions/rdo.ts](../../src/app/actions/rdo.ts)). Quem tem a tela `obras` abre o RDO do dia, edita o
 rascunho, envia e exclui o que nunca foi enviado (o próprio; OWNER/ADMIN excluem qualquer um). Aprovar, devolver e
 reabrir pedem OWNER/ADMIN (`forbidden`); devolver e reabrir pedem motivo. Os movimentos permitidos ficam em
@@ -305,7 +325,8 @@ agiu. As opções de fornecedor e de ativo só aparecem para quem tem a tela `su
 o avanço das atividades (até 50 linhas, % acumulado inteiro de 0 a 100, cada atividade uma vez; nunca R$). Uma linha
 que não é atividade com datas da obra do RDO (grupo, item sem datas, outra obra, outra empresa, apagada) volta
 `progress_invalid` com o número da linha, e nada é gravado. A aprovação guarda no snapshot o código e o nome do dia
-de cada linha.
+de cada linha. O % anterior ao lado de cada linha é o do dia salvo do RDO; trocar a data num rascunho só o atualiza ao
+recarregar.
 
 **Fotos do RDO** (`POST /api/obras/[id]/rdo/[rdoId]/photos` e `removeRdoPhoto` em
 [src/app/actions/rdo.ts](../../src/app/actions/rdo.ts); regras puras em
