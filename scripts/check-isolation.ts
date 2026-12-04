@@ -698,7 +698,8 @@ async function main() {
     await prisma.purchaseOrder.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
-    // The schedule: the parent link is RESTRICT, so it is cut before the whole tree goes.
+    // The schedule: one deleteMany of the whole tree passes the RESTRICT parent link; the link is cut first anyway,
+    // as defense (as importSchedule does).
     await prisma.obraActivity.updateMany({
       where: { organizationId: { in: created.orgs } },
       data: { parentId: null },

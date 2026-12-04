@@ -264,9 +264,9 @@ export async function deleteActivity(id: string): Promise<ActivityResult> {
 /**
  * The spreadsheet (spec §1): the cells (projected to the five columns by the browser) are parsed again here (the
  * preview is never trusted); any error → "invalid" with the issues and nothing written. An obra that already has a
- * schedule needs `replace` exactly true (needs_confirm otherwise). The old tree goes whole: the parent link is
- * RESTRICT, so it is cut first. Ids are made before, and each level goes in one createMany (at most 4 statements; never
- * 500 creates inside the 5 s transaction).
+ * schedule needs `replace` exactly true (needs_confirm otherwise). The old tree goes whole in one deleteMany, which
+ * Postgres accepts even with the RESTRICT parent link; the link is cut first anyway, as defense. Ids are made before,
+ * and each level goes in one createMany (at most 4 statements; never 500 creates inside the 5 s transaction).
  */
 export async function importSchedule(obraId: string, rows: ScheduleCell[][], replace = false): Promise<ImportResult> {
   const gate = await adminContext();

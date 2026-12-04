@@ -249,10 +249,12 @@ Postgres faz o que se espera dele.
   confere de quem são o `contactId` e o `folderId`: filtre antes pelos ids que são da organização
   (`ownContactIds` e `findFirst` da pasta, em
   [src/lib/crm/contact-folder-links.ts](../../src/lib/crm/contact-folder-links.ts)).
-- Árvore numa tabela só, com o pai em RESTRICT (o cronograma da obra, `ObraActivity.parentId`): para apagar a árvore
-  inteira, primeiro `updateMany({ parentId: null })` no mesmo filtro, depois o `deleteMany`. É o que fazem
-  `importSchedule` ([src/app/actions/obra-activities.ts](../../src/app/actions/obra-activities.ts)) e a limpeza do
-  `check:isolation`. Um item com filhos não se apaga sozinho (`has_children`).
+- Árvore numa tabela só, com o pai em RESTRICT (o cronograma da obra, `ObraActivity.parentId`): apagar um pai que
+  ainda tem filho é barrado, mas o Postgres aceita apagar a árvore inteira num `deleteMany` só (provado no local).
+  Mesmo assim, por defesa, `importSchedule`
+  ([src/app/actions/obra-activities.ts](../../src/app/actions/obra-activities.ts)) e a limpeza do `check:isolation`
+  cortam o pai antes (`updateMany({ parentId: null })` no mesmo filtro) e só depois apagam. Um item com filhos não
+  se apaga sozinho (`has_children`).
 - Mudança que decide em cima do estado de vários registros (o cronograma: mover, reordenar, importar): toma a trava da
   obra **antes** de ler, `lockObraSchedule(tx, org, obraId)` de
   [src/lib/queries/obra-activities.ts](../../src/lib/queries/obra-activities.ts) (`pg_advisory_xact_lock`, solta no
