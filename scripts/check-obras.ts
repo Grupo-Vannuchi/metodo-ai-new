@@ -105,6 +105,7 @@ import {
   PURCHASE_PENDING_STATUSES,
   PURCHASE_RECEIVABLE_STATUSES,
   PURCHASE_POSTABLE_STATUSES,
+  PURCHASE_CANCELABLE_STATUSES,
 } from "../src/lib/supplies/purchase-status";
 import { approvalPolicySchema } from "../src/lib/validations/purchase-approval";
 
@@ -1229,10 +1230,15 @@ check("approval policy validation: limit above 0 in cents, up to 20 people per l
   assert.equal(approvalPolicySchema.safeParse({ limit: 10, managerIds: [], directorIds: ["x".repeat(41)] }).success, false);
 });
 
-check("purchase statuses: the list matches the database enum; the open ones include both pending, never received or canceled", () => {
+check("purchase statuses: the list matches the database enum; open and cancelable include both pending, never received or canceled", () => {
   assert.deepEqual(sorted([...PURCHASE_STATUSES]), sorted(Object.values(PurchaseOrderStatus)));
-  for (const s of PURCHASE_PENDING_STATUSES) assert.ok(PURCHASE_OPEN_STATUSES.includes(s));
-  assert.ok(!PURCHASE_OPEN_STATUSES.includes("RECEIVED") && !PURCHASE_OPEN_STATUSES.includes("CANCELED"));
+  for (const s of PURCHASE_PENDING_STATUSES) {
+    assert.ok(PURCHASE_OPEN_STATUSES.includes(s));
+    assert.ok(PURCHASE_CANCELABLE_STATUSES.includes(s));
+  }
+  for (const s of ["RECEIVED", "CANCELED"] as const) {
+    assert.ok(!PURCHASE_OPEN_STATUSES.includes(s) && !PURCHASE_CANCELABLE_STATUSES.includes(s));
+  }
   // Receiving and posting stay from APPROVED on (spec §3): never from a draft or a pending purchase.
   for (const s of ["DRAFT", ...PURCHASE_PENDING_STATUSES] as const) {
     assert.ok(!PURCHASE_RECEIVABLE_STATUSES.includes(s) && !PURCHASE_POSTABLE_STATUSES.includes(s));
