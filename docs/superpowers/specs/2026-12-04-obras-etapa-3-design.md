@@ -39,6 +39,9 @@ desde 04/12/2026 (#336 a #338).
    Descartadas: a solicitação como uma compra num status "solicitada" (não comporta a divisão entre fornecedores e
    mistura a tela `obras` com a tabela de Suprimentos) e aprovações em N níveis genéricos (o pedido é de dois; dá
    para evoluir a partir desta).
+8. **"Encerrada" aprovada** (repassada pelo auditor, depois da spec escrita): quem tem `supplies` encerra a solicitação,
+   com motivo, quando parte das linhas foi comprada; as linhas que sobram deixam de ser oferecidas; a tela mostra
+   "Encerrada (N de M linhas compradas)".
 
 ## 1. A solicitação
 
@@ -51,8 +54,11 @@ só quando a empresa tem Suprimentos instalado: a página resolve `hasModule(ctx
 **Campos:**
 - **descrição** (obrigatória, até 200 caracteres);
 - **atividade** (opcional): uma atividade com datas da obra, nunca um grupo nem item sem datas, conferida no servidor
-  como no avanço do RDO (`findFirst` pelo `tenantDb` e pela obra da URL);
-- **"preciso até"** (data opcional, `@db.Date`, de hoje em diante no dia de Brasília);
+  como no avanço do RDO (`findFirst` pelo `tenantDb` e pela obra da URL), **sob a trava da obra**: criar e editar com
+  `activityId` tomam `lockObraSchedule(obra)` antes de conferir a atividade, como o `saveRdo`. Sem isso, a atividade
+  poderia virar grupo ou ser apagada entre a conferência e a gravação, e o bloqueio da §5 não protegeria nada;
+- **"preciso até"** (data opcional, `@db.Date`): de hoje em diante no dia de Brasília, conferido **só quando a data
+  muda** (uma solicitação antiga continua salvando sem trocar a data);
 - **observações** (até 1000);
 - **linhas**, de 1 a 50: descrição (obrigatória, até 200), quantidade (> 0, até 3 casas) e unidade (texto, até 20).
 
@@ -74,9 +80,18 @@ As demais:
   será; as linhas fora de compra deixam de ser oferecidas. Mostra "Encerrada (N de M linhas compradas)";
 - **Cancelada** (`CANCELED`): o autor ou OWNER/ADMIN, enquanto nenhuma linha está numa compra.
 
+`REFUSED`, `CLOSED` e `CANCELED` são finais: não reabrem. Para pedir de novo, cria-se outra solicitação.
+
 Editar: o autor ou OWNER/ADMIN, enquanto `OPEN` e sem nenhuma linha numa compra, com a versão vista (`conflict` quando
 outra pessoa salvou antes, como o RDO). Toda mudança de situação passa pelo `transition()` (§5), com o motivo na
 `StatusTransition`.
+
+**Trava da solicitação em toda mudança nela.** Editar, cancelar, recusar, encerrar e "Gerar compra" (§2) tomam
+`pg_advisory_xact_lock(hashtext('purchase_request:<org>:<id>'))` no começo da transação e **só depois** leem a
+solicitação e conferem a situação e "nenhuma linha numa compra". Sem isso, o autor cancelaria enquanto o comprador gera
+a compra, e ficaria uma solicitação `CANCELED` com linhas compradas. **Ordem fixa das travas:** quando as duas são
+necessárias (editar com atividade), a trava da obra vem **sempre antes** da trava da solicitação, para nunca haver
+espera cruzada.
 
 **Avisos no sino** (tipos novos, sem migration: `Notification.type` é texto):
 - solicitação nova → quem tem a tela `supplies` (resolvido por membro com a mesma regra do `canUseScreen`), menos o
@@ -95,9 +110,17 @@ outra pessoa salvou antes, como o RDO). Toda mudança de situação passa pelo `
     da solicitação;
   - quem compra completa preços, liga cada linha ao item do catálogo e edita como qualquer rascunho.
 - **Uma linha da solicitação vai para uma compra só:** `PurchaseOrderItem.requestItemId` é `@unique`. "Gerar compra"
-  roda numa transação que toma `pg_advisory_xact_lock(hashtext('purchase_request:<org>:<id>'))` e **só depois**
-  confere que a solicitação está `OPEN` e que as linhas marcadas estão livres; duas pessoas ao mesmo tempo → uma ganha,
-  a outra recebe `conflict`. O índice único é a segunda rede.
+  roda numa transação que toma a trava da solicitação (§1) e **só depois** confere que ela está `OPEN` e que as linhas
+  marcadas estão livres; duas pessoas ao mesmo tempo → uma ganha, a outra recebe `conflict`. O índice único é a
+  segunda rede.
+- **O vínculo sobrevive à edição da compra.** Hoje a edição troca as linhas inteiras (`deleteMany` + `createMany`), o
+  que apagaria o `requestItemId` justamente no passo seguinte a "Gerar compra" (preencher os preços): a solicitação
+  voltaria a "Aberta", e as mesmas linhas poderiam ser compradas de novo. Por isso:
+  - o cliente manda o **id da linha existente da compra**, nunca o `requestItemId`;
+  - o servidor copia o `requestItemId` da linha antiga **com o mesmo id e da mesma compra**; um id de outra compra ou
+    inexistente conta como linha nova;
+  - linha nova nunca ganha vínculo pela edição;
+  - linha removida devolve a linha da solicitação (o vínculo some com ela).
 - **A compra devolve as linhas:**
   - cancelada: o `cancel` zera o `requestItemId` das linhas dela, na mesma transação;
   - apagada (rascunho ou cancelada): as linhas saem em cascata, e o vínculo vai junto.
@@ -119,8 +142,10 @@ outra pessoa salvou antes, como o RDO). Toda mudança de situação passa pelo `
 - **gestores**: membros escolhidos (até 20);
 - **diretoria**: membros escolhidos (até 20). O dono (OWNER) é sempre diretoria, esteja ou não na lista.
 
-Cada id recebido é conferido contra os membros da empresa. Na leitura, quem não é mais membro é ignorado. Sem
-configuração gravada, aprovam OWNER e ADMIN, qualquer valor, numa aprovação só.
+A tela só oferece **membros que têm a tela `supplies`** (OWNER e ADMIN sempre têm), e cada id recebido é conferido
+contra eles na gravação. Na leitura, quem saiu da empresa **ou perdeu a tela `supplies`** é ignorado: senão um gestor
+listado receberia o aviso e não conseguiria abrir a compra. Sem configuração gravada, aprovam OWNER e ADMIN, qualquer
+valor, numa aprovação só.
 
 **Status novos da compra:** `PENDING_MANAGER` ("Aguardando gestor") e `PENDING_DIRECTOR` ("Aguardando diretoria").
 Com eles, o caminho é:
@@ -148,17 +173,33 @@ Regras:
   Nunca há aprovação dupla (`transition()`, §5).
 - Editar continua só em `DRAFT`. Para mudar qualquer coisa numa compra pendente, ela é devolvida ao rascunho e as
   aprovações recomeçam.
+- **`version + 1` em toda mudança da compra, e cada mudança condicionada a ela.** Hoje três funções leem e gravam
+  separadas, sem transação:
+  - `updatePurchaseOrder` confere `DRAFT` num `findFirst` e depois troca linhas e cabeçalho sem condição: uma edição
+    que corre junto com "aprovar" troca as linhas de uma compra **já aprovada**;
+  - `receivePurchaseOrder` lê o `receivedQty`, soma e grava: dois recebimentos ao mesmo tempo dão entrada duas vezes
+    no estoque;
+  - `postPurchaseToFinance` confere o `financeEntryId` fora da transação: dois cliques podem criar dois lançamentos.
+  No 5a, as três passam a rodar numa transação que começa por um `updateMany` condicional (`{ id, organizationId,
+  status, version }`, com `version + 1`); `count` 0 → `conflict` (ou `state`, se o status não é o esperado), e só
+  depois trocam as linhas, dão entrada no estoque ou criam o lançamento. O cliente manda a versão que viu. O
+  recebimento e o lançamento já tinham o problema antes desta etapa; o 5a mexe nas mesmas funções, então fecha junto.
 - O `approvedAt`/`approvedById` da compra é o da aprovação final. Cada passo fica na `StatusTransition` (quem aprovou
   como gestor, quem como diretoria, quando), mostrada na compra.
 - O "Aprovar" direto do rascunho deixa de existir. Rascunhos antigos seguem o caminho novo; compras já aprovadas em
   diante não mudam.
 - "Lançar no Financeiro" e "Receber" continuam só de `APPROVED` em diante, como hoje.
-- **Os dois status novos contam como compra em aberto** em todo lugar que hoje lista os abertos:
+- **Os dois status novos contam como compra em aberto.** Hoje há 5 listas literais de "abertas"; elas viram **uma
+  constante única**, `PURCHASE_OPEN_STATUSES`, ao lado de `PURCHASE_STATUSES` (que ganha os dois), usada por todos:
   - `supply-indicators.ts` (o "compras em aberto" de Suprimentos);
   - `queries/obras.ts` (o "a pagar" das compras fora do Financeiro, no Geral da obra);
   - `assistant/tools.ts` (a IA);
-  - o servidor MCP (`mcp/tools/suprimentos.ts` e as consultas dele), que também aceita os dois no filtro;
-  - os rótulos em `purchase-status.ts` e na i18n.
+  - `queries/mcp/plataforma.ts` (a contagem de abertas do resumo do MCP);
+  - o servidor MCP (`mcp/tools/suprimentos.ts` e as consultas dele), que também aceita os dois no filtro.
+  Também mudam o `purchase-detail.tsx` (`canCancel` inclui os dois pendentes; `canReceive` e `canPost` continuam de
+  `APPROVED` em diante), o filtro da lista (`PURCHASE_STATUSES`), os rótulos em `purchase-status.ts` e a i18n.
+- O `ADD VALUE` põe os dois valores no fim do enum. Nada ordena nem compara compras por status (conferido em
+  04/12/2026: o único `orderBy` por status é o das obras, outro enum; o MCP só agrupa), então a posição não importa.
 
 **Avisos no sino:**
 - enviada → gestores (ou, sem configuração, OWNER e ADMIN);
@@ -269,17 +310,24 @@ model PurchaseRequestItem {
 - `PurchaseApprovalPolicy`, `PurchaseRequest` e `PurchaseRequestItem` em `TENANT_MODELS`, com caso no
   `check:isolation`. A política tem uma linha por empresa: `findFirst` + `create`/`updateMany` (nunca `upsert`), com o
   P2002 da corrida da primeira gravação respondido como `conflict`.
-- **Atividade apontada por solicitação** (qualquer situação) não vira grupo nem é apagada, como a atividade com avanço
-  da etapa 2: o `has_progress` das actions do cronograma passa a contar também as solicitações (sob a mesma trava da
-  obra), e a importação de planilha recusa a obra com solicitação apontando atividade. O FK é `Restrict` como segunda
-  rede. Isso guarda a ligação para a apropriação por atividade da etapa 4.
+- **Atividade apontada por solicitação** (qualquer situação, cancelada inclusive) não vira grupo nem é apagada, como
+  a atividade com avanço da etapa 2, e a importação de planilha recusa a obra com solicitação apontando atividade. A
+  conferência roda nas mesmas actions do cronograma, sob a mesma trava da obra, mas com **código próprio,
+  `has_requests`**, e mensagem própria ("a atividade tem solicitações de compra"), para não dizer ao administrador que
+  há avanço em RDO quando não há. Quando há as duas causas, vale a primeira conferida (`has_progress`). O FK é
+  `Restrict` como segunda rede. Isso guarda a ligação para a apropriação por atividade da etapa 4.
+- **Exceção à convenção "só o id, sem FK" entre módulos** (o `obraId` do `FinanceEntry` e da `PurchaseOrder` não tem
+  FK): o `PurchaseOrderItem.requestItemId`, de Suprimentos para a tabela da solicitação, tem FK e `@unique`, porque a
+  regra "uma linha da solicitação numa compra só" depende do banco. O `PurchaseRequest.obraId` e o `activityId` têm FK
+  porque a solicitação é da obra (como o RDO).
 - As linhas criadas dentro de uma transação (solicitação, compra gerada) levam o `organizationId` à mão; as leituras
   aninhadas levam `where: { organizationId }` (guia 03).
 - **`transition()`** ([src/lib/status/transition.ts](../../../src/lib/status/transition.ts)) passa a aceitar
   `PurchaseOrder` e `PurchaseRequest`, além de `Rdo`: o mesmo `updateMany` condicional (status de origem e versão),
   `version + 1` e a `StatusTransition`. O `setPurchaseOrderStatus` atual vira `move` por ele.
 - `ALTER TYPE ... ADD VALUE` roda dentro do `BEGIN/COMMIT` do SQL Editor (Postgres 12 em diante), desde que o valor
-  novo não seja usado na mesma transação. A migration do 5a só acrescenta os valores, a coluna e a tabela.
+  novo não seja usado na mesma transação. A migration do 5a só acrescenta os valores, a coluna e a tabela. A
+  conferência depois do `COMMIT` inclui `SELECT enum_range(NULL::"PurchaseOrderStatus");`.
 
 ## 6. Entrega em três PRs
 
@@ -290,6 +338,8 @@ Numeração seguindo a etapa 2 (4a–4c).
   - migration: os dois valores do enum, `PurchaseOrder.version` e `PurchaseApprovalPolicy`;
   - a tela de configuração;
   - o caminho novo da compra pelo `transition()`, os botões por permissão e o histórico na compra;
+  - editar, receber e lançar no Financeiro numa transação condicionada à versão (§3);
+  - a constante `PURCHASE_OPEN_STATUSES` no lugar das listas literais;
   - os avisos e os status novos nos indicadores, no Geral, na IA e no MCP;
   - `check:obras` (já roda no CI; a etapa é do roteiro de Obras, então não nasce um script novo): a função de quem
     aprova (sem configuração; gestor até X, no limite exato e acima; diretoria pelas duas; o dono sempre; membro que
@@ -299,7 +349,9 @@ Numeração seguindo a etapa 2 (4a–4c).
   - migration: as duas tabelas, o enum e o `requestItemId`;
   - a aba Compras, as páginas de criar e editar;
   - a lista e o detalhe em Suprimentos, "Gerar compra", recusar, encerrar e cancelar;
-  - os avisos, a devolução das linhas no cancelamento da compra e o bloqueio no cronograma;
+  - a trava da solicitação em toda mudança e a ordem das travas (obra antes da solicitação);
+  - o vínculo que sobrevive à edição da compra (§2);
+  - os avisos, a devolução das linhas no cancelamento da compra e o bloqueio no cronograma (`has_requests`);
   - `check:obras`: a situação calculada e a validação da solicitação.
 - **PR 5c — histórico de preços:**
   - migration: só o índice;
@@ -316,6 +368,13 @@ Numeração seguindo a etapa 2 (4a–4c).
 - encarregado só com `obras` cria a solicitação e não vê R$ (nem no payload);
 - atividade de outra obra ou empresa recusada;
 - duas pessoas gerando compra das mesmas linhas → uma ganha;
+- gerar a compra → editar os preços → a solicitação continua "Atendida" e não oferece as linhas de novo; remover uma
+  linha na edição a devolve;
+- cancelar a solicitação enquanto o comprador gera a compra → um dos dois recebe `conflict`, nunca uma solicitação
+  cancelada com linhas compradas;
+- editar uma compra enquanto ela é aprovada → um dos dois recebe `conflict`; dois recebimentos ao mesmo tempo → uma
+  entrada só no estoque; dois "lançar no Financeiro" → um lançamento só;
+- um gestor que perdeu a tela `supplies` não aprova nem recebe o aviso;
 - cancelar a compra devolve as linhas;
 - a atividade com solicitação não é apagada;
 - histórico sem rascunho, pendente nem cancelada;
@@ -354,3 +413,20 @@ Numeração seguindo a etapa 2 (4a–4c).
    linhas comprada e o resto desistido. Sem ela, a solicitação ficaria "Em compra" para sempre.
 7. Atividade com solicitação bloqueada como a atividade com avanço (`has_progress` estendido), em vez de `SetNull`.
 8. A migration do 5a com `ALTER TYPE ... ADD VALUE` dentro do `BEGIN/COMMIT` do SQL Editor.
+
+**Parecer do auditor sobre 31acdb5 (04/12/2026): aprovada com 7 ajustes**, todos incorporados acima. Os pontos 1 a 5 e
+8 foram aceitos (o 2 com os ajustes 1b e 3; o 3 com o 7; o 5 com o 6), o 7 com os ajustes 4 e 5 (e fica aceito que a
+solicitação cancelada também bloqueia a atividade), e o 6 com o OK do Eduardo (decisão 8). Os ajustes:
+1. **Editar a compra com segurança, e sem perder o vínculo:** (a) transação com `updateMany` condicional (`DRAFT` +
+   versão) antes de trocar as linhas; (b) o vínculo copiado da linha antiga de mesmo id, nunca vindo do cliente (§2 e
+   §3), com caso no ponta a ponta do 5b.
+2. **`version + 1` também ao receber e ao lançar no Financeiro**, na mesma transação condicional (§3).
+3. **A trava da solicitação em toda mudança nela**, não só em "Gerar compra" (§1).
+4. **A atividade conferida sob a trava da obra**, e a ordem fixa: obra antes da solicitação (§1).
+5. **`has_requests`** com mensagem própria, no lugar de estender o `has_progress` (§5).
+6. **`PURCHASE_OPEN_STATUSES`**, constante única para todos os leitores, incluindo `plataforma.ts`, `purchase-detail.tsx`
+   e o filtro da lista (§3).
+7. **Aprovador só entre quem tem a tela `supplies`**, na gravação e na leitura (§3).
+
+Nits incorporados: o "preciso até" conferido só quando a data muda (§1); `REFUSED`, `CLOSED` e `CANCELED` não reabrem
+(§1); a exceção ao "só o id, sem FK" registrada (§5); a posição dos valores novos no enum conferida (§3).
