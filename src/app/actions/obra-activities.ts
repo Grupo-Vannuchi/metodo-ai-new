@@ -20,6 +20,7 @@ export type ActivityError =
   | "limit"
   | "needs_confirm"
   | "has_children"
+  | "has_progress"
   | "unknown";
 export type ActivityResult = { ok: true } | { ok: false; error: ActivityError };
 export type ImportResult =
@@ -28,7 +29,7 @@ export type ImportResult =
 
 const fail = (error: ActivityError) => ({ ok: false as const, error });
 const isId = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length <= 64;
-type Tx = Pick<TenantDb, "obraActivity">;
+type Tx = Pick<TenantDb, "obraActivity" | "rdoProgress">;
 
 /** Screen first (guide 04), then the role: the schedule is edited by OWNER/ADMIN (spec §4). */
 async function adminContext() {
@@ -84,6 +85,11 @@ const CLEARED = { startDate: null, endDate: null, budget: null };
 const nextPosition = (rows: ScheduleRow[], parentId: string | null) =>
   Math.max(0, ...rows.filter((r) => r.parentId === parentId).map((r) => r.position)) + 1;
 
+/** Some RDO line, a draft's too, points at this activity (spec §1): it is never deleted nor turned into a group. */
+async function hasProgress(tx: Tx, org: string, activityId: string): Promise<boolean> {
+  return (await tx.rdoProgress.count({ where: { organizationId: org, activityId } })) > 0;
+}
+
 /**
  * A new item at the end of its parent (spec §1). With dates it is an activity; without, a group waiting for children.
  * Under an activity, that activity becomes a group and loses its dates and value: only with `convertParent` exactly
@@ -108,8 +114,10 @@ export async function createActivity(
       if (rows.length >= SCHEDULE_MAX_ITEMS) return fail("limit");
       const parent = parentId === null ? null : rows.find((r) => r.id === parentId);
       if (parent === undefined || (parent !== null && parent.depth >= SCHEDULE_MAX_DEPTH)) return fail("invalid");
-      if (parent?.kind === "activity" && !convert) return fail("needs_confirm");
       if (parent?.kind === "activity") {
+        // Checked before asking, so the screen never asks to confirm something refused anyway.
+        if (await hasProgress(tx, org, parent.id)) return fail("has_progress");
+        if (!convert) return fail("needs_confirm");
         await tx.obraActivity.updateMany({ where: { id: parent.id, organizationId: org }, data: CLEARED });
       }
       await tx.obraActivity.create({
@@ -179,8 +187,9 @@ export async function moveActivity(id: string, parentId: string | null, convertP
       if (!rows.some((r) => r.id === id)) return fail("not_found");
       const target = moveTargets(rows, id).find((t) => t.parentId === parentId);
       if (!target) return fail("invalid");
-      if (target.converts && !convert) return fail("needs_confirm");
       if (target.converts && parentId !== null) {
+        if (await hasProgress(tx, org, parentId)) return fail("has_progress");
+        if (!convert) return fail("needs_confirm");
         await tx.obraActivity.updateMany({ where: { id: parentId, organizationId: org }, data: CLEARED });
       }
       await tx.obraActivity.updateMany({
@@ -248,8 +257,9 @@ export async function deleteActivity(id: string): Promise<ActivityResult> {
     const out = await underLock(org, obra.id, async (tx, rows) => {
       const row = rows.find((r) => r.id === id);
       if (!row) return fail("not_found");
-      // 4b: an activity with progress in an RDO answers has_progress here.
       if (row.childCount > 0) return fail("has_children");
+      // Spec §1: an activity that ever took progress may be edited, never deleted (its RDO lines are RESTRICT).
+      if (await hasProgress(tx, org, id)) return fail("has_progress");
       await tx.obraActivity.deleteMany({ where: { id, organizationId: org } });
       return { ok: true };
     });
@@ -267,6 +277,7 @@ export async function deleteActivity(id: string): Promise<ActivityResult> {
  * schedule needs `replace` exactly true (needs_confirm otherwise). The old tree goes whole in one deleteMany, which
  * Postgres accepts even with the RESTRICT parent link; the link is cut first anyway, as defense. Ids are made before,
  * and each level goes in one createMany (at most 4 statements; never 500 creates inside the 5 s transaction).
+ * Refused with has_progress once any RDO pointed progress at the schedule.
  */
 export async function importSchedule(obraId: string, rows: ScheduleCell[][], replace = false): Promise<ImportResult> {
   const gate = await adminContext();
@@ -300,9 +311,13 @@ export async function importSchedule(obraId: string, rows: ScheduleCell[][], rep
     }
     const out = await tenantDb(org).$transaction(async (tx): Promise<ImportResult> => {
       await lockObraSchedule(tx, org, obra.id);
+      // Spec §1: only while no RDO pointed progress at this obra's schedule (a draft's line counts too).
+      const reported = await tx.rdoProgress.count({
+        where: { organizationId: org, activity: { organizationId: org, obraId: obra.id } },
+      });
+      if (reported > 0) return fail("has_progress");
       const existing = await tx.obraActivity.count({ where: { organizationId: org, obraId: obra.id } });
       if (existing > 0 && !replacing) return fail("needs_confirm");
-      // 4b: a replace that would drop activities with progress answers has_progress here.
       await tx.obraActivity.updateMany({ where: { organizationId: org, obraId: obra.id }, data: { parentId: null } });
       await tx.obraActivity.deleteMany({ where: { organizationId: org, obraId: obra.id } });
       for (const level of levels) if (level.length > 0) await tx.obraActivity.createMany({ data: level });
