@@ -65,6 +65,7 @@ export const TENANT_MODELS = new Set<string>([
   "Rdo",
   "RdoLabor",
   "RdoEquipment",
+  "RdoProgress",
   "StatusTransition",
   "ObraOccurrence",
   "ObraActivity",

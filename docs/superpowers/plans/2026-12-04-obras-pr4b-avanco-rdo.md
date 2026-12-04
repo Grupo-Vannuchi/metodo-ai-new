@@ -832,7 +832,8 @@ export async function readProgressEntries(
   obraId: string,
 ): Promise<ProgressEntry[]> {
   const rows = await client.rdoProgress.findMany({
-    where: { organizationId, activity: { organizationId, obraId } },
+    // Lines of an RDO of this obra pointing at an activity of this obra (saveRdo already ensures it; defense).
+    where: { organizationId, rdo: { organizationId, obraId }, activity: { organizationId, obraId } },
     select: { activityId: true, percent: true, rdo: { select: { date: true, status: true } } },
   });
   return rows.map((r) => ({
@@ -1666,6 +1667,8 @@ function withProgress(copy: LocalCopy | null, server: RdoProgressRow[]): LocalCo
      "R$".
   10. **R$:**
       - o HTML da aba para `membroA` não tem "300,00", "100,00", "600,00", "50,00" nem "400,00", mas tem o % de G;
+      - (ajuste do auditor) o payload cru do HTML do `membroA` não tem nenhum `"budget":` seguido de número (as
+        props serializadas: 300, 100, 600, 50 e o 400 do grupo), só `"budget":null`; é por aí que a M14 cai;
       - para `donoA`, tem os valores;
       - o HTML do RDO não tem R$ para ninguém.
   11. **guarda:** `semTelaA` → a página do RDO dá `NEXT_REDIRECT`, e o `saveRdo` responde `unauthorized`.
@@ -1692,7 +1695,7 @@ function withProgress(copy: LocalCopy | null, server: RdoProgressRow[]): LocalCo
   - M11: `deleteActivity` sem `hasProgress` → 6. O RESTRICT vira `unknown`, não `has_progress`.
   - M12: `importSchedule` sem a conferência → 6 (`unknown` pelo RESTRICT).
   - M13: snapshot sem os rótulos (`labels` = null) → 7.
-  - M14: `listObraSchedule` sem tirar o `budget` → 10.
+  - M14: `listObraSchedule` sem tirar o `budget` → 10 (pelo `"budget":` com número no payload cru).
   - M15: `include` do `progress` no `getRdoView` sem `where: { organizationId }` → 12.
   - M16: `pick` sem o `clipCell` → 13.
 - [ ] **Step 3: documentação.**
