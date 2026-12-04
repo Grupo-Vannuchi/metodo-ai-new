@@ -61,8 +61,9 @@ export default async function ObraPage({
   const isAdmin = hasRole(ctx.role, "ADMIN");
   // The contract value is for OWNER/ADMIN and whoever has the finance screen (spec §4).
   const showValue = isAdmin || canUseScreen(ctx, "finance");
-  // Without showValue the amounts are dropped by the query itself, before anything reaches the client.
-  const schedule = tab === "planejamento" ? await listObraSchedule(ctx.organizationId, id, { withBudget: showValue }) : [];
+  // Without showValue every amount is dropped by the query itself, before anything reaches the client (the weights
+  // still use them, spec §3/§4).
+  const schedule = tab === "planejamento" ? await listObraSchedule(ctx.organizationId, id, { withBudget: showValue }) : null;
   const documents = tab === "documentos" ? await listObraDocuments(ctx.organizationId, id) : [];
   const rdos = tab === "rdo" ? await listRdos(ctx.organizationId, id) : [];
   const stats = tab === "geral" ? await obraRdoStats(ctx.organizationId, id) : null;
@@ -226,7 +227,7 @@ export default async function ObraPage({
           ) : null}
         </div>
       ) : tab === "planejamento" ? (
-        <ScheduleView obraId={obra.id} rows={schedule} canEdit={isAdmin && open} showBudget={showValue} closed={!open} />
+        <ScheduleView obraId={obra.id} rows={schedule?.rows ?? []} canEdit={isAdmin && open} showBudget={showValue} closed={!open} />
       ) : tab === "rdo" ? (
         <div className="flex flex-col gap-4">
           <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />

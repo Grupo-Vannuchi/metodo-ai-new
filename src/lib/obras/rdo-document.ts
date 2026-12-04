@@ -35,6 +35,8 @@ export type RdoDocumentData = {
     approvedAt: Date | null;
     approvedByName: string | null;
     history: { to: string; createdAt: Date; userName: string | null }[];
+    /** Progress lines with today's code and name (spec §2), in the schedule's order. Never a value. */
+    progress: { code: string; name: string; percent: number }[];
   };
   photos: RdoPhoto[];
 };
@@ -174,6 +176,9 @@ function rdoSheet(d: Omit<RdoDocumentData, "photos">, photos: string | null): st
         v.equipment.map((e) => [esc(e.name), esc(e.quantity), esc(num(e.hours))]),
       )
     : none;
+  const progress = rdo.progress.length
+    ? table(["Código", "Atividade", "%"], rdo.progress.map((p) => [esc(p.code), esc(p.name), esc(`${p.percent}%`)]))
+    : null;
   const texts = TEXTS.filter(([k]) => v[k].trim())
     .map(([k, label]) => `<h3>${esc(label)}</h3><p>${multiline(v[k])}</p>`)
     .join("");
@@ -189,7 +194,7 @@ function rdoSheet(d: Omit<RdoDocumentData, "photos">, photos: string | null): st
 <dl>${info.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>
 <h2>Clima e horário</h2>${weather}${hours}
 <h2>Mão de obra</h2>${labor}
-<h2>Equipamentos</h2>${equipment}
+<h2>Equipamentos</h2>${equipment}${progress ? `\n<h2>Avanço das atividades</h2>${progress}` : ""}
 ${texts ? `<h2>Atividades e registros</h2>${texts}` : ""}
 ${photos === null ? "" : `<h2>Fotos</h2>${photos}\n`}${signatures ? `<footer>${signatures}</footer>` : ""}
 </div>`;

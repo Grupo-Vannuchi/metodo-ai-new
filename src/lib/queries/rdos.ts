@@ -2,7 +2,9 @@ import "server-only";
 import type { Prisma, RdoStatus } from "@prisma/client";
 import { tenantDb } from "@/lib/tenant-db";
 import { memberNames } from "@/lib/queries/obras";
+import { scheduleLabels } from "@/lib/queries/obra-activities";
 import { dateToDay, dayToDate } from "@/lib/obras/dates";
+import { labelProgress, type ProgressLabel } from "@/lib/obras/progress";
 import type { RdoFormValues } from "@/lib/validations/rdo";
 import { RDO_PHOTOS_MAX, type RdoPhoto } from "@/lib/obras/photo-rules";
 import { RDO_PERIOD_MAX_DAYS } from "@/lib/obras/rdo-period";
@@ -18,10 +20,12 @@ export type RdoRow = {
 
 const sum = (lines: { quantity: number }[]) => lines.reduce((s, l) => s + l.quantity, 0);
 
-type RdoWithLines = Prisma.RdoGetPayload<{ include: { labor: true; equipment: true } }>;
+type RdoWithLines = Prisma.RdoGetPayload<{
+  include: { labor: true; equipment: true; progress: { select: { activityId: true; percent: true } } };
+}>;
 
-/** The form values of an RDO row with its labor and equipment (the editor and the PDFs read the same shape). */
-function rdoValues(rdo: RdoWithLines): RdoFormValues {
+/** The form values of an RDO row with its lines (the editor and the PDFs read the same shape); progress already labeled. */
+function rdoValues(rdo: RdoWithLines, progress: ProgressLabel[]): RdoFormValues {
   return {
     date: dateToDay(rdo.date),
     weatherMorning: rdo.weatherMorning,
@@ -51,6 +55,7 @@ function rdoValues(rdo: RdoWithLines): RdoFormValues {
       quantity: e.quantity,
       hours: e.hours == null ? null : Number(e.hours),
     })),
+    progress: progress.map((p) => ({ activityId: p.activityId, percent: p.percent })),
   };
 }
 
@@ -86,8 +91,9 @@ export async function getRdoView(organizationId: string, obraId: string, rdoId: 
   const rdo = await db.rdo.findFirst({
     where: { id: rdoId, obraId },
     include: {
-      labor: { orderBy: { id: "asc" } },
-      equipment: { orderBy: { id: "asc" } },
+      labor: { where: { organizationId }, orderBy: { id: "asc" } },
+      equipment: { where: { organizationId }, orderBy: { id: "asc" } },
+      progress: { where: { organizationId }, select: { activityId: true, percent: true } },
       obra: { select: { id: true, code: true, name: true, status: true } },
     },
   });
@@ -100,7 +106,12 @@ export async function getRdoView(organizationId: string, obraId: string, rdoId: 
   const names = await memberNames(organizationId, [rdo.createdById, rdo.approvedById, ...history.map((h) => h.userId)]);
   const name = (id: string | null) => (id ? (names.get(id) ?? null) : null);
 
-  const values = rdoValues(rdo);
+  // Spec §2: today's code and name, in the schedule's order (the RDO stores only the activity's id).
+  const progress = labelProgress(
+    rdo.progress,
+    rdo.progress.length > 0 ? await scheduleLabels(db, organizationId, rdo.obraId) : null,
+  );
+  const values = rdoValues(rdo, progress);
 
   return {
     id: rdo.id,
@@ -115,6 +126,7 @@ export async function getRdoView(organizationId: string, obraId: string, rdoId: 
     approvedByName: name(rdo.approvedById),
     obra: rdo.obra,
     values,
+    progress,
     history: history.map((h) => ({
       id: h.id,
       from: h.from,
@@ -141,7 +153,7 @@ export async function listRdoPhotos(organizationId: string, obraId: string, rdoI
 /**
  * The period PDF (spec §3): the obra's SUBMITTED and APPROVED RDOs between two Brasília days, oldest first, with the
  * "sent by" line, and the first `photosPerRdo` photos of each (0 = none) plus how many stayed out. Drafts only counted.
- * The labor and equipment lines carry their own organizationId filter: tenantDb only filters the top level.
+ * The labor, equipment and progress lines carry their own organizationId filter: tenantDb only filters the top level.
  */
 export async function getRdoPeriod(organizationId: string, obraId: string, from: string, to: string, photosPerRdo: number) {
   const db = tenantDb(organizationId);
@@ -154,6 +166,7 @@ export async function getRdoPeriod(organizationId: string, obraId: string, from:
       include: {
         labor: { where: { organizationId }, orderBy: { id: "asc" } },
         equipment: { where: { organizationId }, orderBy: { id: "asc" } },
+        progress: { where: { organizationId }, select: { activityId: true, percent: true } },
       },
     }),
     db.rdo.count({ where: { obraId, date, status: "DRAFT" } }),
@@ -178,13 +191,16 @@ export async function getRdoPeriod(organizationId: string, obraId: string, from:
   ]);
   const names = await memberNames(organizationId, [...rows.map((r) => r.approvedById), ...sent.map((s) => s.userId)]);
   const name = (id: string | null) => (id ? (names.get(id) ?? null) : null);
+  const labels = rows.some((r) => r.progress.length > 0) ? await scheduleLabels(db, organizationId, obraId) : null;
   const items = rows.map((r) => {
     const mine = photos.filter((p) => p.rdoId === r.id);
+    const progress = labelProgress(r.progress, labels);
     return {
       rdo: {
         number: r.number,
         status: r.status,
-        values: rdoValues(r),
+        values: rdoValues(r, progress),
+        progress,
         approvedAt: r.approvedAt,
         approvedByName: name(r.approvedById),
         history: sent

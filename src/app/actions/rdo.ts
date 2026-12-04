@@ -15,6 +15,9 @@ import {
 } from "@/lib/validations/rdo";
 import { RDO_MOVES, type RdoMove } from "@/lib/obras/rdo-status";
 import { brasiliaDay, dayToDate, dateToDay, isDay, isFutureDay } from "@/lib/obras/dates";
+import { buildSchedule } from "@/lib/obras/schedule";
+import { invalidProgressLine, labelProgress, type ActivityLabels } from "@/lib/obras/progress";
+import { lockObraSchedule, readActivityRecords, scheduleLabels } from "@/lib/queries/obra-activities";
 import { transition } from "@/lib/status/transition";
 import { deleteMedia } from "@/lib/storage/blob";
 
@@ -27,8 +30,10 @@ type Err =
   | "locked"
   | "conflict"
   | "duplicate"
+  | "progress_invalid"
   | "unknown";
-export type RdoResult = { ok: true; id: string; version: number } | { ok: false; error: Err };
+/** `line` only with progress_invalid: the progress line refused (1 = the first, in the order sent). */
+export type RdoResult = { ok: true; id: string; version: number } | { ok: false; error: Err; line?: number };
 
 const fail = (error: Err) => ({ ok: false as const, error });
 const isUnique = (e: unknown) =>
@@ -127,6 +132,9 @@ function fieldsOf(v: RdoParsed): Prisma.RdoUpdateManyMutationInput {
  * conditional updateMany (status DRAFT + version) bumps it and the lines are replaced in the same transaction;
  * count 0 = someone saved or moved it first → `conflict` (or `locked` / `not_found`). The day changes only while the
  * RDO was never submitted. Suppliers and assets must be this company's; their names are copied from the register.
+ * With progress lines, the obra's lock comes first and the activities are checked under it (spec §2/§5): a line that is
+ * not a dated activity of this RDO's obra → progress_invalid with its line, nothing written. Absent `progress` keeps
+ * the lines.
  */
 export async function saveRdo(id: string, version: number, input: RdoInput): Promise<RdoResult> {
   const ctx = await screenContext();
@@ -166,12 +174,21 @@ export async function saveRdo(id: string, version: number, input: RdoInput): Pro
     const supplierName = new Map(suppliers.map((s) => [s.id, s.name]));
     const assetName = new Map(assets.map((a) => [a.id, a.name]));
 
-    const saved = await db.$transaction(async (tx) => {
+    const progress = v.progress;
+    const outcome = await db.$transaction(async (tx): Promise<{ saved: boolean; line?: number }> => {
+      if (progress && progress.length > 0) {
+        // The obra's lock BEFORE reading the schedule, keyed by the obraId read from the RDO: without it, an admin
+        // turning the activity into a group while this saves would leave the progress pointing at a group.
+        await lockObraSchedule(tx, org, rdo.obraId);
+        const rows = buildSchedule(await readActivityRecords(tx, org, rdo.obraId), brasiliaDay());
+        const line = invalidProgressLine(rows, progress);
+        if (line !== null) return { saved: false, line };
+      }
       const res = await tx.rdo.updateMany({
         where: { id, status: "DRAFT", version },
         data: { ...fieldsOf(v), ...(date ? { date } : {}), version: { increment: 1 } },
       });
-      if (res.count === 0) return false;
+      if (res.count === 0) return { saved: false };
       await tx.rdoLabor.deleteMany({ where: { rdoId: id } });
       await tx.rdoEquipment.deleteMany({ where: { rdoId: id } });
       if (v.labor.length > 0) {
@@ -204,10 +221,19 @@ export async function saveRdo(id: string, version: number, input: RdoInput): Pro
           }),
         });
       }
-      return true;
+      if (progress !== undefined) {
+        await tx.rdoProgress.deleteMany({ where: { rdoId: id, organizationId: org } });
+        if (progress.length > 0) {
+          await tx.rdoProgress.createMany({
+            data: progress.map((p) => ({ organizationId: org, rdoId: id, activityId: p.activityId, percent: p.percent })),
+          });
+        }
+      }
+      return { saved: true };
     });
 
-    if (!saved) {
+    if (outcome.line !== undefined) return { ok: false, error: "progress_invalid", line: outcome.line };
+    if (!outcome.saved) {
       const now = await db.rdo.findFirst({ where: { id }, select: { status: true } });
       return fail(!now ? "not_found" : now.status !== "DRAFT" ? "locked" : "conflict");
     }
@@ -221,7 +247,10 @@ export async function saveRdo(id: string, version: number, input: RdoInput): Pro
   }
 }
 
-/** The labor and equipment of the previous RDO of the same obra ("copy the previous day"). Read only. */
+/**
+ * The labor and equipment of the previous RDO of the same obra ("copy the previous day"). Read only. Never the
+ * progress (spec §2).
+ */
 export async function previousDayLines(
   id: string,
 ): Promise<
@@ -267,11 +296,17 @@ export async function previousDayLines(
 }
 
 type RdoWithLines = Prisma.RdoGetPayload<{
-  include: { labor: true; equipment: true; obra: { select: { code: true } }; photos: { select: { id: true } } };
+  include: {
+    labor: true;
+    equipment: true;
+    progress: { select: { activityId: true; percent: true } };
+    obra: { select: { code: true } };
+    photos: { select: { id: true } };
+  };
 }>;
 
 /** What the approval keeps as proof (spec §5): it survives a reopening. `photoIds` are the active photos. */
-function approvedSnapshot(rdo: RdoWithLines): Prisma.InputJsonValue {
+function approvedSnapshot(rdo: RdoWithLines, labels: ActivityLabels | null): Prisma.InputJsonValue {
   return {
     fields: {
       number: rdo.number,
@@ -304,6 +339,8 @@ function approvedSnapshot(rdo: RdoWithLines): Prisma.InputJsonValue {
       quantity: e.quantity,
       hours: e.hours == null ? null : Number(e.hours),
     })),
+    // Spec §2: the code and the name of the day, so the history still reads after a rename or a move.
+    progress: labelProgress(rdo.progress, labels),
     photoIds: rdo.photos.map((p) => p.id),
   };
 }
@@ -368,8 +405,9 @@ async function move(id: string, m: RdoMove, opts: { version?: number; note?: str
     const rdo = await db.rdo.findFirst({
       where: { id },
       include: {
-        labor: true,
-        equipment: true,
+        labor: { where: { organizationId: org } },
+        equipment: { where: { organizationId: org } },
+        progress: { where: { organizationId: org }, select: { activityId: true, percent: true } },
         obra: { select: { code: true } },
         photos: {
           where: { organizationId: org, kind: "PHOTO", deletedAt: null },
@@ -393,6 +431,7 @@ async function move(id: string, m: RdoMove, opts: { version?: number; note?: str
             ? { approvedAt: null, approvedById: null }
             : {};
 
+    const labels = m === "approve" && rdo.progress.length > 0 ? await scheduleLabels(db, org, rdo.obraId) : null;
     const done = await db.$transaction((tx) =>
       transition(tx, {
         organizationId: org,
@@ -402,7 +441,7 @@ async function move(id: string, m: RdoMove, opts: { version?: number; note?: str
         to: rule.to,
         userId: ctx.userId,
         note: rule.note ? note : null,
-        snapshot: m === "approve" ? approvedSnapshot(rdo) : undefined,
+        snapshot: m === "approve" ? approvedSnapshot(rdo, labels) : undefined,
         // submit: the version the user saw; the others: exactly the version read above (the snapshot is built from
         // it), so a return + edit + resubmit in between makes this a conflict instead of approving other content.
         version: m === "submit" ? opts.version : rdo.version,

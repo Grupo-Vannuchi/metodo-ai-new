@@ -67,6 +67,7 @@ import {
   progressChoices,
   activityLabels,
   labelProgress,
+  RDO_PROGRESS_MAX_LINES,
   type ProgressEntry,
 } from "../src/lib/obras/progress";
 import ExcelJS from "exceljs";
@@ -201,6 +202,20 @@ check("RDO validation: function × quantity, never a CPF; limits", () => {
   assert.equal(ok({ weatherMorning: "SNOW" }), false);
   assert.equal(ok({ workStart: "07:00", productiveHours: 8 }), true);
   assert.equal(ok({ date: "2026-02-30" }), false);
+});
+
+check("RDO validation: progress — a whole % from 0 to 100, at most 50 lines, each activity once; absent keeps them", () => {
+  const ok = (progress: unknown) => rdoSchema.safeParse({ ...toRdoInput(EMPTY_RDO), progress }).success;
+  assert.equal(ok([{ activityId: "a", percent: 0 }, { activityId: "b", percent: 100 }]), true);
+  assert.equal(ok([]), true);
+  assert.equal(ok(undefined), true, "an old tab sends none: the lines stay");
+  assert.equal(ok([{ activityId: "a", percent: 101 }]), false);
+  assert.equal(ok([{ activityId: "a", percent: -1 }]), false);
+  assert.equal(ok([{ activityId: "a", percent: 2.5 }]), false);
+  assert.equal(ok([{ activityId: " ", percent: 5 }]), false);
+  assert.equal(ok([{ activityId: "a", percent: 5 }, { activityId: "a", percent: 6 }]), false);
+  assert.equal(ok(Array.from({ length: RDO_PROGRESS_MAX_LINES + 1 }, (_, i) => ({ activityId: `a${i}`, percent: 1 }))), false);
+  assert.deepEqual(EMPTY_RDO.progress, []);
 });
 
 check("photo type by the first bytes: JPEG, PNG and WebP; nothing else", () => {
@@ -397,6 +412,7 @@ const docRdo = (number: number, date: string, status: string): RdoDocumentData["
   approvedAt: null,
   approvedByName: null,
   history: [],
+  progress: [],
 });
 const docPhoto = (i: number) => ({ id: `f${i}`, name: `foto${i}.jpg`, takenAt: null });
 const sheets = (html: string) => html.split('<div class="sheet">').length - 1;
@@ -456,6 +472,26 @@ check("the one-RDO document keeps one sheet and its photo section", () => {
   assert.equal(sheets(html), 1);
   assert.ok(html.includes('<h2>Fotos</h2><p class="empty">Sem fotos.</p>'));
   assert.ok(!html.includes("break-before"));
+});
+
+check("the RDO documents show the progress (code, activity, %), escaped and without values; none = no section", () => {
+  const rdo = { ...docRdo(3, "2026-11-03", "APPROVED"), progress: [{ code: "1.2", name: "Alvenaria <bloco>", percent: 60 }] };
+  const one = renderRdoDocument({ orgName: "X", obra: docObra, rdo, photos: [] });
+  assert.ok(one.includes("<h2>Avanço das atividades</h2>"));
+  assert.ok(one.includes("<td>1.2</td><td>Alvenaria &lt;bloco&gt;</td><td>60%</td>"));
+  assert.ok(!one.includes("R$"));
+  const period = renderRdoPeriodDocument({
+    orgName: "X",
+    obra: docObra,
+    from: "2026-11-01",
+    to: "2026-11-30",
+    withPhotos: false,
+    drafts: 0,
+    items: [{ rdo, photos: [], morePhotos: 0 }],
+  });
+  assert.ok(period.includes("<h2>Avanço das atividades</h2>"));
+  const none = renderRdoDocument({ orgName: "X", obra: docObra, rdo: docRdo(3, "2026-11-03", "APPROVED"), photos: [] });
+  assert.ok(!none.includes("Avanço das atividades"));
 });
 
 const created = new Date("2026-12-01T12:00:00Z");

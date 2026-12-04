@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isDay } from "@/lib/obras/dates";
+import { RDO_PROGRESS_MAX_LINES } from "@/lib/obras/progress";
 
 export const RDO_WEATHER = ["CLEAR", "CLOUDY", "RAIN", "STORM"] as const;
 export type RdoWeatherKey = (typeof RDO_WEATHER)[number];
@@ -36,6 +37,11 @@ export const rdoEquipmentSchema = z.object({
   hours: z.number().min(0).max(24).nullable().optional(),
 });
 
+export const rdoProgressSchema = z.object({
+  activityId: z.string().trim().min(1).max(64),
+  percent: z.number().int().min(0).max(100),
+});
+
 /** What saveRdo accepts. `date` changes the day only while the RDO was never submitted. */
 export const rdoSchema = z.object({
   date: z.string().refine(isDay).optional(),
@@ -56,12 +62,19 @@ export const rdoSchema = z.object({
   comments: text,
   labor: z.array(rdoLaborSchema).max(50),
   equipment: z.array(rdoEquipmentSchema).max(50),
+  /** Absent = the RDO's lines stay as they are (a tab opened before this field existed); [] = none. */
+  progress: z
+    .array(rdoProgressSchema)
+    .max(RDO_PROGRESS_MAX_LINES)
+    .refine((lines) => new Set(lines.map((l) => l.activityId)).size === lines.length)
+    .optional(),
 });
 export type RdoInput = z.input<typeof rdoSchema>;
 export type RdoParsed = z.output<typeof rdoSchema>;
 
 export type RdoLaborRow = { supplierId: string; companyName: string; role: string; quantity: number };
 export type RdoEquipmentRow = { assetId: string; name: string; quantity: number; hours: number | null };
+export type RdoProgressRow = { activityId: string; percent: number };
 
 /** The editor's state: what the client keeps, saves and copies to localStorage. */
 export type RdoFormValues = {
@@ -83,6 +96,7 @@ export type RdoFormValues = {
   comments: string;
   labor: RdoLaborRow[];
   equipment: RdoEquipmentRow[];
+  progress: RdoProgressRow[];
 };
 
 export const EMPTY_RDO: RdoFormValues = {
@@ -104,6 +118,7 @@ export const EMPTY_RDO: RdoFormValues = {
   comments: "",
   labor: [],
   equipment: [],
+  progress: [],
 };
 
 /** Form values → the action's input (an empty date keeps the day). */
