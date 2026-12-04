@@ -964,7 +964,9 @@ async function move(id: string, m: PurchaseMove, version: number, note: unknown 
     let snapshot: Prisma.InputJsonValue | undefined;
     if (m === "submit") {
       if (from !== "DRAFT") return fail("state");
-      if (po._count.items === 0) return fail("nothing");
+      // Nothing to approve: no lines, or a total of 0 (an approved purchase never changes price; the 5b creates them
+      // at 0 from a request). Parecer do auditor sobre a789ace, nit a.
+      if (po._count.items === 0 || total <= 0) return fail("nothing");
       to = "PENDING_MANAGER";
     } else if (m === "approve" || m === "return") {
       if (!PURCHASE_PENDING_STATUSES.includes(from)) return fail("state");
@@ -1789,7 +1791,7 @@ Dados no Postgres local:
 
 | # | Caso | Esperado |
 |---|---|---|
-| 1 | Sem política: o comprador cria e envia uma compra de R$ 500. O comprador tenta aprovar. O admin vê o botão e aprova. | Envio `ok`. O comprador recebe `forbidden`, sem `data-move="approve"` no HTML dele. O admin vê o botão e a compra vai para `APPROVED`, numa aprovação só. Aviso `PURCHASE_SUBMITTED` para o dono e o admin, nunca para o comprador. |
+| 1 | Sem política: o comprador tenta enviar uma compra de R$ 0 (`nothing`); depois cria e envia uma compra de R$ 500. O comprador tenta aprovar. O admin vê o botão e aprova. | Envio `ok`. O comprador recebe `forbidden`, sem `data-move="approve"` no HTML dele. O admin vê o botão e a compra vai para `APPROVED`, numa aprovação só. Aviso `PURCHASE_SUBMITTED` para o dono e o admin, nunca para o comprador. |
 | 2 | Política: o comprador tenta gravar; o admin grava com semTela como gestor; o admin grava limite 1000, gestor = [gestor] e diretoria = [diretor]. | Comprador: `forbidden`. Com semTela: `invalid`. A gravação válida dá `ok`, e a tela de configuração da A deixa de ter `data-policy="none"`. |
 | 3 | O gestor aprova uma compra de R$ 800 e outra de R$ 1.000,00. | As duas vão para `APPROVED`, com `approvedById` = gestor. O histórico tem 2 linhas, e a aprovação vem com o snapshot `as: "manager"`. Aviso `PURCHASE_APPROVED` para quem enviou. |
 | 4 | Compra de R$ 1.500: o gestor aprova, tenta de novo e o diretor aprova. | `PENDING_DIRECTOR` → aviso `PURCHASE_TO_DIRECTOR` para o diretor e o dono, nunca para o gestor. A segunda aprovação do gestor dá `forbidden`. O diretor leva a `APPROVED`. |
@@ -1881,6 +1883,9 @@ Parágrafo novo depois do RDO:
 >   também levam a versão, numa transação condicional. Com outra versão, a resposta é `conflict`.
 > - **Avisos:** enviada → gestores (sem gestor válido, a diretoria); para a diretoria → diretoria; aprovada ou
 >   devolvida → quem enviou. Nunca para quem agiu.
+> - **Limite mudado depois do envio:** vale o limite do momento de cada aprovação. Uma compra que já foi para
+>   `PENDING_DIRECTOR` continua com a diretoria mesmo que o limite suba depois (o gestor não age nesse status).
+> - **Envio:** só com linhas e total maior que zero (`nothing`).
 > - **Compras em aberto:** quem conta usa `PURCHASE_OPEN_STATUSES`
 >   ([src/lib/supplies/purchase-status.ts](../../src/lib/supplies/purchase-status.ts)). Os pendentes entram ali.
 
@@ -1957,6 +1962,13 @@ Mensagem: `[Obras] - Documenta a aprovação de compra`.
   → `gh pr ready`. O merge é do Eduardo.
 
 ---
+
+## Parecer do auditor sobre a789ace (04/12/2026)
+
+Plano e spec ajustada **aprovados**; as 13 decisões abaixo, aceitas. Nits:
+- (a) barrar o envio com total 0: feito no `move` e no caso 1 do e2e;
+- (b) uma frase no guia 04 sobre o limite que sobe depois do envio: feita;
+- (c) apagar o histórico junto com a compra: não feito, igual ao RDO (o histórico de uma compra cancelada fica).
 
 ## Decisões fora da spec, para o auditor
 

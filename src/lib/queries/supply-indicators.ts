@@ -1,5 +1,6 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
+import { PURCHASE_OPEN_STATUSES } from "@/lib/supplies/purchase-status";
 
 export type SupplyIndicators = {
   stock: { belowMin: number; totalValue: number; reservations: number };
@@ -25,7 +26,7 @@ export async function getSupplyIndicators(organizationId: string): Promise<Suppl
       db.stockMovement.groupBy({ by: ["itemId"], _sum: { qty: true } }),
       db.stockReservation.count({ where: { status: "ACTIVE" } }),
       db.purchaseOrder.aggregate({
-        where: { status: { in: ["DRAFT", "APPROVED", "ORDERED", "PARTIAL"] } },
+        where: { status: { in: PURCHASE_OPEN_STATUSES } },
         _count: true,
         _sum: { total: true },
       }),

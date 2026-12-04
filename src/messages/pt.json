@@ -3489,7 +3489,11 @@
       "HR_PROBATION_ENDING": "{count, plural, one {# período de experiência terminando} other {# períodos de experiência terminando}}",
       "HR_DOCS_EXPIRING": "{count, plural, one {# documento a vencer} other {# documentos a vencer}}",
       "HR_TIMEOFF_REQUEST": "{actor} solicitou ausência para {name}",
-      "HR_TIMEOFF_DECIDED": "{actor} decidiu sua solicitação de ausência"
+      "HR_TIMEOFF_DECIDED": "{actor} decidiu sua solicitação de ausência",
+      "PURCHASE_SUBMITTED": "{actor} enviou uma compra para aprovação",
+      "PURCHASE_TO_DIRECTOR": "{actor} aprovou uma compra como gestor; falta a diretoria",
+      "PURCHASE_APPROVED": "{actor} aprovou a compra que você enviou",
+      "PURCHASE_RETURNED": "{actor} devolveu uma compra: {name}"
     },
     "entity": {
       "TASK": "uma tarefa",
@@ -3903,7 +3907,9 @@
       "maintenance": "Manutenção",
       "clientEquipment": "Equip. de clientes",
       "registries": "Cadastros",
-      "suppliers": "Fornecedores"
+      "suppliers": "Fornecedores",
+      "orders": "Ordens de compra",
+      "approvals": "Aprovação"
     },
     "clientEquipment": {
       "title": "Equipamentos de clientes",
@@ -4070,7 +4076,9 @@
         "ORDERED": "Pedida",
         "PARTIAL": "Recebida em parte",
         "RECEIVED": "Recebida",
-        "CANCELED": "Cancelada"
+        "CANCELED": "Cancelada",
+        "PENDING_MANAGER": "Aguardando gestor",
+        "PENDING_DIRECTOR": "Aguardando diretoria"
       },
       "supplier": "Fornecedor",
       "warehouse": "Almoxarifado de destino",
@@ -4107,7 +4115,22 @@
       "confirmReceive": "Confirmar recebimento",
       "errNothingToReceive": "Informe as quantidades a receber.",
       "receivedAt": "Recebida em",
-      "obra": "Obra"
+      "obra": "Obra",
+      "submit": "Enviar para aprovação",
+      "submitConfirm": "Enviar esta compra para aprovação? Depois de enviada, ela só volta a ser editada se for devolvida.",
+      "approveToDirector": "Aprovar e enviar à diretoria",
+      "approveConfirm": "Aprovar esta compra de {total}?",
+      "return": "Devolver",
+      "returnReason": "Motivo (quem enviou vai receber)",
+      "conflictError": "Esta compra mudou desde que você abriu a página. Recarregue e tente de novo.",
+      "forbiddenError": "Você não pode aprovar esta compra.",
+      "history": {
+        "title": "Histórico",
+        "line": "{when} · {from} → {to} · {name}",
+        "reason": "Motivo: {note}",
+        "asManager": "como gestor",
+        "asDirector": "como diretoria"
+      }
     },
     "stock": {
       "title": "Estoque",
@@ -4331,6 +4354,24 @@
         "invalid": "Verifique os campos.",
         "unknown": "Algo deu errado."
       }
+    },
+    "approvals": {
+      "title": "Aprovação de compras",
+      "subtitle": "Quem aprova as compras da empresa e até que valor o gestor aprova sozinho.",
+      "limit": "Limite do gestor (R$)",
+      "limitHint": "Até este valor, a aprovação do gestor basta. Acima dele, a compra vai também para a diretoria.",
+      "managers": "Gestores",
+      "directors": "Diretoria",
+      "ownerAlways": "dono da empresa, sempre na diretoria",
+      "onlyWithScreen": "Só aparecem membros com acesso a Suprimentos.",
+      "noPolicy": "Ainda sem configuração: o dono e os administradores aprovam qualquer valor, numa aprovação só.",
+      "readOnly": "Só o dono e os administradores mudam esta configuração.",
+      "save": "Salvar",
+      "saving": "Salvando…",
+      "saveError": "Não foi possível salvar.",
+      "invalid": "Confira o limite e as pessoas escolhidas.",
+      "conflict": "Outra pessoa salvou ao mesmo tempo. Recarregue a página.",
+      "updated": "Atualizado em {when} por {name}"
     }
   },
   "assistant": {

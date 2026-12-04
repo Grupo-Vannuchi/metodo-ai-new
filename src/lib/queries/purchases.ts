@@ -1,13 +1,14 @@
 import "server-only";
 import { Prisma, type PurchaseOrderStatus } from "@prisma/client";
 import { tenantDb } from "@/lib/tenant-db";
+import { memberNames } from "@/lib/queries/obras";
 
 const dec = (v: Prisma.Decimal | null) => (v == null ? 0 : Number(v));
 
 export type PurchaseOrderRow = {
   id: string;
   code: string | null;
-  status: string;
+  status: PurchaseOrderStatus;
   supplierName: string | null;
   total: number;
   itemCount: number;
@@ -66,10 +67,30 @@ export type PurchaseOrderItemDetail = {
   order: number;
 };
 
+/** One status change of a purchase (StatusTransition), with the approval step when it was an approval (etapa 3 §3). */
+export type PurchaseHistoryRow = {
+  id: string;
+  from: string | null;
+  to: string;
+  note: string | null;
+  createdAt: Date;
+  userName: string | null;
+  as: "manager" | "director" | null;
+};
+
+/** The approval step of a history row, from the snapshot an approval stores (etapa 3 §3). */
+function approvedAs(s: Prisma.JsonValue | null): "manager" | "director" | null {
+  if (!s || typeof s !== "object" || Array.isArray(s)) return null;
+  const v = (s as Prisma.JsonObject).as;
+  return v === "manager" || v === "director" ? v : null;
+}
+
 export type PurchaseOrderDetail = {
   id: string;
   code: string | null;
-  status: string;
+  status: PurchaseOrderStatus;
+  /** +1 on every change; every action sends back the version the page showed (etapa 3 §3). */
+  version: number;
   supplierId: string | null;
   supplierName: string | null;
   warehouseId: string | null;
@@ -85,6 +106,7 @@ export type PurchaseOrderDetail = {
   obraId: string | null;
   createdAt: Date;
   items: PurchaseOrderItemDetail[];
+  history: PurchaseHistoryRow[];
 };
 
 /** A single purchase order with its lines and resolved supplier/warehouse names. */
@@ -92,7 +114,7 @@ export async function getPurchaseOrder(organizationId: string, id: string): Prom
   const db = tenantDb(organizationId);
   const o = await db.purchaseOrder.findFirst({
     where: { id },
-    include: { items: { orderBy: { order: "asc" } } },
+    include: { items: { where: { organizationId }, orderBy: { order: "asc" } } },
   });
   if (!o) return null;
 
@@ -105,10 +127,18 @@ export async function getPurchaseOrder(organizationId: string, id: string): Prom
       : Promise.resolve(null),
   ]);
 
+  const history = await db.statusTransition.findMany({
+    where: { entity: "PurchaseOrder", entityId: o.id },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, from: true, to: true, userId: true, note: true, snapshot: true, createdAt: true },
+  });
+  const names = await memberNames(organizationId, history.map((h) => h.userId));
+
   return {
     id: o.id,
     code: o.code,
     status: o.status,
+    version: o.version,
     supplierId: o.supplierId,
     supplierName: supplier?.name ?? null,
     warehouseId: o.warehouseId,
@@ -131,6 +161,15 @@ export async function getPurchaseOrder(organizationId: string, id: string): Prom
       total: dec(i.total),
       receivedQty: dec(i.receivedQty),
       order: i.order,
+    })),
+    history: history.map((h) => ({
+      id: h.id,
+      from: h.from,
+      to: h.to,
+      note: h.note,
+      createdAt: h.createdAt,
+      userName: h.userId ? (names.get(h.userId) ?? null) : null,
+      as: approvedAs(h.snapshot),
     })),
   };
 }

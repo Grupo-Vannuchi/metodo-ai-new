@@ -2,37 +2,51 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Pencil, Check, Send, PackageCheck, Ban, Trash2, X, Landmark } from "lucide-react";
+import { Pencil, Check, Send, SendHorizontal, Undo2, PackageCheck, Ban, Trash2, X, Landmark } from "lucide-react";
 import { useRouter, Link } from "@/i18n/navigation";
 import { useConfirm } from "@/components/ui/confirm";
+import { usePrompt } from "@/components/ui/prompt";
 import { useNotify } from "@/components/ui/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import {
-  setPurchaseOrderStatus,
+  submitPurchaseOrder,
+  approvePurchaseOrder,
+  returnPurchaseOrder,
+  orderPurchaseOrder,
+  cancelPurchaseOrder,
   receivePurchaseOrder,
   deletePurchaseOrder,
   postPurchaseToFinance,
 } from "@/app/actions/purchases";
 import { statusBadgeCls } from "@/components/supplies/purchase-status";
+import {
+  PURCHASE_CANCELABLE_STATUSES,
+  PURCHASE_POSTABLE_STATUSES,
+  PURCHASE_RECEIVABLE_STATUSES,
+} from "@/lib/supplies/purchase-status";
 import type { PurchaseOrderDetail } from "@/lib/queries/purchases";
 
 export function PurchaseDetail({
   order,
   obra = null,
   hasFinance = true,
+  approval = null,
 }: {
   order: PurchaseOrderDetail;
   /** The purchase's obra, only for a member with the Obras screen (resolved by the page). */
   obra?: { id: string; label: string } | null;
   hasFinance?: boolean;
+  /** Set only when the person viewing can approve this step (resolved by the page with approvalDecision()). */
+  approval?: { to: "APPROVED" | "PENDING_DIRECTOR" } | null;
 }) {
   const t = useTranslations("supplies.purchases");
   const locale = useLocale();
   const router = useRouter();
   const notify = useNotify();
   const confirm = useConfirm();
+  const prompt = usePrompt();
   const [pending, start] = useTransition();
   const [receiving, setReceiving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,23 +57,34 @@ export function PurchaseDetail({
 
   const st = order.status;
   const canEdit = st === "DRAFT";
-  const canApprove = st === "DRAFT";
+  // A purchase of 0 is not sent (the action answers `nothing`): nothing to approve.
+  const canSubmit = st === "DRAFT" && order.items.length > 0 && order.total > 0;
+  const canApprove = approval != null;
   const canOrder = st === "APPROVED";
-  const canReceive = st === "APPROVED" || st === "ORDERED" || st === "PARTIAL";
-  const canCancel = st === "DRAFT" || st === "APPROVED" || st === "ORDERED" || st === "PARTIAL";
+  const canReceive = PURCHASE_RECEIVABLE_STATUSES.includes(st);
+  const canCancel = PURCHASE_CANCELABLE_STATUSES.includes(st);
   const canDelete = st === "DRAFT" || st === "CANCELED";
   const posted = !!order.financeEntryId;
-  const canPost = hasFinance && !posted && order.total > 0 && (st === "APPROVED" || st === "ORDERED" || st === "PARTIAL" || st === "RECEIVED");
+  const canPost = hasFinance && !posted && order.total > 0 && PURCHASE_POSTABLE_STATUSES.includes(st);
 
-  function post() {
+  // conflict/state: the purchase changed since this page opened (another person, another tab) → reload.
+  const errorText = (e: string) =>
+    e === "conflict" || e === "state" ? t("conflictError") : e === "forbidden" ? t("forbiddenError") : t("actionError");
+
+  /** Every action sends the version this page showed (etapa 3 §3). */
+  function run(call: () => Promise<{ ok: boolean; error?: string }>, done: "statusChanged" | "posted" = "statusChanged") {
     setError(null);
     start(async () => {
-      const res = await postPurchaseToFinance(order.id);
+      const res = await call();
       if (res.ok) {
-        notify("posted");
+        notify(done);
         router.refresh();
-      } else setError(t("actionError"));
+      } else setError(errorText(res.error ?? ""));
     });
+  }
+
+  function post() {
+    run(() => postPurchaseToFinance(order.id, order.version), "posted");
   }
 
   const pendingLines = order.items.filter((i) => i.quantity - i.receivedQty > 0.0001);
@@ -67,20 +92,28 @@ export function PurchaseDetail({
     Object.fromEntries(order.items.map((i) => [i.id, String(Math.max(i.quantity - i.receivedQty, 0))])),
   );
 
-  function transition(action: string) {
-    setError(null);
-    start(async () => {
-      const res = await setPurchaseOrderStatus(order.id, action);
-      if (res.ok) {
-        notify("statusChanged");
-        router.refresh();
-      } else setError(t("actionError"));
-    });
+  async function onSubmitForApproval() {
+    if (!(await confirm({ description: t("submitConfirm"), confirmLabel: t("submit") }))) return;
+    run(() => submitPurchaseOrder(order.id, order.version));
+  }
+
+  async function onApprove() {
+    const label = approval?.to === "PENDING_DIRECTOR" ? t("approveToDirector") : t("approve");
+    if (!(await confirm({ description: t("approveConfirm", { total: brl.format(order.total) }), confirmLabel: label }))) {
+      return;
+    }
+    run(() => approvePurchaseOrder(order.id, order.version));
+  }
+
+  async function onReturn() {
+    const note = await prompt({ title: t("return"), label: t("returnReason"), confirmLabel: t("return") });
+    if (!note) return;
+    run(() => returnPurchaseOrder(order.id, order.version, note));
   }
 
   async function onCancel() {
     if (!(await confirm({ description: t("cancelConfirm"), confirmLabel: t("cancelOrder"), variant: "danger" }))) return;
-    transition("cancel");
+    run(() => cancelPurchaseOrder(order.id, order.version));
   }
 
   async function onDelete() {
@@ -106,13 +139,13 @@ export function PurchaseDetail({
       return;
     }
     start(async () => {
-      const res = await receivePurchaseOrder(order.id, { lines });
+      const res = await receivePurchaseOrder(order.id, { lines }, order.version);
       if (res.ok) {
         notify("received");
         setReceiving(false);
         router.refresh();
       } else {
-        setError(t("actionError"));
+        setError(errorText(res.error));
       }
     });
   }
@@ -140,14 +173,32 @@ export function PurchaseDetail({
               {t("edit")}
             </Link>
           ) : null}
+          {canSubmit ? (
+            <Button size="sm" variant="outline" disabled={pending} onClick={onSubmitForApproval} data-move="submit">
+              <SendHorizontal className="size-4" />
+              {t("submit")}
+            </Button>
+          ) : null}
           {canApprove ? (
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => transition("approve")}>
+            <Button size="sm" disabled={pending} onClick={onApprove} data-move="approve">
               <Check className="size-4" />
-              {t("approve")}
+              {approval?.to === "PENDING_DIRECTOR" ? t("approveToDirector") : t("approve")}
+            </Button>
+          ) : null}
+          {canApprove ? (
+            <Button size="sm" variant="outline" disabled={pending} onClick={onReturn} data-move="return">
+              <Undo2 className="size-4" />
+              {t("return")}
             </Button>
           ) : null}
           {canOrder ? (
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => transition("order")}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => run(() => orderPurchaseOrder(order.id, order.version))}
+              data-move="order"
+            >
               <Send className="size-4" />
               {t("order")}
             </Button>
@@ -174,7 +225,7 @@ export function PurchaseDetail({
             </Link>
           ) : null}
           {canCancel ? (
-            <Button size="sm" variant="ghost" disabled={pending} onClick={onCancel}>
+            <Button size="sm" variant="ghost" disabled={pending} onClick={onCancel} data-move="cancel">
               <Ban className="size-4" />
               {t("cancelOrder")}
             </Button>
@@ -309,6 +360,30 @@ export function PurchaseDetail({
           </div>
         ) : null}
       </dl>
+
+      {order.history.length > 0 ? (
+        <section className="rounded-xl border border-border bg-card p-4" data-section="history">
+          <h2 className="mb-2 text-sm font-medium">{t("history.title")}</h2>
+          <ol className="flex flex-col gap-2 text-sm">
+            {order.history.map((h) => (
+              <li key={h.id} className="flex flex-col">
+                <span>
+                  {t("history.line", {
+                    when: new Date(h.createdAt).toLocaleString(locale, { timeZone: "America/Sao_Paulo" }),
+                    from: h.from ? t(`status.${h.from}`) : "—",
+                    to: t(`status.${h.to}`),
+                    name: h.userName ?? "—",
+                  })}
+                  {h.as ? ` (${t(h.as === "manager" ? "history.asManager" : "history.asDirector")})` : ""}
+                </span>
+                {h.note ? (
+                  <span className="text-xs text-muted-foreground">{t("history.reason", { note: h.note })}</span>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
     </div>
   );
 }

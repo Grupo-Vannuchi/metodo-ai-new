@@ -2662,10 +2662,13 @@ model ServiceTicket {
   @@map("service_tickets")
 }
 
-/// Purchase order lifecycle. DRAFT is a request/quote; receiving posts each line
-/// to the stock ledger (StockMovement IN). PARTIAL when some lines are pending.
+/// Purchase order lifecycle. DRAFT is a request/quote; it goes for approval (PENDING_MANAGER, and PENDING_DIRECTOR
+/// above the company's limit, etapa 3 §3) before APPROVED. Receiving posts each line to the stock ledger
+/// (StockMovement IN). PARTIAL when some lines are pending.
 enum PurchaseOrderStatus {
   DRAFT
+  PENDING_MANAGER
+  PENDING_DIRECTOR
   APPROVED
   ORDERED
   PARTIAL
@@ -2680,6 +2683,8 @@ model PurchaseOrder {
   code           String?
   supplierId     String?
   status         PurchaseOrderStatus @default(DRAFT)
+  /// +1 on every edit and status change; each change is conditioned on the version the person saw (etapa 3 §3).
+  version        Int                 @default(0)
   /// Default destination for received goods.
   warehouseId    String?
   expectedAt     DateTime?
@@ -2726,6 +2731,22 @@ model PurchaseOrderItem {
 
   @@index([organizationId, purchaseOrderId])
   @@map("purchase_order_items")
+}
+
+/// Who approves the company's purchases (etapa 3 §3). One row per company; none = OWNER and ADMIN approve any value in
+/// one step. The ids are checked against the members with the supplies screen when saved and when read.
+model PurchaseApprovalPolicy {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  /// Up to this total (inclusive) a manager's approval is enough; above it the board approves too.
+  limit          Decimal  @db.Decimal(14, 2)
+  managerIds     String[] @default([])
+  directorIds    String[] @default([])
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("purchase_approval_policies")
 }
 
 // ---------------------------------------------------------------------------
@@ -3270,14 +3291,15 @@ model RdoProgress {
 model StatusTransition {
   id             String   @id @default(cuid())
   organizationId String
-  /// "Rdo" (and the next ones).
+  /// "Rdo" or "PurchaseOrder" (and the next ones).
   entity         String
   entityId       String
   from           String?
   to             String
   userId         String?
   note           String?
-  /// On the move to APPROVED: the approved content (fields, labor, equipment, photo ids).
+  /// On the move to APPROVED: the approved content (fields, labor, equipment, photo ids). On a purchase approval:
+  /// { as: "manager" | "director", total, limit }.
   snapshot       Json?
   createdAt      DateTime @default(now())
 

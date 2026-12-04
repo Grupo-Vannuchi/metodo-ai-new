@@ -9,6 +9,9 @@
  * occurrences: the validation (each impact only with its switch); of the timeline: the merge of the sources, the page
  * cursor and a tie at the cut. Of the map: what is geocoded and when, the BrasilAPI and Nominatim URLs, reading their
  * answers (Brazil only) and the OpenStreetMap links. Of the period PDF: the period (up to 31 days) and the documents.
+ * Of the purchase approval (etapa 3): who approves and where the purchase goes (no policy; a manager up to the limit, at
+ * it and above it; the board from both pending statuses; the owner always; someone who left; the wrong status), who is
+ * told, the policy validation, and that the status list matches the database enum.
  *
  * Run: npm run check:obras
  */
@@ -94,6 +97,16 @@ import {
   type ScheduleCell,
 } from "../src/lib/obras/schedule-import";
 import { activitySchema, scheduleRowsSchema } from "../src/lib/validations/obra-activity";
+import { PurchaseOrderStatus } from "@prisma/client";
+import { approvalDecision, approversToNotify, type ApprovalMember } from "../src/lib/supplies/approval";
+import {
+  PURCHASE_STATUSES,
+  PURCHASE_OPEN_STATUSES,
+  PURCHASE_PENDING_STATUSES,
+  PURCHASE_RECEIVABLE_STATUSES,
+  PURCHASE_POSTABLE_STATUSES,
+} from "../src/lib/supplies/purchase-status";
+import { approvalPolicySchema } from "../src/lib/validations/purchase-approval";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -1140,6 +1153,90 @@ check("schedule item: both dates or none, end not before start, value only with 
   assert.ok(!valid({ name: "x".repeat(161) }));
   assert.ok(scheduleRowsSchema.safeParse([[], ["a", 1, null, "d", "e"]]).success);
   assert.ok(!scheduleRowsSchema.safeParse([["a", "b", "c", "d", "e", "f"]]).success);
+});
+
+const AM: ApprovalMember[] = [
+  { userId: "owner", role: "OWNER" },
+  { userId: "admin", role: "ADMIN" },
+  { userId: "ger", role: "MEMBER" },
+  { userId: "dir", role: "MEMBER" },
+  { userId: "buyer", role: "MEMBER" },
+];
+// "gone" is listed but is not among the members with the supplies screen (left, or lost the screen).
+const AP = { limit: 1000, managerIds: ["ger", "gone"], directorIds: ["dir"] };
+const sorted = (a: string[]) => [...a].sort();
+
+check("approval without a policy: OWNER and ADMIN approve any value at once; a member never", () => {
+  assert.deepEqual(approvalDecision(null, AM, "admin", "PENDING_MANAGER", 1e6), { can: true, as: "director", to: "APPROVED" });
+  assert.deepEqual(approvalDecision(null, AM, "owner", "PENDING_DIRECTOR", 5), { can: true, as: "director", to: "APPROVED" });
+  assert.deepEqual(approvalDecision(null, AM, "buyer", "PENDING_MANAGER", 5), { can: false });
+});
+
+check("approval: a manager approves up to the limit (at it too, by the cent) and sends above it to the board", () => {
+  assert.deepEqual(approvalDecision(AP, AM, "ger", "PENDING_MANAGER", 999.99), { can: true, as: "manager", to: "APPROVED" });
+  assert.deepEqual(approvalDecision(AP, AM, "ger", "PENDING_MANAGER", 1000), { can: true, as: "manager", to: "APPROVED" });
+  assert.deepEqual(approvalDecision(AP, AM, "ger", "PENDING_MANAGER", 1000.01), { can: true, as: "manager", to: "PENDING_DIRECTOR" });
+  // 0.1 + 0.2 style sums: compared in cents, never as floats.
+  assert.deepEqual(approvalDecision({ ...AP, limit: 0.3 }, AM, "ger", "PENDING_MANAGER", 0.1 + 0.2), { can: true, as: "manager", to: "APPROVED" });
+  assert.deepEqual(approvalDecision(AP, AM, "ger", "PENDING_DIRECTOR", 1000.01), { can: false });
+});
+
+check("approval: the board approves from both pending statuses; the OWNER is always the board; an ADMIN off the lists is not", () => {
+  for (const s of ["PENDING_MANAGER", "PENDING_DIRECTOR"]) {
+    assert.deepEqual(approvalDecision(AP, AM, "dir", s, 5e5), { can: true, as: "director", to: "APPROVED" });
+    assert.deepEqual(approvalDecision(AP, AM, "owner", s, 5e5), { can: true, as: "director", to: "APPROVED" });
+    assert.deepEqual(approvalDecision(AP, AM, "admin", s, 5), { can: false });
+    assert.deepEqual(approvalDecision(AP, AM, "buyer", s, 5), { can: false });
+  }
+  // Manager and board at once: the board wins (approves for good).
+  assert.deepEqual(approvalDecision({ ...AP, directorIds: ["ger"] }, AM, "ger", "PENDING_MANAGER", 5e5), { can: true, as: "director", to: "APPROVED" });
+});
+
+check("approval: someone who left (or lost the supplies screen) is not among the members and never approves", () => {
+  assert.deepEqual(approvalDecision(AP, AM, "gone", "PENDING_MANAGER", 5), { can: false });
+  const withoutGer = AM.filter((m) => m.userId !== "ger");
+  assert.deepEqual(approvalDecision(AP, withoutGer, "ger", "PENDING_MANAGER", 5), { can: false });
+  const withoutDir = AM.filter((m) => m.userId !== "dir");
+  assert.deepEqual(approvalDecision(AP, withoutDir, "dir", "PENDING_DIRECTOR", 5), { can: false });
+});
+
+check("approval: only from a pending status", () => {
+  for (const s of ["DRAFT", "APPROVED", "ORDERED", "PARTIAL", "RECEIVED", "CANCELED", "nonsense"]) {
+    assert.deepEqual(approvalDecision(AP, AM, "owner", s, 5), { can: false });
+    assert.deepEqual(approvalDecision(null, AM, "admin", s, 5), { can: false });
+  }
+});
+
+check("approval notices: managers on submit (the board when no manager is valid); the board after the manager; OWNER and ADMIN without a policy", () => {
+  assert.deepEqual(approversToNotify(AP, AM, "PENDING_MANAGER"), ["ger"]);
+  assert.deepEqual(sorted(approversToNotify({ ...AP, managerIds: ["gone"] }, AM, "PENDING_MANAGER")), ["dir", "owner"]);
+  assert.deepEqual(sorted(approversToNotify(AP, AM, "PENDING_DIRECTOR")), ["dir", "owner"]);
+  assert.deepEqual(sorted(approversToNotify(null, AM, "PENDING_MANAGER")), ["admin", "owner"]);
+  assert.deepEqual(sorted(approversToNotify(null, AM, "PENDING_DIRECTOR")), ["admin", "owner"]);
+  assert.deepEqual(approversToNotify(AP, AM, "APPROVED"), []);
+});
+
+check("approval policy validation: limit above 0 in cents, up to 20 people per list, no repeats", () => {
+  const ok = approvalPolicySchema.parse({ limit: "1500.456", managerIds: ["a", "a", "b"], directorIds: [] });
+  assert.equal(ok.limit, 1500.46);
+  assert.deepEqual(ok.managerIds, ["a", "b"]);
+  assert.equal(approvalPolicySchema.safeParse({ limit: "0", managerIds: [], directorIds: [] }).success, false);
+  assert.equal(approvalPolicySchema.safeParse({ limit: "0.004", managerIds: [], directorIds: [] }).success, false);
+  assert.equal(approvalPolicySchema.safeParse({ limit: "", managerIds: [], directorIds: [] }).success, false);
+  assert.equal(approvalPolicySchema.safeParse({ limit: "1e13", managerIds: [], directorIds: [] }).success, false);
+  const many = Array.from({ length: 21 }, (_, i) => `u${i}`);
+  assert.equal(approvalPolicySchema.safeParse({ limit: 10, managerIds: many, directorIds: [] }).success, false);
+  assert.equal(approvalPolicySchema.safeParse({ limit: 10, managerIds: [], directorIds: ["x".repeat(41)] }).success, false);
+});
+
+check("purchase statuses: the list matches the database enum; the open ones include both pending, never received or canceled", () => {
+  assert.deepEqual(sorted([...PURCHASE_STATUSES]), sorted(Object.values(PurchaseOrderStatus)));
+  for (const s of PURCHASE_PENDING_STATUSES) assert.ok(PURCHASE_OPEN_STATUSES.includes(s));
+  assert.ok(!PURCHASE_OPEN_STATUSES.includes("RECEIVED") && !PURCHASE_OPEN_STATUSES.includes("CANCELED"));
+  // Receiving and posting stay from APPROVED on (spec §3): never from a draft or a pending purchase.
+  for (const s of ["DRAFT", ...PURCHASE_PENDING_STATUSES] as const) {
+    assert.ok(!PURCHASE_RECEIVABLE_STATUSES.includes(s) && !PURCHASE_POSTABLE_STATUSES.includes(s));
+  }
 });
 
 async function checkAsync(name: string, fn: () => Promise<void>): Promise<void> {

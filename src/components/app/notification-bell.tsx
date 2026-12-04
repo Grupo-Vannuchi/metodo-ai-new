@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Bell, Clock, CheckSquare, AlertTriangle, Wallet, MessageCircle, UserPlus, Paperclip, Megaphone, AtSign, Smile, Volume2, VolumeX, AlarmClock, ClipboardCheck, Undo2, RotateCcw } from "lucide-react";
+import { Bell, Clock, CheckSquare, AlertTriangle, Wallet, MessageCircle, UserPlus, Paperclip, Megaphone, AtSign, Smile, Volume2, VolumeX, AlarmClock, ClipboardCheck, Undo2, RotateCcw, CheckCircle2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,10 @@ const ICONS: Record<string, typeof Bell> = {
   RDO_SUBMITTED: ClipboardCheck,
   RDO_RETURNED: Undo2,
   RDO_REOPENED: RotateCcw,
+  PURCHASE_SUBMITTED: ClipboardCheck,
+  PURCHASE_TO_DIRECTOR: ClipboardCheck,
+  PURCHASE_APPROVED: CheckCircle2,
+  PURCHASE_RETURNED: Undo2,
 };
 const ASSIGN_TYPES = new Set([
   "TASK_ASSIGNED",
@@ -48,6 +52,10 @@ const ASSIGN_TYPES = new Set([
   "RDO_SUBMITTED",
   "RDO_RETURNED",
   "RDO_REOPENED",
+  "PURCHASE_SUBMITTED",
+  "PURCHASE_TO_DIRECTOR",
+  "PURCHASE_APPROVED",
+  "PURCHASE_RETURNED",
 ]);
 
 /** Notification bell: polls the persisted notifications and localizes each one

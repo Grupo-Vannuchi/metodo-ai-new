@@ -107,14 +107,17 @@ export function PurchaseForm({
     const base = { supplierId, warehouseId, expectedAt, notes, items };
     const input = obras ? { ...base, obraId: String(obraId) } : base;
     start(async () => {
-      const res = initial ? await updatePurchaseOrder(initial.id, input) : await createPurchaseOrder(input);
+      const res = initial
+        ? await updatePurchaseOrder(initial.id, input, initial.version)
+        : await createPurchaseOrder(input);
       if (res.ok) {
         notify("saved");
         if (onDone) onDone();
         else router.push(`/app/supplies/purchases/${res.id}`);
         router.refresh();
       } else {
-        setError(t("saveError"));
+        // conflict/state: someone else changed or sent the purchase since this page opened (etapa 3 §3).
+        setError(res.error === "conflict" || res.error === "state" ? t("conflictError") : t("saveError"));
       }
     });
   }

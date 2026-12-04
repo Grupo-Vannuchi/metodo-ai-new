@@ -1,0 +1,34 @@
+/**
+ * Purchase order statuses and the groups the readers use (Obras, etapa 3 §3). Pure, without "server-only": the
+ * list and the detail, the indicators, the obra's Geral, the AI, the MCP and check:obras import it. A status added to
+ * the enum goes here once and every reader follows (check:obras compares this list with the database enum).
+ */
+export const PURCHASE_STATUSES = [
+  "DRAFT",
+  "PENDING_MANAGER",
+  "PENDING_DIRECTOR",
+  "APPROVED",
+  "ORDERED",
+  "PARTIAL",
+  "RECEIVED",
+  "CANCELED",
+] as const;
+export type PurchaseStatusKey = (typeof PURCHASE_STATUSES)[number];
+
+/** Waiting for an approval: approving and returning act here. */
+export const PURCHASE_PENDING_STATUSES: PurchaseStatusKey[] = ["PENDING_MANAGER", "PENDING_DIRECTOR"];
+/** "Open": neither received in full nor canceled. */
+export const PURCHASE_OPEN_STATUSES: PurchaseStatusKey[] = [
+  "DRAFT",
+  "PENDING_MANAGER",
+  "PENDING_DIRECTOR",
+  "APPROVED",
+  "ORDERED",
+  "PARTIAL",
+];
+/** Receiving into stock: approved onward, until received in full. */
+export const PURCHASE_RECEIVABLE_STATUSES: PurchaseStatusKey[] = ["APPROVED", "ORDERED", "PARTIAL"];
+/** Posting to Finance: approved onward, received included. */
+export const PURCHASE_POSTABLE_STATUSES: PurchaseStatusKey[] = ["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"];
+/** Canceling: any open purchase, a pending one too. */
+export const PURCHASE_CANCELABLE_STATUSES: PurchaseStatusKey[] = PURCHASE_OPEN_STATUSES;

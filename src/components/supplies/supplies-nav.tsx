@@ -13,6 +13,7 @@ const SECTION_ROOTS = new Set([
   "/app/supplies",
   "/app/supplies/items",
   "/app/supplies/purchases",
+  "/app/supplies/approvals",
   "/app/supplies/stock",
   "/app/supplies/assets",
   "/app/supplies/maintenance",
@@ -22,6 +23,7 @@ const SECTION_ROOTS = new Set([
 ]);
 
 const ASSET_PATHS = ["/app/supplies/assets", "/app/supplies/maintenance", "/app/supplies/client-equipment"];
+const PURCHASE_PATHS = ["/app/supplies/purchases", "/app/supplies/approvals"];
 
 /** Single-workspace tab bar for the Supplies module (mirrors FinanceNav). */
 export function SuppliesNav() {
@@ -32,13 +34,14 @@ export function SuppliesNav() {
   if (!SECTION_ROOTS.has(pathname)) return null;
 
   const inAssets = ASSET_PATHS.some((p) => pathname.startsWith(p));
+  const inPurchases = PURCHASE_PATHS.some((p) => pathname.startsWith(p));
   const inRegistries =
     pathname.startsWith("/app/supplies/suppliers") || pathname.startsWith("/app/supplies/registries");
 
   const top: { key: string; href: Href; label: string; active: boolean }[] = [
     { key: "overview", href: "/app/supplies", label: t("tabs.overview"), active: pathname === "/app/supplies" },
     { key: "items", href: "/app/supplies/items", label: t("nav.items"), active: pathname.startsWith("/app/supplies/items") },
-    { key: "purchases", href: "/app/supplies/purchases", label: t("nav.purchases"), active: pathname.startsWith("/app/supplies/purchases") },
+    { key: "purchases", href: "/app/supplies/purchases", label: t("nav.purchases"), active: inPurchases },
     { key: "stock", href: "/app/supplies/stock", label: t("nav.stock"), active: pathname.startsWith("/app/supplies/stock") },
     { key: "assets", href: "/app/supplies/assets", label: t("nav.assets"), active: inAssets },
     { key: "registries", href: "/app/supplies/suppliers", label: t("nav.registries"), active: inRegistries },
@@ -53,6 +56,11 @@ export function SuppliesNav() {
       { href: "/app/supplies/assets", label: t("tabs.assets"), active: pathname.startsWith("/app/supplies/assets") },
       { href: "/app/supplies/maintenance", label: t("nav.maintenance"), active: pathname.startsWith("/app/supplies/maintenance") },
       { href: "/app/supplies/client-equipment", label: t("nav.clientEquipment"), active: pathname.startsWith("/app/supplies/client-equipment") },
+    ];
+  } else if (inPurchases) {
+    subs = [
+      { href: "/app/supplies/purchases", label: t("nav.orders"), active: pathname.startsWith("/app/supplies/purchases") },
+      { href: "/app/supplies/approvals", label: t("nav.approvals"), active: pathname.startsWith("/app/supplies/approvals") },
     ];
   } else if (inRegistries) {
     subs = [

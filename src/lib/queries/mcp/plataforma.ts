@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import type { OrgRef } from "@/lib/mcp/tool";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
+import { PURCHASE_OPEN_STATUSES } from "@/lib/supplies/purchase-status";
 
 /**
  * Platform-level reads of the MCP server (docs/guia/03-multi-tenancy.md):
@@ -138,7 +139,7 @@ export async function organizationSummary(organizationId: string) {
     db.financeEntry.count({ where: { employeeId: null, payrollRunId: null } }),
     db.employee.count({ where: { status: "ACTIVE" } }),
     db.supplyItem.count({}),
-    db.purchaseOrder.count({ where: { status: { in: ["DRAFT", "APPROVED", "ORDERED", "PARTIAL"] } } }),
+    db.purchaseOrder.count({ where: { status: { in: PURCHASE_OPEN_STATUSES } } }),
     db.asset.count({}),
     db.task.count({ where: { doneAt: null } }),
     db.campaign.count({}),
