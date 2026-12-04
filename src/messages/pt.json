@@ -4609,7 +4609,8 @@
         "weather": "Clima",
         "labor": "Mão de obra",
         "equipment": "Equipamentos",
-        "notes": "Atividades e registros"
+        "notes": "Atividades e registros",
+        "progress": "Avanço das atividades"
       },
       "date": "Data",
       "workStart": "Início do expediente",
@@ -4688,7 +4689,22 @@
         "locked": "Este RDO não está mais em rascunho. A página foi atualizada.",
         "conflict": "Alguém mudou este RDO antes de você. Atualize a página.",
         "duplicate": "Já existe um RDO desta obra nesse dia.",
-        "unknown": "Não foi possível concluir agora. Tente de novo."
+        "unknown": "Não foi possível concluir agora. Tente de novo.",
+        "progress_invalid": "A linha {line} do avanço aponta para uma atividade que não recebe mais avanço (virou grupo, foi apagada ou é de outra obra). Troque ou remova essa linha: nada foi salvo, e suas mudanças continuam guardadas neste aparelho."
+      },
+      "progress": {
+        "hint": "Escolha a atividade do cronograma e informe até onde ela chegou (% acumulado). Só conta depois que o RDO for aprovado.",
+        "search": "Buscar por código ou nome",
+        "add": "Adicionar atividade",
+        "choose": "Adicionar atividade…",
+        "suggested": "No período ou atrasadas",
+        "others": "Outras atividades",
+        "percent": "% acumulado",
+        "previous": "Anterior aprovado: {n}%",
+        "lower": "Menor que o anterior: confira (vale como correção).",
+        "unavailable": "Esta atividade não recebe mais avanço (virou grupo, foi apagada ou é de outra obra). Troque ou remova a linha.",
+        "max": "Limite de {max} atividades por RDO.",
+        "empty": "Nenhuma atividade informada neste RDO."
       }
     },
     "documents": {
@@ -4767,7 +4783,10 @@
       "confirmConvertAction": "Virar grupo",
       "confirmDelete": "Apagar {code} {name}?",
       "situation": {
-        "noDates": "Defina as datas"
+        "noDates": "Defina as datas",
+        "late": "Atrasada",
+        "onTime": "No prazo",
+        "done": "Concluída"
       },
       "errors": {
         "unauthorized": "Você não tem acesso às obras.",
@@ -4778,8 +4797,14 @@
         "limit": "Limite de {max} itens por obra.",
         "needs_confirm": "Outra pessoa mudou o cronograma agora. Confira e tente de novo.",
         "has_children": "Apague ou mova os subitens antes.",
-        "unknown": "Algo deu errado. Tente de novo."
-      }
+        "unknown": "Algo deu errado. Tente de novo.",
+        "has_progress": "Já há avanço informado em RDO: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
+      },
+      "pending": "{n}% informado em {day}, aguardando aprovação",
+      "weightsBudget": "O % dos grupos é ponderado pelo valor orçado.",
+      "weightsDuration": "O % dos grupos é ponderado pela duração (nem toda atividade tem valor orçado).",
+      "importLocked": "A importação fica desligada depois que algum RDO informou avanço nesta obra.",
+      "percentLabel": "{n}%"
     },
     "scheduleImport": {
       "title": "Importar planilha",

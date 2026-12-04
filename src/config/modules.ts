@@ -348,7 +348,7 @@ export const MODULE_DETAILS: Record<ModuleId, ModuleDetail> = {
       { title: "Cadastro de obras", desc: "Código sequencial, cliente, responsável técnico, encarregado, ART e endereço com CEP." },
       { title: "Documentos", desc: "Contratos, projetos e alvarás guardados de forma privada em cada obra." },
       { title: "Situação da obra", desc: "Em andamento, paralisada, concluída ou arquivada, sem perder o histórico." },
-      { title: "Cronograma", desc: "Atividades e grupos em até 4 níveis, com datas, duração e valor orçado; importação por planilha .xlsx ou .csv." },
+      { title: "Cronograma", desc: "Atividades e grupos em até 4 níveis, com datas, duração e valor orçado; importação por planilha .xlsx ou .csv; o avanço de cada atividade vem dos RDOs aprovados." },
       { title: "Diário de obra (RDO)", desc: "Pelo celular: clima, efetivo, equipamentos, atividades, materiais e fotos, com aprovação e PDF." },
       { title: "Ocorrências e linha do tempo", desc: "Clima, não conformidade, acidente e outras, com fotos e impacto no prazo e no custo; tudo em ordem na linha do tempo." },
       { title: "Tarefas, financeiro e compras", desc: "Com esses módulos, cada item ligado à obra e os números dela na ficha." },

@@ -365,7 +365,12 @@ criação, id), os valores dos grupos, a situação, ciclo e órfão, os dias co
 para onde um item pode ir (nunca para dentro de si mesmo nem passando de 4 níveis). Da planilha do cronograma:
 cabeçalhos e sinônimos, o código pelo número e a renumeração, as datas (texto, serial do Excel, nunca ano de 2 dígitos,
 nunca o `cell.text`), os valores em reais (o 0 é sem valor), os erros por linha, a projeção nas cinco colunas (o
-parse dela é igual ao do original, numa planilha de 40 colunas) e a leitura de um .xlsx de verdade, gerado na hora.
+parse dela é igual ao do original, numa planilha de 40 colunas), a célula de mais de 500 caracteres (cortada na
+leitura, e a projeção cabe no limite do servidor) e a leitura de um .xlsx de verdade, gerado na hora. Do avanço
+([src/lib/obras/progress.ts](../../src/lib/obras/progress.ts)): o % oficial (o RDO aprovado de dia mais recente; o
+rascunho nunca conta; o reaberto sai na hora), o aguardando aprovação, o anterior de um RDO, os pesos (pelo valor só
+se todas têm; senão pela duração), o % do grupo (para baixo; 100 só com todas), a situação, a linha inválida, a
+escolha no RDO, a validação das linhas e a seção nos PDFs.
 Rode sempre que mexer em `src/lib/obras/`, `src/lib/validations/occurrence.ts`, `src/lib/validations/obra.ts`,
 `src/lib/validations/rdo.ts`, `src/lib/validations/obra-activity.ts` ou no registro de módulos. Roda também no CI.
 

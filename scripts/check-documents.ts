@@ -142,6 +142,7 @@ check("RDO document: every value escaped, only the auto-print script, photos fro
       approvedAt: new Date("2026-12-02T18:00:00Z"),
       approvedByName: "<i>Ana</i>",
       history: [{ to: "SUBMITTED", createdAt: new Date("2026-12-02T17:00:00Z"), userName: "Bruno" }],
+      progress: [{ code: "1.2", name: hostile, percent: 40 }],
     },
     photos: [{ id: "p1", name: hostile, takenAt: "2026-12-02T15:00:00.000Z" }],
   };
@@ -152,6 +153,7 @@ check("RDO document: every value escaped, only the auto-print script, photos fro
   assert.ok(printed.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
   assert.ok(printed.includes('src="/api/obras/o1/files/p1"'));
   assert.ok(printed.includes("Aprovado por &lt;i&gt;Ana&lt;/i&gt;"));
+  assert.ok(printed.includes("<td>1.2</td><td>&lt;img src=x onerror=alert(1)&gt;</td><td>40%</td>"));
   assert.equal(renderRdoDocument(data).match(/<script\b/gi), null);
 });
 

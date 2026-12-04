@@ -55,8 +55,21 @@ import {
   scheduleDays,
   isScheduleDay,
   SCHEDULE_MAX_DEPTH,
+  SCHEDULE_CELL_MAX,
+  activityWeights,
   type ActivityRecord,
+  type ScheduleRow,
 } from "../src/lib/obras/schedule";
+import {
+  officialProgress,
+  scheduleProgress,
+  invalidProgressLine,
+  progressChoices,
+  activityLabels,
+  labelProgress,
+  RDO_PROGRESS_MAX_LINES,
+  type ProgressEntry,
+} from "../src/lib/obras/progress";
 import ExcelJS from "exceljs";
 import {
   parseScheduleRows,
@@ -189,6 +202,20 @@ check("RDO validation: function × quantity, never a CPF; limits", () => {
   assert.equal(ok({ weatherMorning: "SNOW" }), false);
   assert.equal(ok({ workStart: "07:00", productiveHours: 8 }), true);
   assert.equal(ok({ date: "2026-02-30" }), false);
+});
+
+check("RDO validation: progress — a whole % from 0 to 100, at most 50 lines, each activity once; absent keeps them", () => {
+  const ok = (progress: unknown) => rdoSchema.safeParse({ ...toRdoInput(EMPTY_RDO), progress }).success;
+  assert.equal(ok([{ activityId: "a", percent: 0 }, { activityId: "b", percent: 100 }]), true);
+  assert.equal(ok([]), true);
+  assert.equal(ok(undefined), true, "an old tab sends none: the lines stay");
+  assert.equal(ok([{ activityId: "a", percent: 101 }]), false);
+  assert.equal(ok([{ activityId: "a", percent: -1 }]), false);
+  assert.equal(ok([{ activityId: "a", percent: 2.5 }]), false);
+  assert.equal(ok([{ activityId: " ", percent: 5 }]), false);
+  assert.equal(ok([{ activityId: "a", percent: 5 }, { activityId: "a", percent: 6 }]), false);
+  assert.equal(ok(Array.from({ length: RDO_PROGRESS_MAX_LINES + 1 }, (_, i) => ({ activityId: `a${i}`, percent: 1 }))), false);
+  assert.deepEqual(EMPTY_RDO.progress, []);
 });
 
 check("photo type by the first bytes: JPEG, PNG and WebP; nothing else", () => {
@@ -385,6 +412,7 @@ const docRdo = (number: number, date: string, status: string): RdoDocumentData["
   approvedAt: null,
   approvedByName: null,
   history: [],
+  progress: [],
 });
 const docPhoto = (i: number) => ({ id: `f${i}`, name: `foto${i}.jpg`, takenAt: null });
 const sheets = (html: string) => html.split('<div class="sheet">').length - 1;
@@ -444,6 +472,26 @@ check("the one-RDO document keeps one sheet and its photo section", () => {
   assert.equal(sheets(html), 1);
   assert.ok(html.includes('<h2>Fotos</h2><p class="empty">Sem fotos.</p>'));
   assert.ok(!html.includes("break-before"));
+});
+
+check("the RDO documents show the progress (code, activity, %), escaped and without values; none = no section", () => {
+  const rdo = { ...docRdo(3, "2026-11-03", "APPROVED"), progress: [{ code: "1.2", name: "Alvenaria <bloco>", percent: 60 }] };
+  const one = renderRdoDocument({ orgName: "X", obra: docObra, rdo, photos: [] });
+  assert.ok(one.includes("<h2>Avanço das atividades</h2>"));
+  assert.ok(one.includes("<td>1.2</td><td>Alvenaria &lt;bloco&gt;</td><td>60%</td>"));
+  assert.ok(!one.includes("R$"));
+  const period = renderRdoPeriodDocument({
+    orgName: "X",
+    obra: docObra,
+    from: "2026-11-01",
+    to: "2026-11-30",
+    withPhotos: false,
+    drafts: 0,
+    items: [{ rdo, photos: [], morePhotos: 0 }],
+  });
+  assert.ok(period.includes("<h2>Avanço das atividades</h2>"));
+  const none = renderRdoDocument({ orgName: "X", obra: docObra, rdo: docRdo(3, "2026-11-03", "APPROVED"), photos: [] });
+  assert.ok(!none.includes("Avanço das atividades"));
 });
 
 const created = new Date("2026-12-01T12:00:00Z");
@@ -548,6 +596,145 @@ check("schedule: never into its own subtree nor past 4 levels; into an activity 
   assert.deepEqual(where("c"), ["root", "a", "d*", "e", "f", "g"]); // not b (its parent), not h (5 levels)
   assert.deepEqual(where("e"), []); // height 4 and already at the root
   assert.equal(SCHEDULE_MAX_DEPTH, 4);
+});
+
+const pe = (activityId: string, day: string, status: ProgressEntry["status"], percent: number): ProgressEntry => ({
+  activityId,
+  day,
+  status,
+  percent,
+});
+
+check("progress: the approved RDO of the latest day sets the %; a draft never counts", () => {
+  const off = officialProgress([
+    pe("x", "2026-12-01", "APPROVED", 30),
+    pe("x", "2026-12-03", "APPROVED", 50),
+    pe("x", "2026-12-02", "APPROVED", 90),
+    pe("x", "2026-12-04", "DRAFT", 80),
+    pe("y", "2026-12-04", "DRAFT", 10),
+  ]);
+  assert.deepEqual(off.get("x"), { percent: 50, pending: null });
+  assert.equal(off.has("y"), false, "a draft alone gives no official %");
+});
+
+check("progress: a submitted RDO newer than the official one waits for approval; an older one does not", () => {
+  const off = officialProgress([
+    pe("x", "2026-12-03", "APPROVED", 50),
+    pe("x", "2026-12-05", "SUBMITTED", 70),
+    pe("x", "2026-12-04", "SUBMITTED", 60),
+    pe("y", "2026-12-03", "APPROVED", 50),
+    pe("y", "2026-12-02", "SUBMITTED", 40),
+    pe("z", "2026-12-02", "SUBMITTED", 20),
+  ]);
+  assert.deepEqual(off.get("x"), { percent: 50, pending: { percent: 70, day: "2026-12-05" } });
+  assert.deepEqual(off.get("y"), { percent: 50, pending: null });
+  assert.deepEqual(off.get("z"), { percent: 0, pending: { percent: 20, day: "2026-12-02" } });
+});
+
+check("progress: a reopened or returned RDO leaves the count at once; the previous approved one counts again", () => {
+  const lines = (status: ProgressEntry["status"]) => [pe("x", "2026-12-01", "APPROVED", 30), pe("x", "2026-12-03", status, 60)];
+  assert.equal(officialProgress(lines("APPROVED")).get("x")!.percent, 60);
+  assert.deepEqual(officialProgress(lines("DRAFT")).get("x"), { percent: 30, pending: null }, "reopened or returned");
+  assert.deepEqual(officialProgress(lines("SUBMITTED")).get("x"), { percent: 30, pending: { percent: 60, day: "2026-12-03" } });
+});
+
+check("progress: the previous % of an RDO counts only approved RDOs of earlier days", () => {
+  const entries = [pe("x", "2026-12-01", "APPROVED", 30), pe("x", "2026-12-03", "APPROVED", 60), pe("x", "2026-12-02", "SUBMITTED", 45)];
+  assert.equal(officialProgress(entries, "2026-12-03").get("x")!.percent, 30, "the RDO's own day is out");
+  assert.equal(officialProgress(entries, "2026-12-04").get("x")!.percent, 60);
+  assert.equal(officialProgress(entries, "2026-12-01").has("x"), false);
+});
+
+// g = 1 (p = 1.1: 10 days, R$ 300; q = 1.2: 5 days, R$ 100); r = 2 (30 days, R$ 600).
+const leaves3 = [
+  act("g", null, 1),
+  act("p", "g", 1, dated("2026-12-01", "2026-12-10", 300)),
+  act("q", "g", 2, dated("2026-12-01", "2026-12-05", 100)),
+  act("r", null, 2, dated("2026-11-01", "2026-11-30", 600)),
+];
+const approvedAt = (o: Record<string, number>) =>
+  scheduleProgress(Object.entries(o).map(([id, p]) => pe(id, "2026-12-01", "APPROVED", p)));
+const byId = (rows: ScheduleRow[]) => new Map(rows.map((r) => [r.id, r]));
+const noQValue = leaves3.map((r) => (r.id === "q" ? { ...r, budget: null } : r));
+
+check("schedule: weights by value only when every dated activity has one; otherwise by duration", () => {
+  assert.equal(activityWeights(buildSchedule(leaves3, "2026-12-03")).by, "budget");
+  const w = activityWeights(buildSchedule(noQValue, "2026-12-03"));
+  assert.equal(w.by, "duration");
+  assert.deepEqual([...w.weight.entries()].sort(), [["p", 10], ["q", 5], ["r", 30]]);
+});
+
+check("schedule: a group's % is the weighted mean of its activities, rounded down; 100 only when all are 100", () => {
+  const rows = byId(buildSchedule(leaves3, "2026-12-03", approvedAt({ p: 50, q: 100 })));
+  // By value: (300·50 + 100·100) / 400 = 62.5 → 62.
+  assert.deepEqual(["g", "p", "q", "r"].map((id) => rows.get(id)!.percent), [62, 50, 100, 0]);
+  // By duration: (10·50 + 5·100) / 15 = 66.7 → 66.
+  assert.equal(byId(buildSchedule(noQValue, "2026-12-03", approvedAt({ p: 50, q: 100 }))).get("g")!.percent, 66);
+  // (300·100 + 100·99) / 400 = 99.75: never 100 while one is below.
+  assert.equal(byId(buildSchedule(leaves3, "2026-12-03", approvedAt({ p: 100, q: 99 }))).get("g")!.percent, 99);
+  const all = byId(buildSchedule(leaves3, "2026-12-03", approvedAt({ p: 100, q: 100 }))).get("g")!;
+  assert.deepEqual([all.percent, all.situation], [100, "done"]);
+  assert.equal(buildSchedule([act("u", null, 1)], "2026-12-03")[0].percent, null, "an undated item has no %");
+});
+
+check("schedule: done at 100%, late after the end below 100%, on time otherwise; a group is late if any is", () => {
+  const ok = byId(buildSchedule(leaves3, "2026-12-07", approvedAt({ q: 100, r: 100 })));
+  assert.deepEqual(["p", "q", "r", "g"].map((id) => ok.get(id)!.situation), ["onTime", "done", "done", "onTime"]);
+  const late = byId(buildSchedule(leaves3, "2026-12-07", approvedAt({ q: 90 })));
+  assert.deepEqual(["q", "r", "g"].map((id) => late.get(id)!.situation), ["late", "late", "late"]);
+});
+
+check("schedule: waiting for approval and the lock come from the RDOs (a draft locks too); without them, nothing", () => {
+  const p = scheduleProgress([pe("p", "2026-12-02", "SUBMITTED", 40), pe("q", "2026-12-02", "DRAFT", 10)]);
+  const rows = byId(buildSchedule(leaves3, "2026-12-03", p));
+  assert.deepEqual([rows.get("p")!.percent, rows.get("p")!.pending, rows.get("p")!.locked], [0, { percent: 40, day: "2026-12-02" }, true]);
+  assert.deepEqual(["q", "r", "g"].map((id) => rows.get(id)!.locked), [true, false, false]);
+  const none = buildSchedule(leaves3, "2026-12-03");
+  assert.ok(none.every((x) => !x.locked && x.pending === null));
+  assert.deepEqual(none.map((x) => x.percent), [0, 0, 0, 0]);
+});
+
+check("progress: only a dated activity of this schedule takes progress; the bad line is pointed at", () => {
+  const rows = buildSchedule([...leaves3, act("u", null, 3)], "2026-12-03");
+  assert.equal(invalidProgressLine(rows, [{ activityId: "p" }, { activityId: "r" }]), null);
+  assert.equal(invalidProgressLine(rows, [{ activityId: "p" }, { activityId: "g" }]), 2, "a group");
+  assert.equal(invalidProgressLine(rows, [{ activityId: "u" }]), 1, "no dates");
+  assert.equal(invalidProgressLine(rows, [{ activityId: "q" }, { activityId: "p" }, { activityId: "other" }]), 3, "not here");
+});
+
+check("progress: the RDO offers the activities of the day and the late ones first, with the previous %, never a value", () => {
+  // s = 1 (future), g = 2 (p = 2.1, q = 2.2), r = 3 (ended at 100%).
+  const rows = buildSchedule([act("s", null, 0, dated("2027-01-04", "2027-01-08")), ...leaves3], "2026-12-07");
+  const previous = officialProgress(
+    [pe("r", "2026-11-28", "APPROVED", 100), pe("q", "2026-12-07", "APPROVED", 100)],
+    "2026-12-07",
+  );
+  const choices = progressChoices(rows, previous, "2026-12-07");
+  assert.deepEqual(
+    choices.map((c) => [c.code, c.id, c.previous, c.suggested]),
+    [
+      ["2.1", "p", 0, true],
+      ["2.2", "q", 0, true], // ended on 05/12 below 100% before this day (07/12 is this RDO's own day)
+      ["1", "s", 0, false],
+      ["3", "r", 100, false],
+    ],
+  );
+  assert.ok(choices.every((c) => !("budget" in c)));
+});
+
+check("progress labels: in the schedule's order, with today's code and name", () => {
+  const labels = activityLabels(buildSchedule(leaves3, "2026-12-03"));
+  assert.deepEqual(
+    labelProgress(
+      [{ activityId: "r", percent: 10 }, { activityId: "p", percent: 20 }, { activityId: "gone", percent: 5 }],
+      labels,
+    ),
+    [
+      { activityId: "p", code: "1.1", name: "P", percent: 20 },
+      { activityId: "r", code: "2", name: "R", percent: 10 },
+      { activityId: "gone", code: "—", name: "—", percent: 5 },
+    ],
+  );
 });
 
 check("schedule sheet: headers without case or accents, siblings by number, gaps renumbered with the old code kept", () => {
@@ -700,6 +887,23 @@ check("schedule sheet: only the five columns travel, and the projection reads ex
   for (const other of [[], [[], ["nome", "inicio"], ["A", "01/12/2026"]], [["codigo", "nome", "inicio", "fim"]]] as ScheduleCell[][][]) {
     assert.deepEqual(parseScheduleRows(projectScheduleRows(other)), parseScheduleRows(other));
   }
+});
+
+check("schedule sheet: a cell over 500 characters reads as its first 500; the projection fits the server and reads the same", () => {
+  const long = "x".repeat(SCHEDULE_CELL_MAX + 100);
+  const rows: ScheduleCell[][] = [
+    ["Código", "Nome", "Início", "Fim", "Valor"],
+    ["1", "Fundação", long, long, long], // a group line: its date and value are ignored, with a warning
+    ["1.1", "Estacas", "01/12/2026", "05/12/2026", "1.000,00"],
+    ["2", `  Muro${" ".repeat(600)}`, "01/12/2026", "02/12/2026", null],
+  ];
+  const projected = projectScheduleRows(rows);
+  assert.equal(scheduleRowsSchema.safeParse(projected).success, true);
+  assert.deepEqual(parseScheduleRows(projected), parseScheduleRows(rows));
+  const parsed = parseScheduleRows(rows);
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.warnings.map((w) => [w.line, w.code]), [[2, "groupFieldsIgnored"]]);
+  assert.equal(parsed.items.find((it) => it.key === "2")!.name, "Muro");
 });
 
 check("schedule item: both dates or none, end not before start, value only with dates; at most 5 cells travel", () => {

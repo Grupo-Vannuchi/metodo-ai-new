@@ -8,7 +8,14 @@ import { Label } from "@/components/ui/field";
 import { useConfirm } from "@/components/ui/confirm";
 import { useRouter } from "@/i18n/navigation";
 import { deleteActivity, moveActivity, reorderActivity, type ActivityResult } from "@/app/actions/obra-activities";
-import { moveTargets, SCHEDULE_MAX_DEPTH, SCHEDULE_MAX_ITEMS, type MoveTarget, type ScheduleRow } from "@/lib/obras/schedule";
+import {
+  moveTargets,
+  SCHEDULE_MAX_DEPTH,
+  SCHEDULE_MAX_ITEMS,
+  type MoveTarget,
+  type ScheduleRow,
+  type WeightBasis,
+} from "@/lib/obras/schedule";
 import { formatDay } from "@/lib/obras/dates";
 import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -64,7 +71,8 @@ function MoveForm({
   onCancel: () => void;
 }) {
   const t = useTranslations("obras.schedule");
-  const targets = moveTargets(rows, row.id);
+  // An activity with progress never becomes a group (spec §1): it is not offered as a parent.
+  const targets = moveTargets(rows, row.id).filter((x) => !x.converts || !rows.find((r) => r.id === x.parentId)?.locked);
   const [choice, setChoice] = useState("");
   const label = (id: string | null) => {
     if (id === null) return t("moveRoot");
@@ -106,18 +114,21 @@ function MoveForm({
 /**
  * The Planejamento tab (spec etapa 2 §1): the schedule as an indented list (no table, so it reads on a phone). Values
  * only arrive when the member may see them (`showBudget`); editing is for OWNER/ADMIN in an open obra (`canEdit`, which
- * implies `showBudget`). The server checks everything again. Only the "set the dates" pill shows in the 4a: late and on
- * time need the progress, which arrives in the 4b.
+ * implies `showBudget`). The server checks everything again. Each line shows the official %, the one waiting for
+ * approval and the situation (spec §1). A line some RDO points at (`locked`) loses "add a subitem" and the bin, is never
+ * a target that would turn it into a group, and switches the import off.
  */
 export function ScheduleView({
   obraId,
   rows,
+  weightsBy,
   canEdit,
   showBudget,
   closed,
 }: {
   obraId: string;
   rows: ScheduleRow[];
+  weightsBy: WeightBasis | null;
   canEdit: boolean;
   showBudget: boolean;
   closed: boolean;
@@ -130,6 +141,7 @@ export function ScheduleView({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const full = rows.length >= SCHEDULE_MAX_ITEMS;
+  const anyLocked = rows.some((r) => r.locked);
 
   function done() {
     setOpen(null);
@@ -183,9 +195,12 @@ export function ScheduleView({
             {t("title")}
           </h2>
           <p className="text-xs text-muted-foreground">{t("count", { n: rows.length })}</p>
+          {weightsBy ? (
+            <p className="text-xs text-muted-foreground">{t(weightsBy === "budget" ? "weightsBudget" : "weightsDuration")}</p>
+          ) : null}
         </div>
         {canEdit ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"
               size="sm"
@@ -206,10 +221,11 @@ export function ScheduleView({
               <Plus className="size-4" />
               {t("newGroup")}
             </Button>
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setImporting(true)}>
+            <Button type="button" size="sm" variant="outline" disabled={busy || anyLocked} onClick={() => setImporting(true)}>
               <Upload className="size-4" />
               {t("import")}
             </Button>
+            {anyLocked ? <p className="w-full text-xs text-muted-foreground">{t("importLocked")}</p> : null}
           </div>
         ) : null}
       </div>
@@ -250,14 +266,18 @@ export function ScheduleView({
                         {showBudget && row.budget != null ? ` · ${formatBRL(row.budget)}` : ""}
                       </p>
                     ) : null}
+                    {row.pending ? (
+                      <p className="text-xs text-amber-600">
+                        {t("pending", { n: row.pending.percent, day: formatDay(row.pending.day) })}
+                      </p>
+                    ) : null}
                   </div>
-                  {row.situation === "noDates" ? (
-                    <span
-                      className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", SCHEDULE_SITUATION_STYLE.noDates)}
-                    >
-                      {t("situation.noDates")}
-                    </span>
+                  {row.percent !== null ? (
+                    <span className="shrink-0 text-sm font-medium tabular-nums">{t("percentLabel", { n: row.percent })}</span>
                   ) : null}
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", SCHEDULE_SITUATION_STYLE[row.situation])}>
+                    {t(`situation.${row.situation}`)}
+                  </span>
                   {canEdit ? (
                     <div className="flex shrink-0 flex-wrap gap-1">
                       <IconButton
@@ -267,7 +287,7 @@ export function ScheduleView({
                       >
                         <Pencil className="size-4" />
                       </IconButton>
-                      {row.depth < SCHEDULE_MAX_DEPTH ? (
+                      {row.depth < SCHEDULE_MAX_DEPTH && !row.locked ? (
                         <IconButton
                           label={t("addChild", { code: row.code })}
                           disabled={busy || full}
@@ -297,7 +317,7 @@ export function ScheduleView({
                       >
                         <FolderInput className="size-4" />
                       </IconButton>
-                      {row.childCount === 0 ? (
+                      {row.childCount === 0 && !row.locked ? (
                         <IconButton label={t("delete", { code: row.code })} disabled={busy} onClick={() => void remove(row)}>
                           <Trash2 className="size-4" />
                         </IconButton>

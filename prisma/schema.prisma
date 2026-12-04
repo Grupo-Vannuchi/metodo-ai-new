@@ -3109,6 +3109,7 @@ model ObraActivity {
   obra     Obra           @relation(fields: [obraId], references: [id], onDelete: Restrict)
   parent   ObraActivity?  @relation("ObraActivityTree", fields: [parentId], references: [id], onDelete: Restrict)
   children ObraActivity[] @relation("ObraActivityTree")
+  progress RdoProgress[]
 
   @@index([organizationId, obraId])
   @@index([organizationId, parentId])
@@ -3202,6 +3203,7 @@ model Rdo {
   obra      Obra           @relation(fields: [obraId], references: [id], onDelete: Restrict)
   labor     RdoLabor[]
   equipment RdoEquipment[]
+  progress  RdoProgress[]
   photos    ObraFile[]
 
   @@unique([obraId, number])
@@ -3244,6 +3246,24 @@ model RdoEquipment {
 
   @@index([organizationId, rdoId])
   @@map("rdo_equipment")
+}
+
+/// Progress of one activity in one RDO (etapa 2 §2): how far it came, accumulated, on that day. It counts only while
+/// the RDO is APPROVED, computed on read (src/lib/obras/progress.ts), so a reopened RDO stops counting by itself.
+model RdoProgress {
+  id             String @id @default(cuid())
+  organizationId String
+  rdoId          String
+  activityId     String
+  /// Whole, 0 to 100.
+  percent        Int
+
+  rdo      Rdo          @relation(fields: [rdoId], references: [id], onDelete: Cascade)
+  activity ObraActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+
+  @@unique([rdoId, activityId])
+  @@index([organizationId, activityId])
+  @@map("rdo_progress")
 }
 
 /// Generic history of status changes (the RDO now; purchases and others later). Written only by transition().

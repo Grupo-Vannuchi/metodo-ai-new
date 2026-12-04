@@ -650,7 +650,7 @@ async function main() {
     const actA = await prisma.obraActivity.create({
       data: { organizationId: orgA.id, obraId: obraA.id, position: 1, name: "Fundação" },
     });
-    await prisma.obraActivity.create({
+    const leafA = await prisma.obraActivity.create({
       data: {
         organizationId: orgA.id,
         obraId: obraA.id,
@@ -670,6 +670,18 @@ async function main() {
     });
     assert(wrongActivity.count === 0, "editing org A's schedule item with org B filter affects 0 rows");
 
+    // 25) The progress lines of an RDO (etapa 2 §2) are tenant-scoped.
+    await prisma.rdoProgress.create({
+      data: { organizationId: orgA.id, rdoId: rdoA.id, activityId: leafA.id, percent: 40 },
+    });
+    const progressB = await prisma.rdoProgress.count({ where: { organizationId: orgB.id } });
+    assert(progressB === 0, "RDO progress lines scoped to org B exclude org A's");
+    const wrongProgress = await prisma.rdoProgress.updateMany({
+      where: { rdoId: rdoA.id, organizationId: orgB.id },
+      data: { percent: 100 },
+    });
+    assert(wrongProgress.count === 0, "changing org A's RDO progress with org B filter affects 0 rows");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -681,7 +693,7 @@ async function main() {
     await prisma.obraFile.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
-    // Then the occurrences and the RDOs (RDO lines go with their RDO, onDelete: Cascade).
+    // Then the occurrences and the RDOs (RDO lines and progress go with their RDO, onDelete: Cascade).
     await prisma.obraOccurrence.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });

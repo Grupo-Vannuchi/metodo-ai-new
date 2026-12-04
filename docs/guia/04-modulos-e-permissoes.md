@@ -281,11 +281,18 @@ regras puras em [src/lib/obras/schedule.ts](../../src/lib/obras/schedule.ts) e
 [src/lib/obras/schedule-import.ts](../../src/lib/obras/schedule-import.ts)). Quem tem a tela `obras` vê. Criar, editar,
 mover, reordenar, apagar e importar planilha pedem OWNER/ADMIN (`forbidden`); em obra concluída ou arquivada, toda
 mudança responde `closed`. O valor orçado segue a regra do valor do contrato (OWNER/ADMIN ou tela `finance`), e quem
-decide é a página: sem a permissão, `listObraSchedule(..., { withBudget: false })` tira o valor **antes** de montar a
-árvore, então nem a soma de um grupo chega ao navegador. Um subitem numa atividade, ou mover para dentro dela, faz a
-atividade virar grupo e perder datas e valor: só com a bandeira `convertParent` igual a `true` (`needs_confirm` sem
-ela, nada muda), e a tela pergunta antes. Trocar um cronograma que já existe pela planilha pede `replace` igual a
-`true` do mesmo jeito. Até 500 itens por obra (`limit`) e 4 níveis.
+decide é a página: sem a permissão, `listObraSchedule(..., { withBudget: false })` monta a árvore com o valor (os
+pesos usam ele) e tira o valor de toda linha, a soma dos grupos inclusive, **antes** de devolver, então nenhum valor
+chega ao navegador. Um subitem numa atividade, ou mover para dentro dela, faz a atividade virar grupo e perder datas e
+valor: só com a bandeira `convertParent` igual a `true` (`needs_confirm` sem ela, nada muda), e a tela pergunta antes.
+Trocar um cronograma que já existe pela planilha pede `replace` igual a `true` do mesmo jeito. Até 500 itens por obra
+(`limit`) e 4 níveis. O % de cada atividade e a situação (Concluída, Atrasada, No prazo) são calculados na leitura,
+só de RDO **aprovado** (o de dia mais recente; um enviado mais novo aparece como "aguardando aprovação"), por
+[src/lib/obras/progress.ts](../../src/lib/obras/progress.ts): reabrir um RDO tira o % na hora. O % do grupo é a média
+ponderada pelo valor quando toda atividade com datas tem valor, senão pela duração (quem não vê R$ fica sem o valor,
+mas pode deduzir a proporção do orçamento; decisão do Eduardo de 04/12/2026). Atividade apontada por alguma linha de
+RDO, rascunho inclusive, não vira grupo (subitem ou mover para dentro) nem é apagada, e a obra com avanço não importa
+planilha: `has_progress`, conferido sob a trava da obra e antes do `needs_confirm`.
 
 **RDO** ([src/app/actions/rdo.ts](../../src/app/actions/rdo.ts)). Quem tem a tela `obras` abre o RDO do dia, edita o
 rascunho, envia e exclui o que nunca foi enviado (o próprio; OWNER/ADMIN excluem qualquer um). Aprovar, devolver e
@@ -294,7 +301,11 @@ reabrir pedem OWNER/ADMIN (`forbidden`); devolver e reabrir pedem motivo. Os mov
 [src/lib/status/transition.ts](../../src/lib/status/transition.ts): `updateMany` condicional (status de origem e, no
 envio, a versão vista), `version + 1` e a linha do `StatusTransition` na mesma transação; na aprovação, o snapshot
 do conteúdo. Salvar também exige a versão (`conflict` quando outra pessoa salvou antes). Os avisos não vão para quem
-agiu. As opções de fornecedor e de ativo só aparecem para quem tem a tela `supplies`.
+agiu. As opções de fornecedor e de ativo só aparecem para quem tem a tela `supplies`. Quem edita o RDO também informa
+o avanço das atividades (até 50 linhas, % acumulado inteiro de 0 a 100, cada atividade uma vez; nunca R$). Uma linha
+que não é atividade com datas da obra do RDO (grupo, item sem datas, outra obra, outra empresa, apagada) volta
+`progress_invalid` com o número da linha, e nada é gravado. A aprovação guarda no snapshot o código e o nome do dia
+de cada linha.
 
 **Fotos do RDO** (`POST /api/obras/[id]/rdo/[rdoId]/photos` e `removeRdoPhoto` em
 [src/app/actions/rdo.ts](../../src/app/actions/rdo.ts); regras puras em

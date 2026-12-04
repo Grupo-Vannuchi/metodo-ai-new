@@ -21,6 +21,9 @@ está no ar desde 03/12/2026 (#326 a #335).
    reabrir ou devolver um RDO aprovado acerta tudo sozinho. Descartadas: gravar o % na atividade ao aprovar (exige
    desfazer na reabertura) e a EAP como um JSON na obra (o RDO não teria o que apontar, e as etapas 3 e 7 precisam de
    uma linha por atividade).
+6. **Pesos pelo valor orçado (04/12/2026).** O critério da §3 fica como está: pelo valor quando todas as
+   atividades têm valor, senão pela duração. Fica aceito que quem não vê R$ deduza a proporção do orçamento entre as
+   atividades (§4).
 
 ## 1. O cronograma (aba "Planejamento")
 
