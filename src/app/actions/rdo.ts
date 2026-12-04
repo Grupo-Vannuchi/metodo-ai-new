@@ -182,7 +182,12 @@ export async function saveRdo(id: string, version: number, input: RdoInput): Pro
         await lockObraSchedule(tx, org, rdo.obraId);
         const rows = buildSchedule(await readActivityRecords(tx, org, rdo.obraId), brasiliaDay());
         const line = invalidProgressLine(rows, progress);
-        if (line !== null) return { saved: false, line };
+        if (line !== null) {
+          // An RDO that left DRAFT or changed version since the read above answers locked/conflict, as it would
+          // without progress: a bad line there is not the person's to fix.
+          const still = await tx.rdo.count({ where: { id, organizationId: org, status: "DRAFT", version } });
+          return still === 0 ? { saved: false } : { saved: false, line };
+        }
       }
       const res = await tx.rdo.updateMany({
         where: { id, status: "DRAFT", version },

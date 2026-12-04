@@ -4442,7 +4442,15 @@
       "purchasesOpen": "Compras em aberto fora do financeiro",
       "purchasesOpenValue": "{count} · {total}",
       "tasksOpen": "Tarefas abertas",
-      "newEntry": "Novo lançamento desta obra"
+      "newEntry": "Novo lançamento desta obra",
+      "planTitle": "Cronograma",
+      "openSchedule": "Ver o cronograma",
+      "planVsActual": "Previsto hoje × realizado",
+      "planVsActualValue": "{planned}% × {actual}%",
+      "lateActivities": "Atividades atrasadas",
+      "weekPlan": "Programação da semana ({from} a {to})",
+      "weekEmpty": "Nenhuma atividade nesta semana.",
+      "weekMore": "E mais {n} na aba Planejamento."
     },
     "form": {
       "newTitle": "Nova obra",
@@ -4847,6 +4855,25 @@
         "groupFieldsIgnored": "é um grupo: as datas e o valor desta linha foram ignorados (vêm dos subitens)",
         "renumbered": "{n, plural, one {# código foi renumerado} other {# códigos foram renumerados}} para seguir a sequência; a prévia mostra o código antigo"
       }
+    },
+    "curve": {
+      "physicalTitle": "Curva S física",
+      "financialTitle": "Curva S financeira",
+      "now": "Previsto hoje {planned}% · Realizado {actual}%",
+      "today": "Hoje",
+      "end": "Fim",
+      "planned": "Previsto",
+      "actual": "Realizado",
+      "plannedValue": "Planejado",
+      "measured": "Medido",
+      "paid": "Pago",
+      "withoutBudget": "{n, plural, one {# atividade sem valor orçado conta zero nesta curva.} other {# atividades sem valor orçado contam zero nesta curva.}}",
+      "tooLong": "O cronograma passa de 20 anos, e a curva não é desenhada. Confira as datas das atividades.",
+      "table": "Ver em tabela",
+      "week": "Semana",
+      "month": "Mês",
+      "period": "{from} a {to}",
+      "chartLabel": "{title}, de {from} a {to}. Os valores de cada ponto estão em \"Ver em tabela\"."
     }
   },
   "emailUnsubscribe": {

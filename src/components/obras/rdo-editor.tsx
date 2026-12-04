@@ -71,7 +71,7 @@ function clearLocal(rdoId: string) {
 function withProgress(copy: LocalCopy | null, server: RdoProgressRow[]): LocalCopy | null {
   return copy && !Array.isArray(copy.values.progress) ? { ...copy, values: { ...copy.values, progress: server } } : copy;
 }
-const same =(a: RdoFormValues, b: RdoFormValues) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: RdoFormValues, b: RdoFormValues) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Only complete lines go to the server (a row being typed would make the whole save invalid). */
 function sendable(v: RdoFormValues) {

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { tenantDb, type TenantDb } from "@/lib/tenant-db";
-import { brasiliaDay, dateToDay } from "@/lib/obras/dates";
+import { brasiliaDay, dateToDay, paymentDay } from "@/lib/obras/dates";
 import {
   activityWeights,
   buildSchedule,
@@ -18,6 +18,15 @@ import {
   type ProgressEntry,
   type RdoActivityOption,
 } from "@/lib/obras/progress";
+import {
+  buildSCurve,
+  curveToday,
+  planNumbers,
+  withoutValues,
+  type Payment,
+  type PlanNumbers,
+  type SCurveResult,
+} from "@/lib/obras/scurve";
 
 /**
  * Every item of an obra's schedule as stored. `client` is tenantDb or a transaction of it (the actions read inside the
@@ -107,28 +116,75 @@ export async function rdoActivityOptions(
   return progressChoices(buildSchedule(records, day), officialProgress(entries, day), day);
 }
 
-export type ObraSchedule = { rows: ScheduleRow[]; weightsBy: WeightBasis | null };
+/**
+ * The obra's settled expenses on their payment day (spec §3, the paid line). Only for whoever has the finance screen
+ * (the page decides). tenantDb filters the company. No `take`: a cut would give a wrong total in silence. A settled
+ * entry without settledAt (old data only) counts on its due date, so the line still ends at the Geral's "Pago".
+ */
+async function readPayments(db: TenantDb, obraId: string): Promise<Payment[]> {
+  const rows = await db.financeEntry.findMany({
+    where: { obraId, type: "EXPENSE", status: "SETTLED" },
+    select: { amount: true, settledAt: true, dueDate: true },
+  });
+  return rows.map((r) => ({ day: paymentDay(r.settledAt ?? r.dueDate), amount: Number(r.amount) }));
+}
+
+/** The day of the obra's last approved RDO (the end of a closed obra's curve, spec §3). */
+async function lastApprovedDay(db: TenantDb, obraId: string): Promise<string | null> {
+  const last = await db.rdo.findFirst({
+    where: { obraId, status: "APPROVED" },
+    orderBy: { date: "desc" },
+    select: { date: true },
+  });
+  return last ? dateToDay(last.date) : null;
+}
+
+export type ObraSchedule = { rows: ScheduleRow[]; weightsBy: WeightBasis | null; curve: SCurveResult };
 
 /**
- * The Planejamento tab (spec §1–§4): the tree with the official %, the lines waiting for approval and the situation.
- * The weights use the values (spec §3, accepted on 04/12/2026), so the tree is built with them; without `withBudget`
- * (OWNER/ADMIN or the finance screen, resolved by the page) every value, the group sums included, is dropped right
- * after, before anything reaches the client (spec §4).
+ * The Planejamento tab (spec §1–§4): the tree with the official %, the lines waiting for approval, the situation and
+ * the S curve. The weights and the financial curve use the values, so both are built with them; without `withBudget`
+ * (OWNER/ADMIN or the finance screen, resolved by the page) every value, the group sums and the curve's amounts
+ * included, is dropped right after, before anything reaches the client (spec §4). The expenses are only read with
+ * `withPaid` (the finance screen).
  */
 export async function listObraSchedule(
   organizationId: string,
   obraId: string,
-  opts: { withBudget: boolean },
+  opts: { withBudget: boolean; withPaid: boolean; closed: boolean },
 ): Promise<ObraSchedule> {
   const db = tenantDb(organizationId);
-  const [records, entries] = await Promise.all([
+  const [records, entries, payments, lastApproved] = await Promise.all([
     readActivityRecords(db, organizationId, obraId),
     readProgressEntries(db, organizationId, obraId),
+    opts.withPaid ? readPayments(db, obraId) : Promise.resolve(null),
+    opts.closed ? lastApprovedDay(db, obraId) : Promise.resolve(null),
   ]);
-  const rows = buildSchedule(records, brasiliaDay(), scheduleProgress(entries));
+  const today = brasiliaDay();
+  const rows = buildSchedule(records, today, scheduleProgress(entries));
   const weights = activityWeights(rows);
+  const curve = buildSCurve({ rows, entries, payments, asOf: curveToday(today, opts.closed, lastApproved, rows) });
   return {
     rows: opts.withBudget ? rows : rows.map((r) => ({ ...r, budget: null })),
     weightsBy: weights.weight.size > 0 ? weights.by : null,
+    curve: opts.withBudget ? curve : withoutValues(curve),
   };
+}
+
+/** The Geral tab's schedule numbers (spec §3): null without a dated activity. Never a value. */
+export async function obraPlanNumbers(
+  organizationId: string,
+  obraId: string,
+  closed: boolean,
+): Promise<PlanNumbers | null> {
+  const db = tenantDb(organizationId);
+  const [records, entries, lastApproved] = await Promise.all([
+    readActivityRecords(db, organizationId, obraId),
+    readProgressEntries(db, organizationId, obraId),
+    closed ? lastApprovedDay(db, obraId) : Promise.resolve(null),
+  ]);
+  if (records.length === 0) return null;
+  const today = brasiliaDay();
+  const rows = buildSchedule(records, today, scheduleProgress(entries));
+  return planNumbers(rows, entries, curveToday(today, closed, lastApproved, rows), today);
 }
