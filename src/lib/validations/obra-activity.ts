@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACTIVITY_BUDGET_MAX, ACTIVITY_NAME_MAX, isScheduleDay } from "@/lib/obras/schedule";
+import { ACTIVITY_BUDGET_MAX, ACTIVITY_NAME_MAX, SCHEDULE_CELL_MAX, isScheduleDay } from "@/lib/obras/schedule";
 
 const day = z
   .string()
@@ -30,5 +30,5 @@ export type ActivityInput = z.input<typeof activitySchema>;
  * (projectScheduleRows): a cap on the shape only; parseScheduleRows judges the content.
  */
 export const scheduleRowsSchema = z
-  .array(z.array(z.union([z.string().max(500), z.number(), z.null()])).max(5))
+  .array(z.array(z.union([z.string().max(SCHEDULE_CELL_MAX), z.number(), z.null()])).max(5))
   .max(2000);

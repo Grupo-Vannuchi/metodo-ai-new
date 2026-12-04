@@ -11,6 +11,7 @@ import {
   ACTIVITY_NAME_MAX,
   SCHEDULE_MAX_DEPTH,
   SCHEDULE_MAX_ITEMS,
+  SCHEDULE_CELL_MAX,
   isScheduleDay,
 } from "@/lib/obras/schedule";
 
@@ -90,6 +91,12 @@ export function headerKey(text: string): string {
 
 const cellText = (c: ScheduleCell | undefined): string => (c == null ? "" : typeof c === "number" ? String(c) : c.trim());
 const isBlankRow = (row: readonly ScheduleCell[]) => Array.from(row, cellText).every((t) => t === "");
+/**
+ * A cell as the import reads it: a text trimmed, cut at SCHEDULE_CELL_MAX and trimmed again; a number or an empty cell
+ * as it is. Idempotent, so the projection (made of clipped cells) reads exactly like the original.
+ */
+const clipCell = (c: ScheduleCell | undefined): ScheduleCell =>
+  c == null ? null : typeof c === "number" ? c : c.trim().slice(0, SCHEDULE_CELL_MAX).trim();
 
 type Columns = Partial<Record<Column, number>>;
 
@@ -116,7 +123,7 @@ const hasRequiredColumns = (col: Columns) =>
 const pick = (row: readonly ScheduleCell[], col: Columns): ScheduleCell[] =>
   COLUMNS.map((c) => {
     const at = col[c];
-    return at === undefined ? null : (row[at] ?? null);
+    return at === undefined ? null : clipCell(row[at]);
   });
 
 const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
@@ -281,7 +288,8 @@ export function parseScheduleRows(rows: readonly (readonly ScheduleCell[])[]): S
  * limit of a server action): the header rewritten with the main names, the five columns in COLUMNS order, the blank
  * lines before and between kept as empty rows (line numbers do not change) and the blank lines at the end cut.
  * parseScheduleRows reads the projection exactly as it reads the original rows: same items, errors and warnings, on the
- * same lines (check:obras proves it on a 40-column sheet).
+ * same lines (check:obras proves it on a 40-column sheet). Each text cell travels clipped (clipCell), within the
+ * server's cap.
  */
 export function projectScheduleRows(rows: readonly (readonly ScheduleCell[])[]): ScheduleCell[][] {
   const first = rows.findIndex((row) => !isBlankRow(row));
