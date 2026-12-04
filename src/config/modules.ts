@@ -106,7 +106,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: "supplies",
     name: "Suprimentos",
-    tagline: "Estoque, compras, patrimônio, manutenção e equipamentos de clientes.",
+    tagline: "Estoque, compras com aprovação por valor, patrimônio, manutenção e equipamentos de clientes.",
     icon: "Package",
     priceMonthly: 89,
     category: "operacao",

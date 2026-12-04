@@ -250,6 +250,16 @@ Postgres faz o que se espera dele.
   e apagadas com ele no `deleteMany`. A leitura do cronograma (`readProgressEntries`, em
   [src/lib/queries/obra-activities.ts](../../src/lib/queries/obra-activities.ts)) filtra a linha, o RDO e a
   atividade pela empresa e pela obra.
+- A política de aprovação de compras (`PurchaseApprovalPolicy`) tem **uma linha por empresa** (`organizationId
+  @unique`). A gravação é `findFirst` + `create`/`updateMany`, nunca `upsert`; duas primeiras gravações ao mesmo
+  tempo esbarram no `@unique`, e a segunda recebe `conflict`
+  ([src/app/actions/purchase-approvals.ts](../../src/app/actions/purchase-approvals.ts)). Os aprovadores são
+  `String[]` de userIds, conferidos contra os membros com a tela `supplies` na gravação e na leitura (`supplyMembers`,
+  em [src/lib/queries/purchase-approvals.ts](../../src/lib/queries/purchase-approvals.ts), com `prisma` cru porque
+  `Membership` não está em `TENANT_MODELS`).
+- As mudanças da compra rodam numa transação que começa por um `updateMany` condicional (`{ id, organizationId,
+  status, version }`, com `version + 1`): editar, receber e lançar no Financeiro. Os status passam pelo
+  `transition()` (`entity: "PurchaseOrder"`). Dentro da transação, o `organizationId` vai à mão em todo `where`.
 - `createMany` numa tabela de vínculo (ex.: `ContactFolderLink`) injeta o `organizationId`, mas não
   confere de quem são o `contactId` e o `folderId`: filtre antes pelos ids que são da organização
   (`ownContactIds` e `findFirst` da pasta, em

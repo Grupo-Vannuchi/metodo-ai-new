@@ -1848,6 +1848,20 @@ termina):
 
 Esperado: 1–17 caem onde devem; 18 e 19 não caem (são as duas camadas, e cada uma basta).
 
+**Resultado (04/12, depois da execução).** O e2e fechou 16 de 16. As 19 mutações e uma 20ª extra (a 18 e a 19
+juntas, alvo no caso 6) caem todas onde devem, com quatro correções feitas no caminho:
+- **M10** não caiu na primeira rodada. A edição solitária contra o envio quase nunca cai na janela entre a
+  pré-leitura e o `updateMany`. O caso 9 passou a disparar **duas edições e um envio** juntos, com a mesma versão,
+  e confere que as linhas vêm de uma edição só. Com isso, a M10 cai no caso 9.
+- **M12** caiu só no e2e. O `check:obras` não conferia os canceláveis; o caso dos status passou a conferir que os
+  dois pendentes são canceláveis e que recebida e cancelada não são.
+- **M19 cai** no caso 9, e o "cada uma basta" estava errado para ela. A pré-leitura do `move` não segura uma edição
+  que grava entre ela e o `transition()`: o envio passaria com linhas que quem enviou não viu. A versão no `where` do
+  `transition()` é a camada que vale; a pré-leitura é atalho.
+- **M18 cai** só pelo código de erro. A segurança fica (o `transition()` deixa passar uma aprovação só), mas quem
+  aprova depois de outra pessoa recebe `state` no lugar de `conflict`. O caso 6 passou a conferir o `conflict`
+  nesse caminho, então a M18 cai nele sempre, e não por sorte no caso 7.
+
 - [ ] **Passo 3: documentação**
 
 **Guia 03**, depois do item do `RdoProgress`:
