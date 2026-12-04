@@ -66,3 +66,13 @@ export function isFutureDay(day: string, now: Date = new Date()): boolean {
 export function brasiliaMonthStart(now: Date = new Date()): Date {
   return new Date(`${brasiliaDay(now).slice(0, 7)}-01T03:00:00Z`);
 }
+
+/**
+ * The Brasília day a payment counts on (spec etapa 2 §3). `settledAt` holds two things: the entry form's date input
+ * saves UTC midnight of the chosen day (that day), while "mark as paid" and the payroll save an instant (its Brasília
+ * day). An instant exactly at UTC midnight (21:00:00.000 in Brasília) reads as the next day: accepted.
+ */
+export function paymentDay(at: Date): string {
+  const iso = at.toISOString();
+  return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : brasiliaDay(at);
+}

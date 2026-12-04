@@ -79,6 +79,27 @@ dependência nova. **Sem migration.**
 8. **Geral de obra encerrada:** previsto e realizado usam o mesmo "hoje" da curva. A programação da semana usa a
    semana de hoje (normalmente vazia numa obra encerrada).
 
+## Parecer do auditor sobre 447f14f (04/12/2026): aprovado com 4 ajustes
+
+As decisões 1 a 8 foram aceitas. Os ajustes entram no código, e o que está escrito abaixo prevalece sobre o código
+das tasks:
+1. **A dica não arredonda para cima.** O `LineChart` recebe `tickFormat` (o eixo) separado de `valueFormat` (a
+   dica). Na física, a dica usa o % com uma casa, como a tabela. Na financeira, usa o `formatBRL` completo, e o
+   compacto fica só no eixo.
+2. **O "hoje" de obra encerrada nunca passa de hoje:** `min(today, max(maior fim, último aprovado))`. Tem caso no
+   `check:obras` e uma linha na §3 da spec, no mesmo commit da T1.
+3. **As séries realizadas param em hoje também no desenho:** realizado, medido e pago ficam no x de
+   `min(p.day, asOf)`; previsto e planejado continuam no domingo. O valor do ponto não muda.
+4. **A M15 cai:** o caso 3b do ponta a ponta usa uma empresa com Obras e **sem** o Financeiro ativo, com uma despesa
+   quitada da obra posta direto no banco. O dono vê Planejado e Medido, mas não a coluna Pago, e o payload cru tem
+   `"paidValue":null` e nenhum `paidValue` seguido de número.
+
+Nits aceitos:
+- a. o rótulo "Hoje" com `textAnchor="end"` (x − 4) na metade direita;
+- b. o rótulo "Fim" em obra encerrada (+1 chave; total 25, 4162);
+- c. o realizado de hoje (inteiro) e o dos pontos (uma casa) chegam a 100 só com todas as atividades em 100, como o
+  % do grupo: senão, no máximo 99 e 99,9.
+
 ## Mapa de arquivos
 
 | Arquivo | O quê |
