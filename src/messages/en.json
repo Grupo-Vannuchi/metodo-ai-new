@@ -4143,7 +4143,16 @@
       "hintsLabel": "Last prices paid:",
       "hintsLoading": "Loading the last prices…",
       "hintsNone": "No price paid for this item yet.",
-      "hintsError": "Could not load the last prices."
+      "hintsError": "Could not load the last prices.",
+      "closePartial": "Close with what arrived",
+      "closeHint": "The purchase is closed with what arrived: the lines with nothing received leave it and go back to the request, and the others keep the quantity received. Stock does not change.",
+      "closeReason": "Reason for closing",
+      "closeReasonLength": "Write the reason, 3 to 1000 characters.",
+      "cancelConfirmPosted": "Cancel this purchase order? The posted expense stays in Finance.",
+      "warn": {
+        "entry_kept": "Purchase canceled. The expense stays in Finance: delete or adjust it there if needed.",
+        "entry_not_adjusted": "Purchase closed. The expense was paid or changed in Finance: settle the difference there."
+      }
     },
     "stock": {
       "title": "Stock",

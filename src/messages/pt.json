@@ -4143,7 +4143,16 @@
       "hintsLabel": "Últimos preços pagos:",
       "hintsLoading": "Buscando os últimos preços…",
       "hintsNone": "Nenhum preço pago ainda para este item.",
-      "hintsError": "Não foi possível ler os últimos preços."
+      "hintsError": "Não foi possível ler os últimos preços.",
+      "closePartial": "Encerrar com o recebido",
+      "closeHint": "A compra fica fechada pelo que chegou: as linhas sem recebimento saem dela e voltam para a solicitação, e as outras ficam com a quantidade recebida. O estoque não muda.",
+      "closeReason": "Motivo do encerramento",
+      "closeReasonLength": "Escreva o motivo, de 3 a 1000 caracteres.",
+      "cancelConfirmPosted": "Cancelar esta ordem de compra? A despesa lançada continua no Financeiro.",
+      "warn": {
+        "entry_kept": "Compra cancelada. A despesa continua no Financeiro: apague ou ajuste lá, se for o caso.",
+        "entry_not_adjusted": "Compra encerrada. A despesa foi paga ou alterada no Financeiro: acerte a diferença lá."
+      }
     },
     "stock": {
       "title": "Estoque",

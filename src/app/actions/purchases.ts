@@ -15,6 +15,7 @@ import { nextPurchaseCode } from "@/lib/queries/purchases";
 import { carryRequestLinks } from "@/lib/supplies/purchase-request";
 import { resolveCostActivity } from "@/lib/queries/obra-activities";
 import { activityStep } from "@/lib/obras/cost-activity";
+import { closePartialPlan } from "@/lib/supplies/close-partial";
 import { approvalDecision, approversToNotify, type ApprovalPolicyRule } from "@/lib/supplies/approval";
 import {
   PURCHASE_CANCELABLE_STATUSES,
@@ -328,6 +329,7 @@ async function move(id: string, m: PurchaseMove, version: number, note: unknown 
         version: true,
         total: true,
         code: true,
+        financeEntryId: true,
         _count: { select: { items: { where: { organizationId: org } } } },
       },
     });
@@ -405,7 +407,8 @@ async function move(id: string, m: PurchaseMove, version: number, note: unknown 
       members,
     });
     revalidatePurchase(id);
-    return { ok: true, id };
+    // Etapa 4 §5: a posted purchase canceled leaves its expense in Finance, where it still counts: the person is told.
+    return m === "cancel" && po.financeEntryId ? { ok: true, id, warning: "entry_kept" } : { ok: true, id };
   } catch (e) {
     console.error(`[purchases] ${m} failed`, e);
     return fail("unknown");
@@ -546,6 +549,101 @@ export async function receivePurchaseOrder(id: string, input: unknown, version: 
     return { ok: true, id };
   } catch (e) {
     console.error("receivePurchaseOrder failed", e);
+    return fail("unknown");
+  }
+}
+
+/**
+ * "Encerrar com o recebido" (etapa 4 §5): a PARTIAL purchase becomes RECEIVED with what arrived, by the supplies
+ * screen, with a reason (3 to 1000) and the version the person saw. One transaction:
+ * - the total and the lines are read first. Every change to them (receive, close) moves the version before it
+ *   commits, so when the transition below takes the version given, they are still the ones of that version;
+ * - transition() PARTIAL → RECEIVED, with the reason and, in the snapshot, the lines as they were;
+ * - closePartialPlan: the lines with nothing received are deleted (their request lines are free again: the link lives
+ *   on the purchase line), the ones received in part keep the quantity received, and the total is the sum;
+ * - posted: the entry, read after the transition (the purchase's row is held), is corrected only while it is PENDING
+ *   with the amount the purchase posted (the old total). Paid, or changed in Finance, it stays, with a warning: what is
+ *   in Finance rules (§2). The purchase's row before the entry's, as posting and deleting the entry (guide 03).
+ * Stock does not change: what arrived came in when received. No notice, as canceling.
+ */
+export async function closePartialPurchase(id: string, version: number, reason: unknown): Promise<PurchaseResult> {
+  const ctx = await getOrgContext();
+  if (!ctx || !canUseScreen(ctx, "supplies")) return fail("unauthorized");
+  const note = typeof reason === "string" ? reason.trim() : "";
+  if (!Number.isInteger(version) || note.length < 3 || note.length > 1000) return fail("invalid");
+  const org = ctx.organizationId;
+  const db = tenantDb(org);
+
+  try {
+    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { status: true, version: true } });
+    if (!po) return fail("unknown");
+    if (po.status !== "PARTIAL") return fail("state");
+    if (po.version !== version) return fail("conflict");
+
+    const out = await db.$transaction(async (tx): Promise<PurchaseResult> => {
+      const head = await tx.purchaseOrder.findFirst({ where: { id, organizationId: org }, select: { total: true } });
+      if (!head) return fail("conflict");
+      const lines = await tx.purchaseOrderItem.findMany({
+        where: { purchaseOrderId: id, organizationId: org },
+        orderBy: { order: "asc" },
+        select: { id: true, quantity: true, receivedQty: true, unitPrice: true, total: true },
+      });
+      const before = lines.map((l) => ({
+        id: l.id,
+        quantity: Number(l.quantity),
+        receivedQty: Number(l.receivedQty),
+        unitPrice: Number(l.unitPrice),
+        total: Number(l.total),
+      }));
+      const plan = closePartialPlan(before);
+      if (!plan) return fail("state");
+      const moved = await transition(tx, {
+        organizationId: org,
+        entity: "PurchaseOrder",
+        id,
+        from: "PARTIAL",
+        to: "RECEIVED",
+        userId: ctx.userId,
+        note,
+        version,
+        snapshot: {
+          lines: before.map((l) => ({ id: l.id, quantity: l.quantity, receivedQty: l.receivedQty, unitPrice: l.unitPrice })),
+        },
+        data: { total: plan.total, receivedAt: new Date() },
+      });
+      if (!moved) return fail("conflict");
+      if (plan.drop.length > 0) {
+        await tx.purchaseOrderItem.deleteMany({
+          where: { id: { in: plan.drop }, purchaseOrderId: id, organizationId: org },
+        });
+      }
+      for (const l of plan.shrink) {
+        await tx.purchaseOrderItem.updateMany({
+          where: { id: l.id, purchaseOrderId: id, organizationId: org },
+          data: { quantity: l.quantity, total: l.total },
+        });
+      }
+      const posted = await tx.purchaseOrder.findFirst({
+        where: { id, organizationId: org },
+        select: { financeEntryId: true },
+      });
+      if (!posted?.financeEntryId) return { ok: true, id };
+      // A new total of 0 (only lines at 0 arrived) never turns the expense into 0: it stays, with the warning.
+      const fixed =
+        plan.total > 0
+          ? await tx.financeEntry.updateMany({
+              where: { id: posted.financeEntryId, organizationId: org, status: "PENDING", amount: head.total },
+              data: { amount: plan.total },
+            })
+          : { count: 0 };
+      return fixed.count > 0 ? { ok: true, id } : { ok: true, id, warning: "entry_not_adjusted" };
+    });
+    if (!out.ok) return out;
+    revalidatePurchase(id);
+    revalidatePath("/app/finance/entries");
+    return out;
+  } catch (e) {
+    console.error("closePartialPurchase failed", e);
     return fail("unknown");
   }
 }
