@@ -163,6 +163,7 @@ export async function getFinanceEntry(organizationId: string, id: string) {
       companyId: true,
       opportunityId: true,
       obraId: true,
+      activityId: true,
     },
   });
   if (!e) return null;

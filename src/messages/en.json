@@ -3334,7 +3334,8 @@
       "unauthorized": "Session expired.",
       "forbidden": "No access to finance.",
       "invalid": "Check the fields.",
-      "unknown": "Couldn't save."
+      "unknown": "Couldn't save.",
+      "activity": "Pick an activity with dates of the obra (or none)."
     }
   },
   "tasks": {
@@ -4982,7 +4983,8 @@
         "has_children": "Delete or move the sub-items first.",
         "unknown": "Something went wrong. Try again.",
         "has_progress": "Progress was already reported in an RDO: the activity cannot be deleted or become a group, and the schedule cannot be replaced by a spreadsheet.",
-        "has_requests": "A purchase request points at it: the activity cannot be deleted or become a group, and the schedule cannot be replaced by a spreadsheet."
+        "has_requests": "A purchase request points at it: the activity cannot be deleted or become a group, and the schedule cannot be replaced by a spreadsheet.",
+        "has_costs": "A purchase or a finance entry points at it: the activity cannot be deleted or become a group, and the schedule cannot be replaced by a spreadsheet."
       },
       "pending": "{n}% reported on {day}, awaiting approval",
       "weightsBudget": "Group % is weighted by the budgeted value.",

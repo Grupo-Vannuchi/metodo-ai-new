@@ -38,7 +38,7 @@ export default async function PurchaseDetailPage({
   return (
     <div className="flex flex-col gap-6">
       <PurchaseDetail
-        order={canObras ? order : { ...order, obraId: null }}
+        order={canObras ? order : { ...order, obraId: null, activityId: null }}
         obra={obra?.label ? { id: obra.id, label: obra.label } : null}
         hasFinance={hasFeatureByModules(ctx.modules, "finance")}
         approval={decision?.can ? { to: decision.to } : null}

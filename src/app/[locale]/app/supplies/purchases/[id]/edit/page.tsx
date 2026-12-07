@@ -47,7 +47,7 @@ export default async function EditPurchasePage({
         {t("editTitle")}
         {order.code ? <span className="ml-2 text-base font-normal text-muted-foreground">OC {order.code}</span> : null}
       </h1>
-      <PurchaseForm options={options} initial={canObras ? order : { ...order, obraId: null }} obras={obras} />
+      <PurchaseForm options={options} initial={canObras ? order : { ...order, obraId: null, activityId: null }} obras={obras} />
     </div>
   );
 }

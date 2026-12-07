@@ -3,7 +3,7 @@ import type { Prisma, PurchaseOrderStatus, PurchaseRequestStatus } from "@prisma
 import { tenantDb, type TenantDb } from "@/lib/tenant-db";
 import { brasiliaDay, dateToDay } from "@/lib/obras/dates";
 import { buildSchedule } from "@/lib/obras/schedule";
-import { readActivityRecords } from "@/lib/queries/obra-activities";
+import { costActivityOptions, readActivityRecords } from "@/lib/queries/obra-activities";
 import { memberNames } from "@/lib/queries/obras";
 import { requestSituation, type RequestFilter, type RequestSituation } from "@/lib/supplies/purchase-request";
 
@@ -362,10 +362,7 @@ export async function requestActivityOptions(
   organizationId: string,
   obraId: string,
 ): Promise<{ id: string; label: string }[]> {
-  const records = await readActivityRecords(tenantDb(organizationId), organizationId, obraId);
-  return buildSchedule(records, brasiliaDay())
-    .filter((r) => r.kind === "activity")
-    .map((r) => ({ id: r.id, label: `${r.code} ${r.name}` }));
+  return costActivityOptions(organizationId, obraId);
 }
 
 export type ObraPurchaseRow = {

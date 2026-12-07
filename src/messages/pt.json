@@ -3334,7 +3334,8 @@
       "unauthorized": "Sessão expirada.",
       "forbidden": "Sem acesso ao financeiro.",
       "invalid": "Verifique os campos.",
-      "unknown": "Não foi possível salvar."
+      "unknown": "Não foi possível salvar.",
+      "activity": "Escolha uma atividade com datas da obra (ou nenhuma)."
     }
   },
   "tasks": {
@@ -4982,7 +4983,8 @@
         "has_children": "Apague ou mova os subitens antes.",
         "unknown": "Algo deu errado. Tente de novo.",
         "has_progress": "Já há avanço informado em RDO: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha.",
-        "has_requests": "Há solicitação de compra ligada: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
+        "has_requests": "Há solicitação de compra ligada: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha.",
+        "has_costs": "Há compra ou lançamento ligado: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
       },
       "pending": "{n}% informado em {day}, aguardando aprovação",
       "weightsBudget": "O % dos grupos é ponderado pelo valor orçado.",

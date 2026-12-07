@@ -106,6 +106,8 @@ export type PurchaseOrderDetail = {
   financeEntryId: string | null;
   /** The obra this purchase belongs to (the page shows it only with the Obras screen). */
   obraId: string | null;
+  /** The obra's activity (etapa 4 §1); the pages pass it only with the Obras screen. */
+  activityId: string | null;
   /** The requests some of its lines came from ("Gerar compra", etapa 3 §2). */
   requests: { id: string; code: string }[];
   createdAt: Date;
@@ -163,6 +165,7 @@ export async function getPurchaseOrder(organizationId: string, id: string): Prom
     receivedAt: o.receivedAt,
     financeEntryId: o.financeEntryId,
     obraId: o.obraId,
+    activityId: o.activityId,
     requests,
     createdAt: o.createdAt,
     items: o.items.map((i) => ({

@@ -9,8 +9,7 @@ import { tenantDb, type TenantDb } from "@/lib/tenant-db";
 import { transition } from "@/lib/status/transition";
 import { brasiliaDay, brasiliaYear2, dateToDay, dayToDate } from "@/lib/obras/dates";
 import { nextYearCode } from "@/lib/obras/code";
-import { buildSchedule } from "@/lib/obras/schedule";
-import { lockObraSchedule, readActivityRecords } from "@/lib/queries/obra-activities";
+import { isDatedActivity, lockObraSchedule } from "@/lib/queries/obra-activities";
 import { boughtLineIds, lockPurchaseRequest } from "@/lib/queries/purchase-requests";
 import { nextPurchaseCode } from "@/lib/queries/purchases";
 import { membersWithScreen } from "@/lib/queries/purchase-approvals";
@@ -76,6 +75,7 @@ async function readUnderLock(tx: Tx, org: string, id: string) {
       status: true,
       version: true,
       obraId: true,
+      activityId: true,
       createdById: true,
       items: {
         where: { organizationId: org },
@@ -91,12 +91,6 @@ async function readUnderLock(tx: Tx, org: string, id: string) {
     r.items.map((i) => i.id),
   );
   return { ...r, bought, counts: { bought: bought.size, total: r.items.length } };
-}
-
-/** An activity WITH dates of this obra (§1), from the schedule read under the obra's lock (as saveRdo). */
-async function isRequestActivity(tx: Pick<TenantDb, "obraActivity">, org: string, obraId: string, activityId: string) {
-  const rows = buildSchedule(await readActivityRecords(tx, org, obraId), brasiliaDay());
-  return rows.some((r) => r.id === activityId && r.kind === "activity");
 }
 
 /** The lines as stored; organizationId by hand (nested create and createMany in a transaction, guide 03). */
@@ -175,7 +169,7 @@ export async function createPurchaseRequest(obraId: string, input: RequestFormVa
         const out = await db.$transaction(async (tx) => {
           if (d.activityId) {
             await lockObraSchedule(tx, org, obra.id);
-            if (!(await isRequestActivity(tx, org, obra.id, d.activityId))) return fail("activity");
+            if (!(await isDatedActivity(tx, org, obra.id, d.activityId))) return fail("activity");
           }
           // The company's request-code lock, always LAST (after the obra's): two requests at once read the highest code
           // one after the other. The @@unique and this loop stay as the second net.
@@ -261,7 +255,7 @@ export async function updatePurchaseRequest(
       if (!cur) return fail("not_found");
       if (!requestAllows("edit", cur.status, cur.counts)) return fail("state");
       if (cur.version !== version) return fail("conflict");
-      if (d.activityId && !(await isRequestActivity(tx, org, found.obraId, d.activityId))) return fail("activity");
+      if (d.activityId && !(await isDatedActivity(tx, org, found.obraId, d.activityId))) return fail("activity");
       const head = await tx.purchaseRequest.updateMany({
         where: { id, organizationId: org, status: "OPEN", version },
         data: {
@@ -373,9 +367,9 @@ export async function closePurchaseRequest(id: string, version: number, reason: 
 
 /**
  * "Gerar compra" (§2): the marked lines of an OPEN request become a DRAFT purchase of the request's obra (copied here,
- * never from the client), price 0, each line pointing at its request line. Under the request's lock, the lines are
- * checked free AFTER it: two people at once → one wins, the other gets `conflict`; the @unique on requestItemId is the
- * second net. Returns the purchase's id (the screen opens its edit form, for the prices).
+ * never from the client), with its activity (etapa 4), price 0, each line pointing at its request line. Under the
+ * request's lock, the lines are checked free AFTER it: two people at once → one wins, the other gets `conflict`; the
+ * @unique on requestItemId is the second net. Returns the purchase's id (the screen opens its edit form, for the prices).
  */
 export async function generatePurchaseOrder(
   requestId: string,
@@ -412,6 +406,9 @@ export async function generatePurchaseOrder(
               supplierId,
               status: "DRAFT",
               obraId: cur.obraId,
+              // Etapa 4 §1: the request's activity, without the obra's lock: the request holds it (has_requests: it
+              // never becomes a group nor goes away), and this runs under the request's lock.
+              activityId: cur.activityId,
               total: 0,
               createdById: ctx.userId,
             },

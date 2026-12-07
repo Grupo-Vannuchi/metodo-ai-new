@@ -21,6 +21,8 @@ export const purchaseOrderSchema = z.object({
   expectedAt: optDate,
   notes: optStr(2000),
   obraId: optStr(40),
+  /** Etapa 4 §1: the obra's activity ("" = none). Sent only with the obra (the Obras screen). */
+  activityId: optStr(40),
   items: z.array(purchaseItemSchema).min(1),
 });
 
