@@ -18,8 +18,11 @@ pedida e a linha comprada vale até o fim: sobrevive à edição da compra e vol
   cronograma lido sob ela, como no RDO.
 - **Status pelo `transition()`.** Cancelar, recusar e encerrar passam por ele, com a versão vista e o motivo na
   `StatusTransition`.
-- **Código da compra corrigido** (pedido do auditor durante o plano): o maior número do ano de Brasília + 1, com
-  `@@unique([organizationId, code])` e nova tentativa no P2002, como a obra.
+- **Código da compra corrigido** (pedido do auditor durante o plano): o maior número do ano de Brasília + 1, lido sob
+  a trava do código da empresa (`purchase_code:<org>`; na solicitação, `purchase_request_code:<org>`). Essa trava
+  vem sempre por último: obra, depois solicitação, depois código. `@@unique([organizationId, code])` e nova
+  tentativa no P2002 ficam como segunda rede.
+- **Compra com linha de solicitação não troca de obra:** a edição recusa (`invalid`) e o formulário trava o campo.
 
 **Stack:** Next.js 16 (server actions), Prisma 6 com `@prisma/adapter-pg`, next-intl, Tailwind 4, zod 4, tsx nos
 scripts.
@@ -27,6 +30,12 @@ scripts.
 **Spec:** [docs/superpowers/specs/2026-12-04-obras-etapa-3-design.md](../specs/2026-12-04-obras-etapa-3-design.md)
 (commits `31acdb5` e `de38013`). Este plano cobre só o **PR 5b** da §6. O 5a está no ar desde 04/12 (#339). As
 decisões que a spec não fixa estão no fim, em "Decisões fora da spec, para o auditor".
+
+**Parecer do auditor (07/12, sobre `734c430`): APROVADO COM 4 AJUSTES, já incorporados aqui.** (1) Trava do código
+por empresa, sempre a última, com o `createPurchaseOrder` numa transação; (2) compra com linha de solicitação não
+troca de obra; (3) na renumeração, a compra já pedida ao fornecedor fica com o número, e a conferência tem 4
+números; (4) a compra de cada linha lida à parte no `getPurchaseRequest`. Mais os nits: o `lpad` acima de 9999 e o
+"SC 0001/26" no comentário do sino. As 18 decisões foram aceitas.
 
 ## Global Constraints
 
@@ -402,25 +411,30 @@ export async function transition(tx: TenantTx, t: TransitionInput): Promise<bool
 
 - [ ] **Passo 6: a conferência e a renumeração para produção (vão para o README §8 e o corpo do PR)**
 
-Antes da migration, o Eduardo roda num editor separado, **só contagens**:
+Antes da migration, o Eduardo roda num editor separado **um SELECT só, com 4 números** (o auditor monta o SELECT
+exato no passo a passo do SQL Editor, na revisão do PR):
+- `a_renumerar`: as linhas que a renumeração abaixo mudaria (`rn > 1`);
+- `a_renumerar_ja_pedidas`: dessas, as que já foram pedidas ao fornecedor (`ORDERED`, `PARTIAL` ou `RECEIVED`);
+- `sem_codigo`: as compras com `code` nulo (não furam o índice único no Postgres; só para saber);
+- `empresas_expostas`: as empresas em que o número de códigos do ano é menor que o maior número do ano (houve
+  exclusão no ano). São as que podem ver erro ao criar compra na janela entre a migration e o deploy (ver o §8).
 
-```sql
-SELECT count(*) FROM (
-  SELECT 1 FROM purchase_orders WHERE code IS NOT NULL GROUP BY "organizationId", code HAVING count(*) > 1
-) d;
-SELECT count(*) FROM purchase_orders WHERE code IS NULL;
-```
-
-- O primeiro em **0**: a migration vai como está.
-- Os nulos não importam: nulo não fura o índice único no Postgres.
-- O primeiro **maior que 0**: no mesmo `BEGIN`, **antes** do arquivo da migration, este `UPDATE`. A mais antiga de
-  cada código repetido fica com ele, e as outras recebem o próximo número livre do ano delas, na ordem do código e
-  da criação:
+A regra:
+- `a_renumerar` em **0**: a migration vai como está.
+- `a_renumerar_ja_pedidas` **maior que 0**: **para tudo**. O Eduardo decide antes, porque o fornecedor tem o número
+  no papel.
+- `a_renumerar` maior que 0 e `a_renumerar_ja_pedidas` em 0: no mesmo `BEGIN`, **antes** do arquivo da migration,
+  este `UPDATE`. Em cada código repetido, fica com o número a compra já pedida ao fornecedor; sem ela, a mais antiga.
+  As outras recebem o próximo número livre do ano delas, na ordem do código e da criação. (O número repetido nasce
+  quando um rascunho do meio é apagado, então a mais NOVA pode ser a que já foi pedida.)
 
 ```sql
 WITH ranked AS (
   SELECT id, "organizationId", code, right(code, 2) AS yy,
-         row_number() OVER (PARTITION BY "organizationId", code ORDER BY "createdAt", id) AS rn
+         row_number() OVER (
+           PARTITION BY "organizationId", code
+           ORDER BY CASE WHEN status IN ('ORDERED', 'PARTIAL', 'RECEIVED') THEN 0 ELSE 1 END, "createdAt", id
+         ) AS rn
   FROM purchase_orders
   WHERE code ~ '^[0-9]+/[0-9]{2}$'
 ),
@@ -431,16 +445,25 @@ tops AS (
 ),
 renumbered AS (
   SELECT r.id,
-         lpad((t.top + row_number() OVER (PARTITION BY r."organizationId", r.yy ORDER BY r.code, r.rn))::text, 4, '0')
-           || '/' || r.yy AS code
+         t.top + row_number() OVER (PARTITION BY r."organizationId", r.yy ORDER BY r.code, r.rn) AS n,
+         r.yy
   FROM ranked r
   JOIN tops t ON t."organizationId" = r."organizationId" AND t.yy = r.yy
   WHERE r.rn > 1
 )
-UPDATE purchase_orders p SET code = n.code FROM renumbered n WHERE p.id = n.id;
+-- lpad CUTS above 9999 ('12345' would become '1234'): past that, the number as it is.
+UPDATE purchase_orders p
+SET code = (CASE WHEN n.n > 9999 THEN n.n::text ELSE lpad(n.n::text, 4, '0') END) || '/' || n.yy
+FROM renumbered n
+WHERE p.id = n.id;
 ```
 
-Depois do `COMMIT`, a mesma contagem de repetidos tem de dar 0.
+O auditor testou a ordem nova do `row_number` no Postgres local, numa tabela temporária com `ROLLBACK`: com um DRAFT
+antigo e um ORDERED novo no mesmo `0003/26`, o ORDERED ficou com `0003/26` e o DRAFT foi para o próximo livre; outro
+ano e nulos ficaram intactos. Na execução, repetir esse teste com o `UPDATE` acima (o `CASE` do `lpad` incluso), no
+banco local e com `ROLLBACK`, e anotar o resultado no PR.
+
+Depois do `COMMIT`, `a_renumerar` tem de dar 0.
 
 - [ ] **Passo 7: caso 27 do `check:isolation`**
 
@@ -951,7 +974,8 @@ Run: `npm run typecheck` → sem erros.
   - `closePurchaseRequest(id: string, version: number, reason: string)`;
   - `generatePurchaseOrder(requestId: string, input: { lineIds: string[]; supplierId: string })` → `id` da compra.
 - Produz: `membersWithScreen(organizationId, screen: Screen): Promise<SupplyMember[]>`;
-  `nextPurchaseCode(client, organizationId): Promise<string>`.
+  `nextPurchaseCode(tx, organizationId): Promise<string>` (sempre dentro de uma transação: toma a trava do código da
+  empresa, `purchase_code:<org>`, antes de ler).
 
 - [ ] **Passo 1: `membersWithScreen`**
 
@@ -991,21 +1015,28 @@ export function supplyMembers(organizationId: string): Promise<SupplyMember[]> {
 - [ ] **Passo 2: `nextPurchaseCode`**
 
 Em `src/lib/queries/purchases.ts`, usar `import { tenantDb, type TenantDb } from "@/lib/tenant-db";` (se o tipo ainda
-não vier) e acrescentar `import { brasiliaYear2 } from "@/lib/obras/dates";` e
-`import { nextYearCode } from "@/lib/obras/code";`. No fim do arquivo:
+não vier) e `import type { Prisma } from "@prisma/client";`, e acrescentar
+`import { brasiliaYear2 } from "@/lib/obras/dates";` e `import { nextYearCode } from "@/lib/obras/code";`. No fim do
+arquivo:
 
 ```ts
 /**
  * The next purchase code, "0001/26" (etapa 3, 5b): the highest of the Brasília year + 1 (nextYearCode), never a count,
  * so deleting a draft no longer makes a number come back. The year is Brasília's (the server runs in UTC: from 21:00 on
- * 31/12 it was already the next year). @@unique([organizationId, code]): the caller tries again on a P2002.
+ * 31/12 it was already the next year).
+ *
+ * Runs inside the caller's transaction and first takes the company's code lock, so two purchases at once read the
+ * highest one after the other and never pick the same number. This lock always comes LAST (after the obra's and the
+ * request's): never a crossed wait. @@unique([organizationId, code]) stays as the second net (the caller tries again
+ * on a P2002).
  */
 export async function nextPurchaseCode(
-  client: Pick<TenantDb, "purchaseOrder">,
+  tx: Pick<Prisma.TransactionClient, "$queryRaw"> & Pick<TenantDb, "purchaseOrder">,
   organizationId: string,
 ): Promise<string> {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`purchase_code:${organizationId}`}))`;
   const yy = brasiliaYear2();
-  const rows = await client.purchaseOrder.findMany({
+  const rows = await tx.purchaseOrder.findMany({
     where: { organizationId, code: { endsWith: `/${yy}` } },
     select: { code: true },
   });
@@ -1292,7 +1323,7 @@ export async function getPurchaseRequest(
   const [links, history] = await Promise.all([
     db.purchaseOrderItem.findMany({
       where: { requestItemId: { in: r.items.map((i) => i.id) } },
-      select: { requestItemId: true, purchaseOrder: { select: { id: true, code: true, status: true } } },
+      select: { requestItemId: true, purchaseOrderId: true },
     }),
     db.statusTransition.findMany({
       where: { entity: "PurchaseRequest", entityId: r.id },
@@ -1300,7 +1331,20 @@ export async function getPurchaseRequest(
       select: { id: true, from: true, to: true, userId: true, note: true, createdAt: true },
     }),
   ]);
-  const byLine = new Map(links.map((l) => [l.requestItemId as string, l.purchaseOrder]));
+  // The purchases apart, through tenantDb: a nested to-one select takes no company filter (the getRdoView lesson).
+  const orderIds = [...new Set(links.map((l) => l.purchaseOrderId))];
+  const orders = orderIds.length
+    ? await db.purchaseOrder.findMany({
+        where: { id: { in: orderIds } },
+        select: { id: true, code: true, status: true },
+      })
+    : [];
+  const orderById = new Map(orders.map((o) => [o.id, o]));
+  const byLine = new Map<string, { id: string; code: string | null; status: PurchaseOrderStatus }>();
+  for (const l of links) {
+    const o = orderById.get(l.purchaseOrderId);
+    if (l.requestItemId && o) byLine.set(l.requestItemId, o);
+  }
   const names = await memberNames(organizationId, [r.createdById, ...history.map((h) => h.userId)]);
   const c = { bought: r.items.filter((i) => byLine.has(i.id)).length, total: r.items.length };
 
@@ -1572,8 +1616,9 @@ async function notify(
 /**
  * A new request from the obra's page (§1), by anyone with the Obras screen while the obra is open. With an activity,
  * under the obra's lock (as saveRdo): the activity is checked in the schedule read after the lock, so it cannot become
- * a group or go away before the request is saved. The code is the highest of the Brasília year + 1; a race on the
- * @@unique tries again, outside the transaction (a P2002 aborts it).
+ * a group or go away before the request is saved. The code is the highest of the Brasília year + 1, read under the
+ * company's request-code lock (always the last lock); the @@unique and a new try outside the transaction (a P2002
+ * aborts it) stay as the second net.
  */
 export async function createPurchaseRequest(obraId: string, input: RequestFormValues): Promise<RequestResult> {
   const ctx = await obrasSide();
@@ -1596,6 +1641,9 @@ export async function createPurchaseRequest(obraId: string, input: RequestFormVa
             await lockObraSchedule(tx, org, obra.id);
             if (!(await isRequestActivity(tx, org, obra.id, d.activityId))) return fail("activity");
           }
+          // The company's request-code lock, always LAST (after the obra's): two requests at once read the highest code
+          // one after the other. The @@unique and this loop stay as the second net.
+          await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`purchase_request_code:${org}`}))`;
           const codes = await tx.purchaseRequest.findMany({
             where: { organizationId: org, code: { endsWith: `/${yy}` } },
             select: { code: true },
@@ -1858,8 +1906,8 @@ export async function generatePurchaseOrder(
         if (out.fulfilled) await notify(ctx, "PURCHASE_REQUEST_FULFILLED", out.request);
         return { ok: true, id: out.id };
       } catch (error) {
-        // A P2002 is the purchase code (two purchases at once: the next try takes the next number) or a request line
-        // already taken (the next try reads it under the lock and answers `conflict`).
+        // Second net only: the code lock (nextPurchaseCode) keeps two purchases from picking the same number, and the
+        // request's lock keeps two generations apart. A P2002 here means one of them failed: the next try reads again.
         if (!isUniqueViolation(error)) throw error;
       }
     }
@@ -1883,7 +1931,7 @@ Run: `npm run lint` → sem erros (o arquivo `"use server"` só exporta funçõe
 - Alterar: `src/app/actions/purchases.ts` (imports; `nextCode` linhas 83-87 sai; `createPurchaseOrder` 89-130;
   `updatePurchaseOrder` 160-178; `move` 309-322)
 - Alterar: `src/lib/queries/purchases.ts` (`PurchaseOrderDetail` e `getPurchaseOrder`, linhas 88-170)
-- Alterar: `src/components/supplies/purchase-form.tsx` (linhas 14, 52-64, 68-70, 93-99)
+- Alterar: `src/components/supplies/purchase-form.tsx` (linhas 14, 52-64, 68-70, 93-99; o campo da obra, 164-175)
 - Alterar: `src/components/supplies/purchase-detail.tsx` (bloco "Meta", linha 333)
 - Alterar: `src/messages/pt.json` e `src/messages/en.json` (`supplies.purchases.fromRequests`)
 
@@ -1911,26 +1959,30 @@ No `createPurchaseOrder`, de `const code = await nextCode(db);` até o `return {
     // The obra only with the Obras screen: without it, an obraId sent by hand counts as absent.
     const obraId = canUseScreen(ctx, "obras") ? await ownRef(ctx.organizationId, "obra", d.obraId) : null;
 
-    // Etapa 3 (5b): the code is the highest of the Brasília year + 1, unique per company. Two creations at once: the
-    // second hits the @@unique and tries again with the next number.
+    // Etapa 3 (5b): the code is the highest of the Brasília year + 1, read under the company's code lock
+    // (nextPurchaseCode, in this transaction), so two creations at once never pick the same number. The @@unique and
+    // this loop stay as the second net; the retry is outside the transaction (a P2002 aborts it).
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const po = await db.purchaseOrder.create({
-          data: {
-            organizationId: ctx.organizationId,
-            code: await nextPurchaseCode(db, ctx.organizationId),
-            supplierId,
-            warehouseId,
-            status: "DRAFT",
-            expectedAt: d.expectedAt ?? null,
-            notes: s(d.notes),
-            obraId,
-            total: orderTotal(rows),
-            createdById: ctx.userId,
-            items: { create: rows },
-          },
-          select: { id: true },
-        });
+        const po = await db.$transaction(async (tx) =>
+          tx.purchaseOrder.create({
+            data: {
+              organizationId: ctx.organizationId,
+              code: await nextPurchaseCode(tx, ctx.organizationId),
+              supplierId,
+              warehouseId,
+              status: "DRAFT",
+              expectedAt: d.expectedAt ?? null,
+              notes: s(d.notes),
+              obraId,
+              total: orderTotal(rows),
+              createdById: ctx.userId,
+              // lineRows already carries the organizationId (a nested create gets no injection).
+              items: { create: rows },
+            },
+            select: { id: true },
+          }),
+        );
         revalidatePath("/app/supplies/purchases");
         return { ok: true, id: po.id };
       } catch (e) {
@@ -1940,9 +1992,23 @@ No `createPurchaseOrder`, de `const code = await nextCode(db);` até o `return {
     return fail("unknown");
 ```
 
-- [ ] **Passo 2: o vínculo sobrevive à edição**
+- [ ] **Passo 2: o vínculo sobrevive à edição, e a compra com vínculo não troca de obra**
 
-No `updatePurchaseOrder`, dentro da transação, depois de `if (head.count === 0) return false;`, no lugar do
+No `updatePurchaseOrder`, logo depois de `const obraId = await editedValue(…);`:
+
+```ts
+    // Etapa 3 (5b): a purchase with lines from a request keeps the request's obra (the obra's Compras tab and the cost
+    // per obra read it). Read before the transaction: outside "Gerar compra", which creates a new purchase, the links
+    // only ever go away, so a purchase without them now never gains one meanwhile.
+    if (obraId !== po.obraId) {
+      const linked = await db.purchaseOrderItem.count({
+        where: { purchaseOrderId: id, organizationId: org, requestItemId: { not: null } },
+      });
+      if (linked > 0) return fail("invalid");
+    }
+```
+
+Ainda no `updatePurchaseOrder`, dentro da transação, depois de `if (head.count === 0) return false;`, no lugar do
 `deleteMany` + `createMany`:
 
 ```ts
@@ -2041,6 +2107,20 @@ No estado inicial, `id: i.id,` antes de `itemId`; nas linhas novas (o padrão va
       }));
 ```
 
+A obra fica travada quando a compra tem linha de solicitação (a action recusa com `invalid`; o campo travado manda a
+obra atual, que passa). Depois dos `useState` do cabeçalho:
+
+```ts
+  // Etapa 3 (5b): a purchase with lines from a request keeps the request's obra.
+  const obraLocked = (initial?.requests.length ?? 0) > 0;
+```
+
+No `<select id="obraId" …>`, acrescentar `disabled={obraLocked}`, e logo depois do `</select>`:
+
+```tsx
+            {obraLocked ? <p className="mt-1 text-xs text-muted-foreground">{t("obraFromRequest")}</p> : null}
+```
+
 - [ ] **Passo 6: o detalhe mostra as solicitações**
 
 Em `src/components/supplies/purchase-detail.tsx`, no `<dl>` do bloco "Meta", logo depois do bloco da obra:
@@ -2066,8 +2146,23 @@ Em `src/components/supplies/purchase-detail.tsx`, no `<dl>` do bloco "Meta", log
 
 A página do detalhe passa `order` inteiro: nada muda nela (o código da solicitação não traz a obra).
 
-Chave i18n, com o `add-i18n-obj.js` do scratchpad (o mesmo do 5a), num `<scratchpad>/i18n-5b-t4-pt.json`:
-`[[["supplies","purchases"], "fromRequests", "Solicitações"]]` e no `-en.json`: `… "Requests"`.
+Duas chaves i18n, com o `add-i18n-obj.js` do scratchpad (o mesmo do 5a). `<scratchpad>/i18n-5b-t4-pt.json`:
+
+```json
+[
+  [["supplies", "purchases"], "fromRequests", "Solicitações"],
+  [["supplies", "purchases"], "obraFromRequest", "A obra vem da solicitação e não muda aqui."]
+]
+```
+
+`<scratchpad>/i18n-5b-t4-en.json`:
+
+```json
+[
+  [["supplies", "purchases"], "fromRequests", "Requests"],
+  [["supplies", "purchases"], "obraFromRequest", "The obra comes from the request and cannot change here."]
+]
+```
 
 ```bash
 node <scratchpad>/add-i18n-obj.js src/messages/pt.json <scratchpad>/i18n-5b-t4-pt.json
@@ -3467,7 +3562,7 @@ existem (de antes de desligar o módulo) continuam tratáveis por Suprimentos.
 ```
 
 - no `ASSIGN_TYPES`, depois de `"PURCHASE_RETURNED",`, os mesmos quatro tipos (é o que mostra o `data.title`,
-  "SC 26-0001 · título", na segunda linha do aviso).
+  "SC 0001/26 · título", na segunda linha do aviso).
 
 - [ ] **Passo 7: os textos**
 
@@ -3716,8 +3811,8 @@ Conferir a paridade e a contagem (a Task 8 grava o número no `CLAUDE.md`):
 node -e 'const c=o=>Object.values(o).reduce((n,v)=>n+(typeof v==="object"?c(v):1),0);console.log("pt",c(require("./src/messages/pt.json")),"en",c(require("./src/messages/en.json")))'
 ```
 
-Esperado: os dois números iguais. Somando as Tasks 4 (1), 5 (1) e 7 (49 + 1 + 1 + 4 + 6 + 4 + 6 + 3 + 13 = 87), dá
-4199 + 89 = **4288**. Se der outro número, recontar as entradas antes de seguir.
+Esperado: os dois números iguais. Somando as Tasks 4 (2), 5 (1) e 7 (49 + 1 + 1 + 4 + 6 + 4 + 6 + 3 + 13 = 87), dá
+4199 + 90 = **4289**. Se der outro número, recontar as entradas antes de seguir.
 
 - [ ] **Passo 8: conferir e fazer o commit das telas**
 
@@ -3798,14 +3893,14 @@ Dados no Postgres local (todos sintéticos):
 
 | # | Caso | Esperado |
 |---|---|---|
-| 1 | O enc cria duas solicitações na A1 (a segunda ligada a X); o admin cria uma na A2. | Códigos `0001/<aa>`, `0002/<aa>` e `0003/<aa>`, por ordem. O aviso `PURCHASE_REQUEST_NEW` da primeira vai para dono, admin, comp e comp2 (4 pessoas), nunca para o enc nem o enc2. O da terceira vai para dono, comp e comp2, nunca para o admin, que agiu. |
+| 1 | O enc cria duas solicitações na A1 (a segunda ligada a X); o admin cria uma na A2; depois, o enc e o enc2 criam 5 ao mesmo tempo na A1. | Códigos `0001/<aa>`, `0002/<aa>` e `0003/<aa>`, por ordem. O aviso `PURCHASE_REQUEST_NEW` da primeira vai para dono, admin, comp e comp2 (4 pessoas), nunca para o enc nem o enc2. O da terceira vai para dono, comp e comp2, nunca para o admin, que agiu. As 5 simultâneas dão `ok`, com 5 códigos diferentes. |
 | 2 | Criar ligada a G (grupo), a U (sem datas), a Z (de outra obra), à atividade da B1 e a um id inventado; criar com `neededBy` de ontem, com 51 linhas e na A3. | `activity` nas cinco primeiras; `invalid` nas duas seguintes; `closed` na A3. Nenhuma solicitação nova. |
 | 3 | A ficha da A1 na aba Compras, depois que existe uma compra de R$ 1.234,56 ligada a ela: pelo enc e pelo admin. | O enc vê a compra sem `data-purchase-total`, sem "1.234,56" no HTML e sem link para `/app/supplies/purchases/`. O admin vê o total. |
 | 4 | O enc2 edita e cancela a solicitação do enc; o admin edita a mesma; o comp tenta criar e cancelar; o enc tenta gerar compra, recusar e encerrar. | enc2: `forbidden` nas duas. Admin: `ok`. comp: `unauthorized` nas duas (não tem a tela `obras`). enc: `unauthorized` nas três (não tem `supplies`). |
 | 5 | Editar com a versão velha; editar mantendo um `neededBy` que já passou (gravado direto no banco); editar trocando para uma data que já passou. | `conflict`; `ok` (a data não mudou); `invalid`. |
 | 6 | O comp gera uma compra com 2 das 3 linhas, com S1; tenta de novo com uma linha já comprada; gera a terceira; gera uma solicitação REFUSED. | Compra DRAFT com o `obraId` da solicitação, preço 0, `requestItemId` nas linhas e a descrição "desc (unid)". Situação `IN_PURCHASE` e depois `FULFILLED`. A segunda tentativa dá `conflict`; a REFUSED dá `state`. Aviso `PURCHASE_REQUEST_FULFILLED` só na terceira, só para o enc. |
 | 7 | comp e comp2 geram a mesma linha ao mesmo tempo (5 rodadas, solicitação nova a cada uma). | Por rodada, exatamente um `ok` e um `conflict`, e a linha numa compra só. |
-| 8 | O comp edita a compra do caso 6: mantém as linhas (com o `id`), tira uma linha, manda o `id` de uma linha de outra compra e manda um `requestItemId` forjado no corpo. | A linha mantida continua ligada; a tirada volta a ficar livre; o id de outra compra e o `requestItemId` forjado não criam vínculo nenhum. |
+| 8 | O comp edita a compra do caso 6: mantém as linhas (com o `id`), tira uma linha, manda o `id` de uma linha de outra compra e manda um `requestItemId` forjado no corpo. Depois, o admin (que tem `obras` e `supplies`) tenta trocar a obra dessa compra para a A2 e tenta limpar a obra; e abre o formulário de edição dela. | A linha mantida continua ligada; a tirada volta a ficar livre; o id de outra compra e o `requestItemId` forjado não criam vínculo nenhum. Trocar e limpar a obra dão `invalid`, e a compra continua na A1. O formulário tem o `<select id="obraId">` com `disabled`. |
 | 9 | Cancelar uma compra gerada; apagar uma compra DRAFT gerada. | Nos dois casos as linhas voltam a ficar livres (`requestItemId` nulo ou a linha apagada) e a solicitação volta a `OPEN`. |
 | 10 | O enc cancela a solicitação enquanto o comp gera compra dela (5 rodadas); depois, cancelar uma solicitação com linha comprada. | Por rodada, um dos dois `ok`; nunca uma solicitação CANCELED com linha comprada. Com linha comprada: `state`. |
 | 11 | O comp recusa sem nada comprado (motivo "fora do orçamento"); recusa com motivo de 2 letras; recusa uma solicitação com linha comprada. | REFUSED, com o motivo no histórico e o aviso `PURCHASE_REQUEST_REFUSED` para o autor, com o motivo em `data.name`. Motivo curto: `invalid`. Com linha comprada: `state`. |
@@ -3845,7 +3940,7 @@ termina, e `ONLY=` para rodar uma só):
 | 5 | `purchase-request.ts` | `carryRequestLinks` pela posição, não pelo `id` | `check:obras`, e2e 8 |
 | 6 | `validations/purchase-request.ts` | quantidade com 4 casas aceita | `check:obras` |
 | 7 | `code.ts` | `nextYearCode` vira contagem + 1 | `check:obras`, e2e 19 |
-| 8 | `actions/purchases.ts` | `createPurchaseOrder` sem o laço de 3 tentativas | e2e 19 |
+| 8 | `actions/purchases.ts` | `createPurchaseOrder` sem o laço de 3 tentativas | — (a trava do código segura sozinha: esperado NÃO CAIR; com a 28 junto, cai no e2e 19) |
 | 9 | `actions/purchase-requests.ts` | gerar com `obraId: null` | e2e 6 |
 | 10 | `actions/purchase-requests.ts` | gerar sem o filtro das linhas livres | — (o `@unique` de `requestItemId` segura e o laço devolve `conflict`: esperado NÃO CAIR, prova da segunda rede) |
 | 11 | `actions/purchase-requests.ts` | gerar sem o `requestAllows` | e2e 6 (a REFUSED) |
@@ -3865,8 +3960,13 @@ termina, e `ONLY=` para rodar uma só):
 | 25 | `queries/purchase-requests.ts` | PENDING com `none` no lugar de `some` | e2e 14 |
 | 26 | `queries/purchase-requests.ts` | o filtro de obra sem o `withObra` | e2e 14 |
 | 27 | `obras/[id]/page.tsx` | a aba Compras sem o `hasModule` | e2e 17 |
+| 28 | `queries/purchases.ts` | `nextPurchaseCode` sem a trava do código | e2e 19 |
+| 29 | `actions/purchase-requests.ts` | criar a solicitação sem a trava do código | e2e 1 (as 5 simultâneas) |
+| 30 | `actions/purchases.ts` | editar a compra sem a conferência da obra com vínculo | e2e 8 |
 
-Esperado: todas caem onde a tabela diz, menos a 10 (não deve cair). A 12 fica registrada como sair.
+Esperado: todas caem onde a tabela diz, menos a 8 e a 10, que não devem cair (cada uma é uma camada que a outra
+cobre). A 12 fica registrada como sair. A 28 cai pela instabilidade do laço sem a trava (5 concorrentes leem o mesmo
+maior número; sobram `unknown`); se cair só às vezes, rodar o caso 19 várias vezes, como no 5a.
 
 - [ ] **Passo 3: documentação**
 
@@ -3878,11 +3978,16 @@ Esperado: todas caem onde a tabela diz, menos a 10 (não deve cair). A 12 fica r
 >   antes a trava da obra (`lockObraSchedule`), sempre nessa ordem.
 > - O vínculo entre a linha pedida e a linha comprada fica em `PurchaseOrderItem.requestItemId` (`@unique`, FK
 >   RESTRICT): uma linha pedida vai para uma compra só, e o banco segura mesmo se a conferência falhar. A linha
->   comprada é lida por `purchaseOrderItem.findMany` com `requestItemId in` (`boughtLineIds`), pelo `tenantDb`, e
->   nunca por `include` aninhado, que não leva o filtro da empresa.
+>   comprada é lida por `purchaseOrderItem.findMany` com `requestItemId in` (`boughtLineIds`), pelo `tenantDb`. A
+>   compra de cada linha também é lida à parte (`purchaseOrder.findMany` com `id in`, no `getPurchaseRequest`): um
+>   `select` aninhado to-one não aceita o filtro da empresa (a mesma lição do `getRdoView`).
+> - A compra com linha de solicitação não troca de obra: a edição recusa com `invalid`.
 > - O código da compra (`purchase_orders.code`) e o da solicitação são `@@unique([organizationId, code])`, com o
->   maior número do ano de Brasília + 1 (`nextYearCode`). Duas criações ao mesmo tempo esbarram no índice, e a
->   action tenta de novo, até 3 vezes, **fora** da transação (o P2002 aborta a transação inteira).
+>   maior número do ano de Brasília + 1 (`nextYearCode`), lido sob a trava do código da empresa
+>   (`purchase_code:<org>`, dentro do `nextPurchaseCode`; na solicitação, `purchase_request_code:<org>`). Essa trava
+>   vem sempre por **último** (obra, depois solicitação, depois código), para nunca haver espera cruzada. O índice e
+>   o laço de 3 tentativas no P2002, **fora** da transação (o P2002 aborta a transação inteira), ficam como segunda
+>   rede.
 
 **Guia 04**, parágrafo novo depois de "Aprovação de compra" (antes do "Gating cross-módulo"):
 
@@ -3932,10 +4037,10 @@ E na lista do "Rode sempre que mexer em", acrescentar `src/lib/supplies/purchase
 - §8, depois do bloco do PR 5a:
 
 > **Antes do merge da branch `feature/obras-etapa-3-pr5b` (módulo Obras, PR 5b: solicitação de compra):**
-> - **Primeiro**, num editor separado, só as contagens:
->   `SELECT count(*) FROM (SELECT 1 FROM purchase_orders WHERE code IS NOT NULL GROUP BY "organizationId", code HAVING count(*) > 1) d;`
->   e `SELECT count(*) FROM purchase_orders WHERE code IS NULL;`. Se a primeira der mais que 0, a migration falha no
->   índice único: rodar antes a renumeração do plano (Task 1, passo 6), no mesmo `BEGIN`.
+> - **Primeiro**, num editor separado, a conferência de 4 números (o SELECT está no corpo do PR): compras a
+>   renumerar, dessas as já pedidas ao fornecedor, compras sem código e empresas expostas (houve exclusão no ano).
+>   Com compra a renumerar, a migration falharia no índice único: rodar antes a renumeração do plano (Task 1, passo
+>   6), no mesmo `BEGIN`. Com compra **já pedida** a renumerar, **parar**: o Eduardo decide antes.
 > - Aplicar `prisma/migrations/<data>_obras_purchase_requests/migration.sql` num editor vazio: `BEGIN;`, o arquivo
 >   inteiro e `COMMIT;` (guia 07).
 > - Ela **cria** o enum `PurchaseRequestStatus`, as tabelas `purchase_requests` e `purchase_request_items`, a coluna
@@ -4008,9 +4113,12 @@ verde, o print da migration do Eduardo e o label `migration-aplicada`. O merge �
    - `nextYearCode`: o maior número do ano + 1, no padrão do `nextObraCode`, com o ano de Brasília
      (`brasiliaYear2`). Antes era contagem + 1, que repetia o número depois de apagar um rascunho, e o ano era o do
      UTC.
-   - `@@unique([organizationId, code])` e laço de 3 tentativas no P2002, ao criar e ao gerar a compra.
-   - Em produção, antes do índice, só as contagens de repetidos e de nulos; renumeração no mesmo `BEGIN` só se houver
-     repetido (Task 1, passo 6).
+   - Trava do código por empresa (`purchase_code:<org>` e `purchase_request_code:<org>`), sempre a última;
+     `@@unique([organizationId, code])` e laço de 3 tentativas no P2002 como segunda rede, ao criar e ao gerar a
+     compra. O `createPurchaseOrder` passa a rodar numa transação. (Ajuste 1 do parecer de 07/12.)
+   - Em produção, antes do índice, a conferência de 4 números; renumeração no mesmo `BEGIN` só se houver repetido, e
+     a compra já pedida ao fornecedor fica com o número. Com já pedida a renumerar, para tudo (Task 1, passo 6;
+     ajuste 3 do parecer).
    - Caso no `check:obras` (Task 2: o número apagado não volta, outro ano não conta) e no e2e (caso 19).
 8. **O `locked` do cronograma não muda.** Ele esconde o "subitem" e a lixeira da linha com avanço; a linha com
    solicitação não ganha essa marca. Os botões continuam, e a action recusa com `has_requests`, que diz o motivo.
