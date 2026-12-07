@@ -260,6 +260,23 @@ Postgres faz o que se espera dele.
 - As mudanças da compra rodam numa transação que começa por um `updateMany` condicional (`{ id, organizationId,
   status, version }`, com `version + 1`): editar, receber e lançar no Financeiro. Os status passam pelo
   `transition()` (`entity: "PurchaseOrder"`). Dentro da transação, o `organizationId` vai à mão em todo `where`.
+- A solicitação de compra (`PurchaseRequest`, com as linhas em `PurchaseRequestItem`) tem FK para a obra e para a
+  atividade (RESTRICT): a atividade com solicitação não se apaga, nem cancelada. Toda mudança toma a trava da
+  solicitação (`lockPurchaseRequest`, `pg_advisory_xact_lock`, em
+  [src/lib/queries/purchase-requests.ts](../../src/lib/queries/purchase-requests.ts)) antes de ler; quem também mexe
+  na atividade toma antes a trava da obra (`lockObraSchedule`), sempre nessa ordem.
+- O vínculo entre a linha pedida e a linha comprada fica em `PurchaseOrderItem.requestItemId` (`@unique`, FK
+  RESTRICT): uma linha pedida vai para uma compra só, e o banco segura mesmo se a conferência falhar. A linha
+  comprada é lida por `purchaseOrderItem.findMany` com `requestItemId in` (`boughtLineIds`), pelo `tenantDb`. A
+  compra de cada linha também é lida à parte (`purchaseOrder.findMany` com `id in`, no `getPurchaseRequest`): um
+  `select` aninhado to-one não aceita o filtro da empresa (a mesma lição do `getRdoView`).
+- A compra com linha de solicitação não troca de obra: a edição recusa com `invalid`.
+- O código da compra (`purchase_orders.code`) e o da solicitação são `@@unique([organizationId, code])`, com o
+  maior número do ano de Brasília + 1 (`nextYearCode`), lido sob a trava do código da empresa
+  (`purchase_code:<org>`, dentro do `nextPurchaseCode`; na solicitação, `purchase_request_code:<org>`). Essa trava
+  vem sempre por **último** (obra, depois solicitação, depois código), para nunca haver espera cruzada. O índice e
+  o laço de 3 tentativas no P2002, **fora** da transação (o P2002 aborta a transação inteira), ficam como segunda
+  rede.
 - `createMany` numa tabela de vínculo (ex.: `ContactFolderLink`) injeta o `organizationId`, mas não
   confere de quem são o `contactId` e o `folderId`: filtre antes pelos ids que são da organização
   (`ownContactIds` e `findFirst` da pasta, em

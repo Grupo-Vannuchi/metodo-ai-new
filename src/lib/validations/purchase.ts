@@ -7,6 +7,8 @@ const nonNeg = z.preprocess(emptyToUndef, z.coerce.number().finite().nonnegative
 const pos = z.preprocess(emptyToUndef, z.coerce.number().finite().positive());
 
 export const purchaseItemSchema = z.object({
+  /** The existing line's id on an edit ("" for a new line): the request link is copied by it (etapa 3 §2). */
+  id: optStr(40),
   itemId: optStr(40),
   description: z.string().trim().min(1).max(240),
   quantity: pos,

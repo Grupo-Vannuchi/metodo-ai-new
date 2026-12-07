@@ -1,7 +1,9 @@
 import "server-only";
 import { Prisma, type PurchaseOrderStatus } from "@prisma/client";
-import { tenantDb } from "@/lib/tenant-db";
+import { tenantDb, type TenantDb } from "@/lib/tenant-db";
 import { memberNames } from "@/lib/queries/obras";
+import { brasiliaYear2 } from "@/lib/obras/dates";
+import { nextYearCode } from "@/lib/obras/code";
 
 const dec = (v: Prisma.Decimal | null) => (v == null ? 0 : Number(v));
 
@@ -104,6 +106,8 @@ export type PurchaseOrderDetail = {
   financeEntryId: string | null;
   /** The obra this purchase belongs to (the page shows it only with the Obras screen). */
   obraId: string | null;
+  /** The requests some of its lines came from ("Gerar compra", etapa 3 §2). */
+  requests: { id: string; code: string }[];
   createdAt: Date;
   items: PurchaseOrderItemDetail[];
   history: PurchaseHistoryRow[];
@@ -133,6 +137,14 @@ export async function getPurchaseOrder(organizationId: string, id: string): Prom
     select: { id: true, from: true, to: true, userId: true, note: true, snapshot: true, createdAt: true },
   });
   const names = await memberNames(organizationId, history.map((h) => h.userId));
+  const requestLineIds = o.items.map((i) => i.requestItemId).filter((v): v is string => v !== null);
+  const requests = requestLineIds.length
+    ? await db.purchaseRequest.findMany({
+        where: { items: { some: { organizationId, id: { in: requestLineIds } } } },
+        orderBy: { code: "asc" },
+        select: { id: true, code: true },
+      })
+    : [];
 
   return {
     id: o.id,
@@ -151,6 +163,7 @@ export async function getPurchaseOrder(organizationId: string, id: string): Prom
     receivedAt: o.receivedAt,
     financeEntryId: o.financeEntryId,
     obraId: o.obraId,
+    requests,
     createdAt: o.createdAt,
     items: o.items.map((i) => ({
       id: i.id,
@@ -202,3 +215,29 @@ export async function purchaseFormOptions(organizationId: string) {
 }
 
 export type PurchaseFormOptions = Awaited<ReturnType<typeof purchaseFormOptions>>;
+
+/**
+ * The next purchase code, "0001/26" (etapa 3, 5b): the highest of the Brasília year + 1 (nextYearCode), never a count,
+ * so deleting a draft no longer makes a number come back. The year is Brasília's (the server runs in UTC: from 21:00 on
+ * 31/12 it was already the next year).
+ *
+ * Runs inside the caller's transaction and first takes the company's code lock, so two purchases at once read the
+ * highest one after the other and never pick the same number. This lock always comes LAST (after the obra's and the
+ * request's): never a crossed wait. @@unique([organizationId, code]) stays as the second net (the caller tries again
+ * on a P2002).
+ */
+export async function nextPurchaseCode(
+  tx: Pick<Prisma.TransactionClient, "$queryRaw"> & Pick<TenantDb, "purchaseOrder">,
+  organizationId: string,
+): Promise<string> {
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`purchase_code:${organizationId}`}))`;
+  const yy = brasiliaYear2();
+  const rows = await tx.purchaseOrder.findMany({
+    where: { organizationId, code: { endsWith: `/${yy}` } },
+    select: { code: true },
+  });
+  return nextYearCode(
+    rows.map((r) => r.code ?? ""),
+    yy,
+  );
+}

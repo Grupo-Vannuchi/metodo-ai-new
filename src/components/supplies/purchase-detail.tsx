@@ -341,6 +341,22 @@ export function PurchaseDetail({
             </dd>
           </div>
         ) : null}
+        {order.requests.length > 0 ? (
+          <div className="flex justify-between gap-3 border-b border-border/60 py-1" data-section="requests">
+            <dt className="text-muted-foreground">{t("fromRequests")}</dt>
+            <dd className="flex min-w-0 flex-wrap justify-end gap-x-2">
+              {order.requests.map((r) => (
+                <Link
+                  key={r.id}
+                  href={`/app/supplies/requests/${r.id}`}
+                  className="text-brand hover:underline max-md:inline-block max-md:py-3"
+                >
+                  {`SC ${r.code}`}
+                </Link>
+              ))}
+            </dd>
+          </div>
+        ) : null}
         {order.expectedAt ? (
           <div className="flex justify-between border-b border-border/60 py-1">
             <dt className="text-muted-foreground">{t("expectedAt")}</dt>

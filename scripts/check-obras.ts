@@ -12,6 +12,9 @@
  * Of the purchase approval (etapa 3): who approves and where the purchase goes (no policy; a manager up to the limit, at
  * it and above it; the board from both pending statuses; the owner always; someone who left; the wrong status), who is
  * told, the policy validation, and that the status list matches the database enum.
+ * Of the purchase request (etapa 3, 5b): the situation computed from the lines, what each action allows, the request
+ * link kept by a purchase edit (by the line's own id only), the validation, and the code per Brasília year shared by
+ * the obra, the request and the purchase (the highest + 1: deleting one never repeats a number).
  *
  * Run: npm run check:obras
  */
@@ -31,7 +34,7 @@ import {
 import { photoMimeFromBytes, fitWithin, takenAtFrom } from "../src/lib/obras/photo-rules";
 import { occurrenceSchema, emptyOccurrence } from "../src/lib/validations/occurrence";
 import { mergeTimeline, type TimelineEvent } from "../src/lib/obras/timeline";
-import { formatObraCode, nextObraCode } from "../src/lib/obras/code";
+import { formatObraCode, nextObraCode, nextYearCode } from "../src/lib/obras/code";
 import { obraSchema } from "../src/lib/validations/obra";
 import { MODULES, MODULE_BY_ID, MODULE_PRESETS, isModuleOffered, monthlyTotal } from "../src/config/modules";
 import { RDO_MOVES, movesFrom, isEditable } from "../src/lib/obras/rdo-status";
@@ -97,7 +100,7 @@ import {
   type ScheduleCell,
 } from "../src/lib/obras/schedule-import";
 import { activitySchema, scheduleRowsSchema } from "../src/lib/validations/obra-activity";
-import { PurchaseOrderStatus } from "@prisma/client";
+import { PurchaseOrderStatus, PurchaseRequestStatus } from "@prisma/client";
 import { approvalDecision, approversToNotify, type ApprovalMember } from "../src/lib/supplies/approval";
 import {
   PURCHASE_STATUSES,
@@ -108,6 +111,23 @@ import {
   PURCHASE_CANCELABLE_STATUSES,
 } from "../src/lib/supplies/purchase-status";
 import { approvalPolicySchema } from "../src/lib/validations/purchase-approval";
+import {
+  REQUEST_FILTERS,
+  REQUEST_MAX_LINES,
+  REQUEST_STATUSES,
+  carryRequestLinks,
+  purchaseLineText,
+  requestAllows,
+  requestSituation,
+} from "../src/lib/supplies/purchase-request";
+import {
+  EMPTY_REQUEST,
+  generatePurchaseSchema,
+  purchaseRequestSchema,
+  requestFormValues,
+  requestReasonSchema,
+} from "../src/lib/validations/purchase-request";
+import { purchaseItemSchema } from "../src/lib/validations/purchase";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -1243,6 +1263,136 @@ check("purchase statuses: the list matches the database enum; open and cancelabl
   for (const s of ["DRAFT", ...PURCHASE_PENDING_STATUSES] as const) {
     assert.ok(!PURCHASE_RECEIVABLE_STATUSES.includes(s) && !PURCHASE_POSTABLE_STATUSES.includes(s));
   }
+});
+
+check("sequence code: obra, request and purchase take the highest of the year + 1; a deleted number never comes back", () => {
+  assert.equal(nextYearCode([], "27"), "0001/27");
+  // 0002 was deleted: a count would give 0003 again; the highest + 1 gives 0004.
+  assert.equal(nextYearCode(["0001/26", "0003/26"], "26"), "0004/26");
+  // Another year and odd codes never count.
+  assert.equal(nextYearCode(["0001/26", "0009/25", "x/26", "0005/26a"], "26"), "0002/26");
+  assert.equal(nextObraCode(["0001/26", "0003/26"], "26"), nextYearCode(["0001/26", "0003/26"], "26"));
+});
+
+check("purchase request: the situation — OPEN by its lines (none, part, all in a purchase); the final ones as stored", () => {
+  assert.equal(requestSituation("OPEN", { bought: 0, total: 3 }), "OPEN");
+  assert.equal(requestSituation("OPEN", { bought: 1, total: 3 }), "IN_PURCHASE");
+  assert.equal(requestSituation("OPEN", { bought: 2, total: 3 }), "IN_PURCHASE");
+  assert.equal(requestSituation("OPEN", { bought: 3, total: 3 }), "FULFILLED");
+  assert.equal(requestSituation("REFUSED", { bought: 0, total: 2 }), "REFUSED");
+  assert.equal(requestSituation("CLOSED", { bought: 1, total: 2 }), "CLOSED");
+  assert.equal(requestSituation("CANCELED", { bought: 0, total: 1 }), "CANCELED");
+  assert.deepEqual(sorted([...REQUEST_STATUSES]), sorted(Object.values(PurchaseRequestStatus)));
+});
+
+check("purchase request: edit, cancel and refuse only OPEN with nothing bought; close only partly bought; generate while a line is left; never from a final status", () => {
+  const none = { bought: 0, total: 2 };
+  const part = { bought: 1, total: 2 };
+  const all = { bought: 2, total: 2 };
+  for (const m of ["edit", "cancel", "refuse"] as const) {
+    assert.ok(requestAllows(m, "OPEN", none), m);
+    assert.ok(!requestAllows(m, "OPEN", part), m);
+    assert.ok(!requestAllows(m, "OPEN", all), m);
+  }
+  assert.ok(!requestAllows("close", "OPEN", none));
+  assert.ok(requestAllows("close", "OPEN", part));
+  assert.ok(!requestAllows("close", "OPEN", all));
+  assert.ok(requestAllows("generate", "OPEN", none));
+  assert.ok(requestAllows("generate", "OPEN", part));
+  assert.ok(!requestAllows("generate", "OPEN", all));
+  for (const s of ["REFUSED", "CLOSED", "CANCELED"] as const) {
+    for (const m of ["edit", "cancel", "refuse", "close", "generate"] as const) {
+      assert.ok(!requestAllows(m, s, none) && !requestAllows(m, s, part), `${s} ${m}`);
+    }
+  }
+});
+
+check("purchase edit: a line keeps its request link only by its own id in this purchase; new, unknown or repeated ids get none", () => {
+  const old = [
+    { id: "a", requestItemId: "r1" },
+    { id: "b", requestItemId: null },
+    { id: "c", requestItemId: "r3" },
+  ];
+  // In the new order; "b" had no link; a line without id is new.
+  assert.deepEqual(carryRequestLinks(old, [{ id: "c" }, { id: "a" }, { id: "b" }, {}]), ["r3", "r1", null, null]);
+  // An id that is not among this purchase's old lines (another purchase's, or made up) counts as new; "" and null too.
+  assert.deepEqual(carryRequestLinks(old, [{ id: "zz" }, { id: "" }, { id: null }]), [null, null, null]);
+  // The same id twice: only the first keeps the link (the unique index would refuse the second).
+  assert.deepEqual(carryRequestLinks(old, [{ id: "a" }, { id: "a" }]), ["r1", null]);
+  // A line removed in the form just does not come back: its link goes with it.
+  assert.deepEqual(carryRequestLinks(old, [{ id: "c" }]), ["r3"]);
+  assert.equal(purchaseLineText("Cimento CP-II", "saco"), "Cimento CP-II (saco)");
+  assert.equal(purchaseLineText("Areia", null), "Areia");
+});
+
+check("purchase request validation: title, 1 to 50 lines, quantity above 0 with up to 3 decimals (comma too), unit up to 20, a real day", () => {
+  const line = { description: "Cimento", quantity: "2,5", unit: "saco" };
+  const ok = purchaseRequestSchema.safeParse({ title: "  Concreto da laje ", items: [line] });
+  assert.ok(ok.success);
+  assert.equal(ok.data.title, "Concreto da laje");
+  assert.equal(ok.data.items[0].quantity, 2.5);
+  assert.equal(ok.data.neededBy, "");
+  assert.equal(ok.data.activityId, "");
+  const bad = (v: object) => !purchaseRequestSchema.safeParse({ title: "x", items: [line], ...v }).success;
+  assert.ok(bad({ title: "   " }));
+  assert.ok(bad({ title: "x".repeat(201) }));
+  assert.ok(bad({ items: [] }));
+  assert.ok(bad({ items: Array.from({ length: REQUEST_MAX_LINES + 1 }, () => line) }));
+  assert.ok(!bad({ items: Array.from({ length: REQUEST_MAX_LINES }, () => line) }));
+  assert.ok(bad({ items: [{ ...line, quantity: "0" }] }));
+  assert.ok(bad({ items: [{ ...line, quantity: "-1" }] }));
+  assert.ok(bad({ items: [{ ...line, quantity: "1.2345" }] }));
+  assert.ok(!bad({ items: [{ ...line, quantity: "1.234" }] }));
+  assert.ok(bad({ items: [{ ...line, quantity: "abc" }] }));
+  assert.ok(bad({ items: [{ ...line, description: " " }] }));
+  assert.ok(bad({ items: [{ ...line, description: "d".repeat(201) }] }));
+  assert.ok(bad({ items: [{ ...line, unit: "u".repeat(21) }] }));
+  assert.ok(bad({ neededBy: "2026-02-29" }));
+  assert.ok(bad({ neededBy: "05/12/2026" }));
+  assert.ok(!bad({ neededBy: "2026-12-05" }));
+  assert.ok(bad({ notes: "n".repeat(1001) }));
+  // The blank form is not a request: it needs a title and a line description.
+  assert.ok(!purchaseRequestSchema.safeParse(EMPTY_REQUEST).success);
+  // The edit form starts from what is stored, and that parses back the same.
+  const values = requestFormValues({
+    title: "Laje",
+    activityId: null,
+    neededBy: "2026-12-10",
+    notes: null,
+    items: [{ description: "Areia", quantity: 2.5, unit: null }],
+  });
+  assert.deepEqual(values, {
+    title: "Laje",
+    activityId: "",
+    neededBy: "2026-12-10",
+    notes: "",
+    items: [{ description: "Areia", quantity: "2.5", unit: "" }],
+  });
+  assert.ok(purchaseRequestSchema.safeParse(values).success);
+});
+
+check("generate purchase and reasons: 1 to 50 distinct lines; a reason of 3 to 1000 characters; a purchase line takes its own id and never a link", () => {
+  assert.ok(generatePurchaseSchema.safeParse({ lineIds: ["a", "b"] }).success);
+  assert.ok(!generatePurchaseSchema.safeParse({ lineIds: [] }).success);
+  assert.ok(!generatePurchaseSchema.safeParse({ lineIds: ["a", "a"] }).success);
+  assert.ok(
+    !generatePurchaseSchema.safeParse({ lineIds: Array.from({ length: REQUEST_MAX_LINES + 1 }, (_, i) => `l${i}`) }).success,
+  );
+  assert.ok(!requestReasonSchema.safeParse("  ab ").success);
+  assert.ok(requestReasonSchema.safeParse("sem verba").success);
+  assert.ok(!requestReasonSchema.safeParse("x".repeat(1001)).success);
+  const line = purchaseItemSchema.safeParse({
+    id: "line1",
+    description: "Areia",
+    quantity: "1",
+    unitPrice: "0",
+    requestItemId: "forged",
+  });
+  assert.ok(line.success);
+  assert.equal(line.data.id, "line1");
+  assert.ok(!("requestItemId" in line.data));
+  assert.equal(purchaseItemSchema.parse({ description: "Brita", quantity: 1 }).id, "");
+  assert.deepEqual([...REQUEST_FILTERS], ["PENDING", "FULFILLED", "REFUSED", "CLOSED", "CANCELED", "ALL"]);
 });
 
 async function checkAsync(name: string, fn: () => Promise<void>): Promise<void> {

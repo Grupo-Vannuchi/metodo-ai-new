@@ -21,6 +21,7 @@ export type ActivityError =
   | "needs_confirm"
   | "has_children"
   | "has_progress"
+  | "has_requests"
   | "unknown";
 export type ActivityResult = { ok: true } | { ok: false; error: ActivityError };
 export type ImportResult =
@@ -29,7 +30,7 @@ export type ImportResult =
 
 const fail = (error: ActivityError) => ({ ok: false as const, error });
 const isId = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length <= 64;
-type Tx = Pick<TenantDb, "obraActivity" | "rdoProgress">;
+type Tx = Pick<TenantDb, "obraActivity" | "rdoProgress" | "purchaseRequest">;
 
 /** Screen first (guide 04), then the role: the schedule is edited by OWNER/ADMIN (spec §4). */
 async function adminContext() {
@@ -91,6 +92,15 @@ async function hasProgress(tx: Tx, org: string, activityId: string): Promise<boo
 }
 
 /**
+ * Some purchase request points at this activity, in any status, a canceled one too (etapa 3 §5): like an activity with
+ * progress, it is never deleted nor turned into a group, so the link holds for the cost by activity of etapa 4. Its own
+ * code: an admin is never told of RDO progress that does not exist. Checked after has_progress (the first cause wins).
+ */
+async function hasRequests(tx: Tx, org: string, activityId: string): Promise<boolean> {
+  return (await tx.purchaseRequest.count({ where: { organizationId: org, activityId } })) > 0;
+}
+
+/**
  * A new item at the end of its parent (spec §1). With dates it is an activity; without, a group waiting for children.
  * Under an activity, that activity becomes a group and loses its dates and value: only with `convertParent` exactly
  * true (needs_confirm otherwise, nothing changed).
@@ -117,6 +127,7 @@ export async function createActivity(
       if (parent?.kind === "activity") {
         // Checked before asking, so the screen never asks to confirm something refused anyway.
         if (await hasProgress(tx, org, parent.id)) return fail("has_progress");
+        if (await hasRequests(tx, org, parent.id)) return fail("has_requests");
         if (!convert) return fail("needs_confirm");
         await tx.obraActivity.updateMany({ where: { id: parent.id, organizationId: org }, data: CLEARED });
       }
@@ -189,6 +200,7 @@ export async function moveActivity(id: string, parentId: string | null, convertP
       if (!target) return fail("invalid");
       if (target.converts && parentId !== null) {
         if (await hasProgress(tx, org, parentId)) return fail("has_progress");
+        if (await hasRequests(tx, org, parentId)) return fail("has_requests");
         if (!convert) return fail("needs_confirm");
         await tx.obraActivity.updateMany({ where: { id: parentId, organizationId: org }, data: CLEARED });
       }
@@ -260,6 +272,8 @@ export async function deleteActivity(id: string): Promise<ActivityResult> {
       if (row.childCount > 0) return fail("has_children");
       // Spec §1: an activity that ever took progress may be edited, never deleted (its RDO lines are RESTRICT).
       if (await hasProgress(tx, org, id)) return fail("has_progress");
+      // Etapa 3 §5: nor one a purchase request points at (purchase_requests.activityId is RESTRICT too).
+      if (await hasRequests(tx, org, id)) return fail("has_requests");
       await tx.obraActivity.deleteMany({ where: { id, organizationId: org } });
       return { ok: true };
     });
@@ -277,7 +291,8 @@ export async function deleteActivity(id: string): Promise<ActivityResult> {
  * schedule needs `replace` exactly true (needs_confirm otherwise). The old tree goes whole in one deleteMany, which
  * Postgres accepts even with the RESTRICT parent link; the link is cut first anyway, as defense. Ids are made before,
  * and each level goes in one createMany (at most 4 statements; never 500 creates inside the 5 s transaction).
- * Refused with has_progress once any RDO pointed progress at the schedule.
+ * Refused with has_progress once any RDO pointed progress at the schedule, or with has_requests once a purchase
+ * request points at an activity of it.
  */
 export async function importSchedule(obraId: string, rows: ScheduleCell[][], replace = false): Promise<ImportResult> {
   const gate = await adminContext();
@@ -316,6 +331,11 @@ export async function importSchedule(obraId: string, rows: ScheduleCell[][], rep
         where: { organizationId: org, activity: { organizationId: org, obraId: obra.id } },
       });
       if (reported > 0) return fail("has_progress");
+      // Etapa 3 §5: nor while a purchase request of this obra points at an activity (any status).
+      const requested = await tx.purchaseRequest.count({
+        where: { organizationId: org, obraId: obra.id, activityId: { not: null } },
+      });
+      if (requested > 0) return fail("has_requests");
       const existing = await tx.obraActivity.count({ where: { organizationId: org, obraId: obra.id } });
       if (existing > 0 && !replacing) return fail("needs_confirm");
       await tx.obraActivity.updateMany({ where: { organizationId: org, obraId: obra.id }, data: { parentId: null } });

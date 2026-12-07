@@ -26,13 +26,13 @@ O MétodoAI **deixou de ser um SaaS de planos fixos** e virou uma **plataforma m
 | `crm` | CRM Comercial | crm, proposals, contacts, companies | Funil Kanban, oportunidades, propostas, metas, automações |
 | `finance` | Financeiro | finance | Lançamentos, fluxo de caixa, DRE |
 | `hr` | Pessoas (RH) | hr | Funcionários, folha, férias, documentos |
-| `supplies` | Suprimentos | supplies | Estoque, compras com aprovação, patrimônio, manutenção, equip. de clientes |
+| `supplies` | Suprimentos | supplies | Estoque, solicitações e compras com aprovação, patrimônio, manutenção, equip. de clientes |
 | `marketing` | Marketing | campaigns, prospecting | Campanhas WhatsApp/e-mail, prospecção (Google Places) |
 | `inbox` | Atendimento WhatsApp | inbox | Caixa de entrada multi-conversa (Evolution) + Conversas (Oficial) pela Cloud API — piloto |
 | `ia` | Inteligência Artificial | — | Copiloto no sistema + agente que responde no WhatsApp |
 | `tasks` | Tarefas | tasks | To-do da equipe (grátis) |
 | `downloader` | Baixador | downloader | Baixa vídeos IG/X/YouTube por link (MVP, ver §7) |
-| `obras` | Obras | obras | Obras, cronograma (em até 4 níveis, na tela ou por planilha), documentos, o diário de obra (RDO) com fotos e PDF, ocorrências, linha do tempo e a obra em tarefas, lançamentos e compras. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
+| `obras` | Obras | obras | Obras, cronograma (em até 4 níveis, na tela ou por planilha), documentos, o diário de obra (RDO) com fotos e PDF, ocorrências, solicitações de compra, linha do tempo e a obra em tarefas, lançamentos e compras. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
 
 ---
 
@@ -243,6 +243,11 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
   - Configuração por empresa em `/app/supplies/approvals` (`purchase_approval_policies`).
   - Sem configuração, OWNER/ADMIN aprovam de uma vez.
   - Toda mudança leva a versão (`purchase_orders.version`), com histórico em `status_transitions` e avisos no sino.
+- **Solicitação de compra (Obras → Suprimentos, etapa 3):** plano
+  `docs/superpowers/plans/2026-12-04-obras-pr5b-solicitacao.md`.
+  - A obra pede material (aba Compras, sem preço); Suprimentos gera compra das linhas, recusa ou encerra.
+  - Tabelas `purchase_requests` e `purchase_request_items`; o vínculo em `purchase_order_items.requestItemId`.
+  - Códigos "SC 0001/26" e, desde este PR, o código da compra é único por empresa (o maior do ano de Brasília + 1).
 
 ---
 
@@ -538,6 +543,27 @@ tabela ou coluna nova direto no Supabase.
 - **Sem ela, Suprimentos inteiro quebra** para todas as empresas, não só as da prévia: lista, detalhe e actions de
   compra leem a coluna `version`. A migration vai **antes** do merge. Com ela aplicada e o código antigo ainda no ar,
   nada muda: a coluna tem padrão e os valores novos não são usados.
+
+**Antes do merge da branch `feature/obras-etapa-3-pr5b` (módulo Obras, PR 5b: solicitação de compra):**
+- **Primeiro**, num editor separado, a conferência de 5 números (o SELECT está no corpo do PR): compras a
+  renumerar, dessas as já pedidas ao fornecedor, compras sem código, empresas expostas (houve exclusão no ano) e
+  códigos repetidos fora do formato `0001/26`. Com compra a renumerar, a migration falharia no índice único: rodar
+  antes a renumeração do plano (Task 1, passo 6), no mesmo `BEGIN`. Com compra **já pedida** a renumerar, ou com
+  repetido fora do formato (a renumeração não o trata), **parar**: o Eduardo decide antes.
+- Aplicar `prisma/migrations/20261207130031_obras_purchase_requests/migration.sql` num editor vazio: `BEGIN;`, o
+  arquivo inteiro e `COMMIT;` (guia 07).
+- Ela **cria** o enum `PurchaseRequestStatus`, as tabelas `purchase_requests` e `purchase_request_items`, a coluna
+  `requestItemId` em `purchase_order_items` (com índice único e FK) e o índice único
+  `purchase_orders_organizationId_code_key`. Não apaga nada. Conferir num editor separado:
+  `SELECT count(*) FROM purchase_requests;` (0) e
+  `SELECT indexname FROM pg_indexes WHERE indexname IN ('purchase_orders_organizationId_code_key', 'purchase_order_items_requestItemId_key');`
+  (2 linhas). Depois, o label `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- **Sem ela, Suprimentos quebra** para todas as empresas: o detalhe, a edição e o recebimento de compra leem a
+  coluna nova. A migration vai **antes** do merge, e o merge logo depois dela. Com ela aplicada e o código antigo
+  ainda no ar, só uma coisa muda: o código antigo conta as compras do ano + 1, então, depois de alguém apagar um
+  rascunho do ano, a próxima compra repetiria um número e agora falha no índice (a pessoa vê erro e tenta de novo,
+  com o mesmo resultado, até o deploy). A coluna nova é opcional e não afeta o resto.
 
 ### E-mail: caixa de entrada por IMAP
 

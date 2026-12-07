@@ -3493,7 +3493,11 @@
       "PURCHASE_SUBMITTED": "{actor} enviou uma compra para aprovação",
       "PURCHASE_TO_DIRECTOR": "{actor} aprovou uma compra como gestor; falta a diretoria",
       "PURCHASE_APPROVED": "{actor} aprovou a compra que você enviou",
-      "PURCHASE_RETURNED": "{actor} devolveu uma compra: {name}"
+      "PURCHASE_RETURNED": "{actor} devolveu uma compra: {name}",
+      "PURCHASE_REQUEST_NEW": "{actor} fez uma solicitação de compra",
+      "PURCHASE_REQUEST_FULFILLED": "{actor} gerou a compra da sua solicitação",
+      "PURCHASE_REQUEST_REFUSED": "{actor} recusou sua solicitação de compra: {name}",
+      "PURCHASE_REQUEST_CLOSED": "{actor} encerrou sua solicitação de compra: {name}"
     },
     "entity": {
       "TASK": "uma tarefa",
@@ -3909,7 +3913,8 @@
       "registries": "Cadastros",
       "suppliers": "Fornecedores",
       "orders": "Ordens de compra",
-      "approvals": "Aprovação"
+      "approvals": "Aprovação",
+      "requests": "Solicitações"
     },
     "clientEquipment": {
       "title": "Equipamentos de clientes",
@@ -4130,7 +4135,9 @@
         "reason": "Motivo: {note}",
         "asManager": "como gestor",
         "asDirector": "como diretoria"
-      }
+      },
+      "fromRequests": "Solicitações",
+      "obraFromRequest": "A obra vem da solicitação e não muda aqui."
     },
     "stock": {
       "title": "Estoque",
@@ -4372,6 +4379,99 @@
       "invalid": "Confira o limite e as pessoas escolhidas.",
       "conflict": "Outra pessoa salvou ao mesmo tempo. Recarregue a página.",
       "updated": "Atualizado em {when} por {name}"
+    },
+    "requests": {
+      "requestsTitle": "Solicitações de compra",
+      "new": "Nova solicitação",
+      "newTitle": "Nova solicitação de compra",
+      "closedHint": "Obra encerrada ou arquivada: não recebe solicitação nova.",
+      "empty": "Nenhuma solicitação de compra nesta obra.",
+      "purchasesTitle": "Compras da obra",
+      "purchasesEmpty": "Nenhuma compra ligada a esta obra.",
+      "expected": "Prevista para {day}",
+      "boughtOf": "{bought} de {total} itens comprados",
+      "neededByShort": "Para {day}",
+      "by": "Por {name} em {day}",
+      "title": "Título",
+      "activity": "Atividade do cronograma",
+      "noActivity": "Sem atividade",
+      "neededBy": "Precisa até",
+      "notes": "Observações",
+      "lines": "Itens",
+      "lineDescription": "Item {n}",
+      "quantity": "Quantidade",
+      "unit": "Unidade",
+      "unitHint": "ex.: sc, m³, un",
+      "removeLine": "Tirar o item {n}",
+      "addLine": "Adicionar item",
+      "noPriceHint": "Sem preço: quem compra escolhe o fornecedor e o valor.",
+      "save": "Salvar",
+      "create": "Enviar solicitação",
+      "back": "Voltar",
+      "cancel": "Cancelar solicitação",
+      "cancelConfirm": "Cancelar esta solicitação? Ela sai da fila de compras.",
+      "author": "Pedido por",
+      "obra": "Obra",
+      "inPurchase": "Na OC {code}",
+      "supplier": "Fornecedor",
+      "noSupplier": "Escolher depois",
+      "generate": "{count, plural, one {Gerar compra com # item} other {Gerar compra com # itens}}",
+      "refuse": "Recusar",
+      "close": "Encerrar",
+      "reason": "Motivo",
+      "listTitle": "Solicitações",
+      "listSubtitle": "Pedidos de material das obras, para virar compra.",
+      "obraFilter": "Obra",
+      "allObras": "Todas as obras",
+      "apply": "Filtrar",
+      "listEmpty": "Nenhuma solicitação neste filtro.",
+      "pagesLabel": "Páginas",
+      "prev": "Anterior",
+      "next": "Próxima",
+      "pageOf": "Página {page} de {pages}",
+      "backToList": "Voltar às solicitações",
+      "situation": {
+        "OPEN": "Aberta",
+        "IN_PURCHASE": "Em compra",
+        "FULFILLED": "Atendida",
+        "REFUSED": "Recusada",
+        "CLOSED": "Encerrada",
+        "CANCELED": "Cancelada"
+      },
+      "status": {
+        "OPEN": "Aberta",
+        "REFUSED": "Recusada",
+        "CLOSED": "Encerrada",
+        "CANCELED": "Cancelada"
+      },
+      "filter": {
+        "PENDING": "A comprar",
+        "FULFILLED": "Atendidas",
+        "REFUSED": "Recusadas",
+        "CLOSED": "Encerradas",
+        "CANCELED": "Canceladas",
+        "ALL": "Todas"
+      },
+      "history": {
+        "title": "Histórico",
+        "line": "{when} · {from} → {to} · {name}",
+        "reason": "Motivo: {note}"
+      },
+      "errors": {
+        "unauthorized": "Sua sessão expirou. Entre de novo.",
+        "forbidden": "Você não tem permissão para isso.",
+        "invalid": "Confira os campos.",
+        "not_found": "Solicitação não encontrada.",
+        "closed": "A obra está encerrada ou arquivada.",
+        "activity": "Escolha uma atividade com datas desta obra.",
+        "state": "A solicitação mudou de situação. Recarregue a página.",
+        "conflict": "Alguém mudou esta solicitação agora há pouco. Recarregue a página.",
+        "unknown": "Não deu certo. Tente de novo.",
+        "titleRequired": "Dê um título à solicitação.",
+        "noLines": "Inclua pelo menos um item.",
+        "reasonInvalid": "O motivo precisa ter de 3 a 1000 caracteres.",
+        "generateInvalid": "Marque de 1 a 50 itens livres e confira o fornecedor."
+      }
     }
   },
   "assistant": {
@@ -4455,7 +4555,8 @@
       "ocorrencias": "Ocorrências",
       "linha": "Linha do tempo",
       "tarefas": "Tarefas",
-      "planejamento": "Planejamento"
+      "planejamento": "Planejamento",
+      "compras": "Compras"
     },
     "general": {
       "daysElapsed": "Dias decorridos",
@@ -4847,7 +4948,8 @@
         "needs_confirm": "Outra pessoa mudou o cronograma agora. Confira e tente de novo.",
         "has_children": "Apague ou mova os subitens antes.",
         "unknown": "Algo deu errado. Tente de novo.",
-        "has_progress": "Já há avanço informado em RDO: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
+        "has_progress": "Já há avanço informado em RDO: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha.",
+        "has_requests": "Há solicitação de compra ligada: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
       },
       "pending": "{n}% informado em {day}, aguardando aprovação",
       "weightsBudget": "O % dos grupos é ponderado pelo valor orçado.",

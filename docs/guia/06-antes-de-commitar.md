@@ -380,9 +380,15 @@ programação da semana (a faixa que cruza a semana, nas duas pontas). Da aprova
 ([src/lib/supplies/approval.ts](../../src/lib/supplies/approval.ts)): sem configuração (OWNER/ADMIN, de uma vez);
 o gestor até o limite, no limite exato e acima dele, comparando em centavos; a diretoria pelos dois pendentes; o
 dono sempre; quem saiu ou perdeu a tela; o status de origem errado; quem recebe o aviso; a validação da política; e
-que a lista de status bate com o enum do banco.
+que a lista de status bate com o enum do banco. Da solicitação de compra
+([src/lib/supplies/purchase-request.ts](../../src/lib/supplies/purchase-request.ts)): a situação pelas linhas
+compradas, o que cada situação permite (editar, cancelar, recusar, encerrar, gerar), o vínculo que a compra editada
+carrega (pelo `id` da linha, nunca pela posição, e uma linha pedida numa compra só), o texto da linha de compra com a
+unidade, a validação (quantidade com vírgula e até 3 casas, de 1 a 50 linhas, o motivo de 3 a 1000) e o código pelo
+maior do ano + 1 (o número apagado não volta), que vale para obra, solicitação e compra.
 Rode sempre que mexer em `src/lib/obras/`, `src/lib/supplies/approval.ts`, `src/lib/supplies/purchase-status.ts`,
-`src/lib/validations/purchase-approval.ts`, `src/lib/validations/occurrence.ts`, `src/lib/validations/obra.ts`,
+`src/lib/supplies/purchase-request.ts`, `src/lib/validations/purchase-approval.ts`,
+`src/lib/validations/purchase-request.ts`, `src/lib/validations/occurrence.ts`, `src/lib/validations/obra.ts`,
 `src/lib/validations/rdo.ts`, `src/lib/validations/obra-activity.ts` ou no registro de módulos. Roda também no CI.
 
 `npm run check:obras-geo` cobre a geocodificação de verdade ([src/lib/obras/geocode.ts](../../src/lib/obras/geocode.ts))
