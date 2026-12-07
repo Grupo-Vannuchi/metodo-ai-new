@@ -8,12 +8,12 @@ e o maior do período) e, no formulário da compra, os 3 últimos preços ao esc
 Geral, o número de solicitações de compra abertas. É o último PR da etapa 3.
 
 **Arquitetura:**
-- **Sem tabela nova.** O histórico sai das linhas de compra ligadas a um item (`purchase_order_items.itemId`), só de
-  compras `APPROVED`, `ORDERED`, `PARTIAL` ou `RECEIVED` (`PURCHASE_PRICED_STATUSES`). A migration só cria o índice
-  `purchase_order_items(organizationId, itemId)`.
+- **Sem tabela nova.** O histórico sai das linhas de compra ligadas a um item (`purchase_order_items.itemId`), com
+  preço acima de 0, só de compras `APPROVED`, `ORDERED`, `PARTIAL` ou `RECEIVED` (`PURCHASE_PRICED_STATUSES`). A
+  migration só cria o índice `purchase_order_items(organizationId, itemId)`.
 - **Uma regra pura, dois leitores.** `priceLinesWhere` (em `src/lib/supplies/price-history.ts`, pura) monta o filtro:
-  o item, a empresa na linha **e** na compra, os status, o período em dias de Brasília e o fornecedor. A tela e as
-  dicas do formulário usam o mesmo filtro, e o `check:obras` o testa.
+  o item, o preço acima de 0, a empresa na linha **e** na compra, os status, o período em dias de Brasília e o
+  fornecedor. A tela e as dicas do formulário usam o mesmo filtro, e o `check:obras` o testa.
 - **O resumo é do período inteiro.** A tela mostra até 200 linhas, da aprovação mais recente à mais velha. O menor,
   o maior e a contagem saem de um `aggregate` com o mesmo filtro, sobre todas as linhas; o último é a primeira linha.
 - **Leituras à parte.** A compra, o fornecedor, a obra e o item são lidos por `findMany`/`findFirst` com `id in`,
@@ -26,6 +26,15 @@ Geral, o número de solicitações de compra abertas. É o último PR da etapa 3
 **Spec:** [docs/superpowers/specs/2026-12-04-obras-etapa-3-design.md](../specs/2026-12-04-obras-etapa-3-design.md),
 §4 e §6 (PR 5c). O 5a está no ar desde 04/12 (#339) e o 5b desde 07/12 (#340, merge `1a234ac`). As decisões que a
 spec não fixa estão no fim, em "Decisões fora da spec, para o auditor".
+
+**Parecer do auditor (07/12, sobre `091bc2d`): APROVADO COM 1 AJUSTE, já incorporado aqui.** Linha com preço 0
+não entra no histórico (`unitPrice: { gt: 0 }` no `priceLinesWhere` e no `pricedItemOptions`). O 5b cria compras com
+as linhas a R$ 0; uma linha esquecida sem preço numa compra aprovada viraria "o menor" do item para sempre. As 14
+decisões foram aceitas. Também entraram aqui:
+- a sugestão opcional da decisão 7 (as dicas dos itens que já vêm na edição, uma consulta por item);
+- os nits: o `printenv` antes da migration local e "por um instante" no README §8.
+
+A sugestão do link do card (decisão 9) ficou de fora (ver a decisão).
 
 ## Global Constraints
 
@@ -153,11 +162,13 @@ check("price history: only APPROVED, ORDERED, PARTIAL and RECEIVED count; draft,
   }
 });
 
-check("price history: the item's lines, the company on the line and on the purchase, the period in Brasília days with the last day included, the supplier when given; newest approval first", () => {
+check("price history: the item's lines with a price above 0, the company on the line and on the purchase, the period in Brasília days with the last day included, the supplier when given; newest approval first", () => {
   const status = { in: PRICED };
+  // A line at 0 (a gift, or a price forgotten on a purchase generated from a request) is not a price paid.
   assert.deepEqual(priceLinesWhere("org1", { itemId: "it1", from: null, to: null, supplierId: null }), {
     organizationId: "org1",
     itemId: "it1",
+    unitPrice: { gt: 0 },
     purchaseOrder: { is: { organizationId: "org1", status } },
   });
   assert.deepEqual(
@@ -276,9 +287,10 @@ export function pricePeriod(de: unknown, ate: unknown): PricePeriod {
 }
 
 /**
- * The purchase lines that are prices paid: this item, in a purchase APPROVED onward, approved inside the period
- * (Brasília days, both included) and from the supplier when given. The company goes on the line and on the purchase
- * (guia 03: a relation filter carries `organizationId` too).
+ * The purchase lines that are prices paid: this item, priced above 0, in a purchase APPROVED onward, approved inside
+ * the period (Brasília days, both included) and from the supplier when given. A line at 0 never counts: a gift, or a
+ * price forgotten on a purchase generated from a request (5b), would be "the lowest" forever. The company goes on the
+ * line and on the purchase (guia 03: a relation filter carries `organizationId` too).
  */
 export function priceLinesWhere(organizationId: string, f: PriceFilter): Prisma.PurchaseOrderItemWhereInput {
   const approvedAt: Prisma.DateTimeNullableFilter = {
@@ -288,6 +300,7 @@ export function priceLinesWhere(organizationId: string, f: PriceFilter): Prisma.
   return {
     organizationId,
     itemId: f.itemId,
+    unitPrice: { gt: 0 },
     purchaseOrder: {
       is: {
         organizationId,
@@ -322,6 +335,7 @@ Esperado: `91 verificações do módulo Obras passaram.` (87 + 4).
 ```bash
 grep -c "^DATABASE_URL=.*localhost:5433" .env   # esperado: 1
 grep -c "^DIRECT_URL=.*localhost:5433" .env     # esperado: 1
+printenv DATABASE_URL DIRECT_URL | wc -l        # esperado: 0 (uma variável do shell venceria o .env no Prisma CLI)
 ```
 
 - [ ] **Passo 7: o schema e a migration local**
@@ -543,7 +557,7 @@ export async function recentItemPrices(organizationId: string, itemId: string): 
   }));
 }
 
-/** The items with at least one price paid (active or not), for the screen's select. */
+/** The items with at least one price paid (active or not; above 0, as priceLinesWhere), for the screen's select. */
 export async function pricedItemOptions(organizationId: string): Promise<{ id: string; label: string }[]> {
   const db = tenantDb(organizationId);
   const groups = await db.purchaseOrderItem.groupBy({
@@ -551,6 +565,7 @@ export async function pricedItemOptions(organizationId: string): Promise<{ id: s
     where: {
       organizationId,
       itemId: { not: null },
+      unitPrice: { gt: 0 },
       purchaseOrder: { is: { organizationId, status: { in: PURCHASE_PRICED_STATUSES } } },
     },
   });
@@ -938,7 +953,8 @@ export async function itemRecentPrices(itemId: string): Promise<PriceHintsResult
 
 - [ ] **Passo 2: as dicas no `purchase-form.tsx`**
 
-Imports, depois do import de `@/app/actions/purchases`:
+O import do React vira `import { useEffect, useMemo, useRef, useState, useTransition } from "react";`. Imports,
+depois do import de `@/app/actions/purchases`:
 
 ```tsx
 import { itemRecentPrices } from "@/app/actions/purchase-prices";
@@ -946,22 +962,46 @@ import { formatDay } from "@/lib/obras/dates";
 import type { PriceHint } from "@/lib/supplies/price-history";
 ```
 
+Depois do `selectCls`, fora do componente:
+
+```tsx
+type HintMap = Record<string, PriceHint[] | "loading" | "error">;
+
+/** Asks the last prices of one item and stores the answer (etapa 3 §4); the caller marks it "loading" first. */
+function askHints(itemId: string, setHints: React.Dispatch<React.SetStateAction<HintMap>>) {
+  itemRecentPrices(itemId).then(
+    (res) => setHints((h) => ({ ...h, [itemId]: res.ok ? res.hints : "error" })),
+    () => setHints((h) => ({ ...h, [itemId]: "error" })),
+  );
+}
+```
+
 Depois da linha do `itemById`:
 
 ```tsx
-  // The last 3 prices paid for each chosen item (etapa 3 §4), asked once per item while the form is open (again only
-  // after an error). Keyed by item, so two lines with the same item share one answer.
-  const [hints, setHints] = useState<Record<string, PriceHint[] | "loading" | "error">>({});
+  // The last 3 prices paid for each item (etapa 3 §4): asked once per item while the form is open (again only after
+  // an error), keyed by item, so two lines with the same item share one answer. The items already on the lines of an
+  // edited purchase are asked on mount, marked "loading" from the first render (no setState inside the effect).
+  const initialItemIds = useMemo(
+    () => [...new Set((initial?.items ?? []).flatMap((i) => (i.itemId ? [i.itemId] : [])))],
+    [initial],
+  );
+  const [hints, setHints] = useState<HintMap>(() =>
+    Object.fromEntries(initialItemIds.map((id) => [id, "loading" as const])),
+  );
+  useEffect(() => {
+    for (const id of initialItemIds) askHints(id, setHints);
+  }, [initialItemIds]);
   function loadHints(itemId: string) {
     const known = hints[itemId];
     if (known !== undefined && known !== "error") return;
     setHints((h) => ({ ...h, [itemId]: "loading" }));
-    itemRecentPrices(itemId).then(
-      (res) => setHints((h) => ({ ...h, [itemId]: res.ok ? res.hints : "error" })),
-      () => setHints((h) => ({ ...h, [itemId]: "error" })),
-    );
+    askHints(itemId, setHints);
   }
 ```
+
+Em produção, uma consulta por item. No `npm run dev`, o React Strict Mode roda o efeito duas vezes e pode repetir a
+consulta dos itens iniciais; é só leitura e a segunda resposta é igual.
 
 No fim de `pickItem`, depois do `patchRow(...)`:
 
@@ -996,8 +1036,8 @@ E, dentro do `<div key={r.key} ...>`, depois do último `<div className="flex it
                 ) : null}
 ```
 
-`formatDay("2026-12-05")` lê o dia em UTC e mostra `05/12/2026`. Linhas que já vêm com item na edição não pedem
-nada até o item ser escolhido de novo (Decisão 7).
+`formatDay("2026-12-05")` lê o dia em UTC e mostra `05/12/2026`. As linhas que já vêm com item na edição mostram as
+dicas desde a abertura (Decisão 7).
 
 - [ ] **Passo 3: `countOpenObraRequests`**
 
@@ -1098,9 +1138,11 @@ Dados no Postgres local (todos sintéticos; as compras gravadas direto, com `app
 | P6 | PENDING_MANAGER | — | — | S1 | — | 1 | 2,00 |
 | P7 | PENDING_DIRECTOR | — | — | S1 | — | 1 | 3,00 |
 | P8 | CANCELED | 2026-12-04T12:00Z | 04/12 | S1 | — | 1 | 4,00 |
+| P10 | APPROVED | 2026-12-06T15:00Z | 06/12 | S1 | — | 1 | **0,00** |
 
   P5 a P8 também têm uma linha do **I2** (por isso o I2 nunca tem preço). **P9** (RECEIVED, 2026-12-06T12:00Z) tem
-  uma linha **livre** (`itemId` nulo) com a mesma descrição do I1 e preço 0,50. O I3 não tem compra.
+  uma linha **livre** (`itemId` nulo) com a mesma descrição do I1 e preço 0,50. A **P10** é a mais nova: se a linha a
+  0 entrasse, seria "o último" e "o menor". A P10 também tem a única linha do **I5**, a 0,00. O I3 não tem compra.
 - **I4:** 41 compras RECEIVED, aprovadas em dias seguidos a partir de 2026-10-01T15:00Z, com 5 linhas do I4 cada
   (205 linhas). Todas a 100,00, menos duas linhas da compra **mais antiga**: 1,00 e 500,00. As 200 mostradas são as
   das 40 compras mais novas, então o menor e o maior ficam fora da tabela.
@@ -1113,14 +1155,14 @@ Dados no Postgres local (todos sintéticos; as compras gravadas direto, com `app
 
 | # | Caso | Esperado |
 |---|---|---|
-| 1 | O dono abre `?item=<I1>`. | 4 linhas, nesta ordem: P4, P3, P2, P1. Nenhuma de P5 a P9. Resumo: último 11,00, menor 9,00, maior 12,50 e contagem 4. |
+| 1 | O dono abre `?item=<I1>`. | 4 linhas, nesta ordem: P4, P3, P2, P1. Nenhuma de P5 a P10 (a P10 tem preço 0). Resumo: último 11,00, menor 9,00, maior 12,50 e contagem 4. |
 | 2 | Período: `de=2026-12-02&ate=2026-12-03`; `de=2026-12-01&ate=2026-12-01`; invertido (`de=2026-12-03&ate=2026-12-02`); `de=2026-02-30`; `ate=2026-12-04`. | Só P3 (o P2 foi aprovado às 23:30 de 01/12 em Brasília); só P2; só P3; as 4 (o dia inválido é ignorado); P3, P2 e P1. |
 | 3 | Fornecedor: S1; S2 (inativo); SB (da empresa B). | P3 e P1 (último 9,00, menor 9,00, maior 10,00); só P2, e o S2 aparece no select; nenhuma linha (`data-price-state="empty"`) e sem resumo. |
 | 4 | A obra: o dono e o comp abrem `?item=<I1>`. | O dono vê a coluna Obra, com `data-obra` da A1 em P1 e P3. O comp não vê a coluna, e nem o id nem o nome da A1 aparecem no HTML. |
-| 5 | O comp abre `/app/supplies/prices` e `/app/supplies/purchases`. | O select tem o I1 e o I4, nunca o I2, o I3 nem o IB. As subabas de Compras têm o link `/app/supplies/prices`. |
+| 5 | O comp abre `/app/supplies/prices` e `/app/supplies/purchases`. | O select tem o I1 e o I4, nunca o I2, o I3, o I5 (só linha a 0) nem o IB. As subabas de Compras têm o link `/app/supplies/prices`. |
 | 6 | Acesso: o enc e o dono C abrem a tela e chamam a action. | O enc vai para `/app` (sem a tela `supplies`); o dono C, para `/app/loja` (módulo DORMANT). A action responde `unauthorized` aos dois. |
 | 7 | Isolamento: o dono B abre `?item=<I1>` e `?item=<IB>`, e chama a action com o I1. O comp chama a action com o IB. | Com o I1, "Item não encontrado" (`data-price-state="not-found"`), sem "12,50" nem a descrição do I1. Com o IB, uma linha a 99,00. A action devolve `hints: []` nos dois sentidos. |
-| 8 | A action, pelo comp: I1, I3, `""` e um id de 65 caracteres. | I1: 3 dicas, P4 (`2026-12-05`, sem fornecedor, 11), P3 (`2026-12-03`, S1, 9) e P2 (`2026-12-01`, S2, 12,5), sem obra. I3: `[]`. Os dois últimos: `invalid`. |
+| 8 | A action, pelo comp: I1, I3, `""` e um id de 65 caracteres. | I1: 3 dicas, P4 (`2026-12-05`, sem fornecedor, 11), P3 (`2026-12-03`, S1, 9) e P2 (`2026-12-01`, S2, 12,5), sem obra e sem a P10. I3: `[]`. Os dois últimos: `invalid`. |
 | 9 | O dono abre `?item=<I4>`. | 200 linhas, `data-price-truncated="205"`, último 100,00, menor 1,00, maior 500,00 e contagem 205. |
 | 10 | O Geral da A1 pelo dono e pelo enc; o da C1 pelo dono C. | Na A1, "Solicitações de compra abertas" com **2** (R1 e R2), para os dois. Na C1, o card não aparece. |
 
@@ -1163,6 +1205,7 @@ tem de ficar vazio.
 | 16 | `countOpenObraRequests` sem o `obraId` | caso 10 |
 | 17 | `countOpenObraRequests` só com `status: "OPEN"` (sem a linha livre) | caso 10 |
 | 18 | o card sem o `hasSupplies` | caso 10 |
+| 19 | sem o `unitPrice: { gt: 0 }`, no `priceLinesWhere` e no `pricedItemOptions` (duas trocas) | check:obras; casos 1, 5 e 8 |
 
 Se uma cair só às vezes, rodar o caso dela 10 vezes seguidas (`E2E_ONLY=<n> E2E_REPEAT=10`), como no 5b.
 
@@ -1184,21 +1227,23 @@ Se uma cair só às vezes, rodar o caso dela 10 vezes seguidas (`E2E_ONLY=<n> E2
 ```markdown
 **Histórico de preços** ([src/lib/queries/purchase-prices.ts](../../src/lib/queries/purchase-prices.ts)). Subaba
 Preços de Compras (`/app/supplies/prices`, tela `supplies`): os preços pagos por um item do catálogo, só de compras
-`APPROVED`, `ORDERED`, `PARTIAL` ou `RECEIVED` (`PURCHASE_PRICED_STATUSES`). Linha sem item não entra.
+`APPROVED`, `ORDERED`, `PARTIAL` ou `RECEIVED` (`PURCHASE_PRICED_STATUSES`). Linha sem item ou com preço zero não
+entra.
 
 - **Até 200**, da aprovação mais recente à mais velha. O último, o menor e o maior valem para o período inteiro, e
   um aviso aparece quando há mais de 200.
 - **Filtros:** período (o dia de Brasília da aprovação, os dois dias incluídos) e fornecedor.
 - **A obra** só para quem também tem a tela `obras`: sem ela, a consulta nem lê a obra.
-- **No formulário da compra**, ao escolher o item, os 3 últimos preços (action `itemRecentPrices`, tela `supplies`).
+- **No formulário da compra**, os 3 últimos preços de cada item escolhido, e na edição também os dos itens que já
+  vêm nas linhas (action `itemRecentPrices`, tela `supplies`).
 - **No Geral da obra**, "Solicitações de compra abertas": gravadas `OPEN` e com linha ainda a comprar (o filtro "A
   comprar"), só com a empresa tendo Suprimentos.
 ```
 
 **Guia 06**, no parágrafo do `check:obras`: depois de "…que vale para obra, solicitação e compra.", acrescentar
 "Do histórico de preços ([src/lib/supplies/price-history.ts](../../src/lib/supplies/price-history.ts)): os status que
-entram, o filtro (o item, a empresa na linha e na compra, o período em dias de Brasília com o último dia incluído, o
-fornecedor), a ordem (a aprovação mais recente primeiro), o período da tela e o resumo." Na lista do "Rode sempre",
+entram, o filtro (o item, o preço acima de 0, a empresa na linha e na compra, o período em dias de Brasília com o
+último dia incluído, o fornecedor), a ordem (a aprovação mais recente primeiro), o período da tela e o resumo." Na lista do "Rode sempre",
 depois de `src/lib/supplies/purchase-request.ts`: `src/lib/supplies/price-history.ts`.
 
 **README:**
@@ -1210,8 +1255,9 @@ depois de `src/lib/supplies/purchase-request.ts`: `src/lib/supplies/price-histor
 - **Histórico de preços (Suprimentos, etapa 3 de Obras):** plano
   `docs/superpowers/plans/2026-12-07-obras-pr5c-historico-precos.md`.
   - `/app/supplies/prices` (subaba Preços de Compras): os preços pagos por item, só de compras aprovadas em diante,
-    com o último, o menor e o maior do período. Sem tabela: lido das linhas de compra.
-  - No formulário da compra, ao escolher o item, os 3 últimos preços pagos.
+    com o último, o menor e o maior do período. Linha sem item ou com preço zero não entra. Sem tabela: lido das
+    linhas de compra.
+  - No formulário da compra, os 3 últimos preços pagos de cada item.
   - No Geral da obra, o número de solicitações de compra abertas.
 ```
 
@@ -1224,7 +1270,7 @@ depois de `src/lib/supplies/purchase-request.ts`: `src/lib/supplies/price-histor
   histórico sem data, no fim, e nunca num filtro de período.
 - Aplicar `prisma/migrations/<carimbo>_obras_purchase_price_index/migration.sql` num editor vazio: `BEGIN;`, o
   arquivo inteiro e `COMMIT;` (guia 07). Ela só **cria** o índice `purchase_order_items_organizationId_itemId_idx`;
-  não apaga nada. Enquanto o índice é criado, gravar linha de compra espera alguns segundos.
+  não apaga nada. Enquanto o índice é criado, gravar linha de compra espera por um instante (a tabela é pequena).
 - Conferir num editor separado:
   `SELECT indexname FROM pg_indexes WHERE indexname = 'purchase_order_items_organizationId_itemId_idx';` (1 linha).
   Depois, o label `migration-aplicada` no PR.
@@ -1280,12 +1326,14 @@ merge é do Eduardo.
    O filtro é pelo fornecedor da compra; compra sem fornecedor só aparece sem o filtro.
 6. **Linha livre** (sem `itemId`) nunca entra, nem com a mesma descrição do item (a spec diz "ligadas a um item do
    catálogo").
-7. **As dicas do formulário** aparecem só ao escolher o item, como diz a spec. Na edição, as linhas que já vêm com item
-   não mostram nada até o item ser escolhido de novo. Uma consulta por item enquanto o formulário está aberto (de novo
-   só depois de erro); com erro, um texto curto.
+7. **As dicas do formulário** aparecem ao escolher o item, como diz a spec. Pela sugestão do auditor, na edição
+   também aparecem as dos itens que já vêm nas linhas, pedidas na abertura. Continua uma consulta por item enquanto o
+   formulário está aberto (de novo só depois de erro); com erro, um texto curto.
 8. **A action devolve o dia de Brasília** (`AAAA-MM-DD`), não o instante, e nunca a obra.
-9. **O card "Solicitações de compra abertas"** entra na grade de vínculos do Geral, sem link, e conta pelo filtro "A
-   comprar" (gravada `OPEN`, com linha ainda livre). Com Suprimentos `DORMANT`, some.
+9. **O card "Solicitações de compra abertas"** entra na grade de vínculos do Geral e conta pelo filtro "A comprar"
+   (gravada `OPEN`, com linha ainda livre). Com Suprimentos `DORMANT`, some. Fica sem link, como os outros cards da
+   grade: o auditor sugeriu `?tab=compras` como opcional, mas os cards são gerados de uma lista de pares e só este
+   ganharia link. A aba Compras fica a um clique, nas abas da ficha.
 10. **A subaba "Preços"** aparece sempre em Compras, sem depender do módulo Obras.
 11. **A unidade** na coluna Quantidade é a do item hoje, no catálogo (a linha da compra não guarda unidade).
 12. **Sem paginação** na tela: as 200 mais recentes, com o aviso quando há mais. Para ver as mais velhas, o filtro de
@@ -1293,3 +1341,10 @@ merge é do Eduardo.
 13. **`brasiliaDayStart`** entra em `dates.ts`, com o mesmo truque das 03:00Z do `brasiliaMonthStart` (sem horário de
    verão desde 2019).
 14. **Nenhuma rota nova** em `src/app/api/`: o guia 05 não muda.
+15. **Linha com preço 0 não entra** (ajuste do auditor): `unitPrice: { gt: 0 }` no `priceLinesWhere`, que vale para a
+   tela, o resumo e as dicas, e no `pricedItemOptions`. Brinde ou preço esquecido não é preço praticado. Para pôr o
+   brinde no histórico, basta tirar o filtro dos dois lugares.
+
+**Observação para a etapa 4**, junto da do 5b (o `PURCHASE_CANCELABLE_STATUSES` inclui `PARTIAL`, e o cancelamento
+devolve a linha pedida inteira): uma compra `PARTIAL` cancelada também some do histórico, mesmo tendo recebido parte
+a esse preço. É coerente com a spec ("cancelada fica de fora"). A etapa 4 (custo por obra) decide as duas juntas.
