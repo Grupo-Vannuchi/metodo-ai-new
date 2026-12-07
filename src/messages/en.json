@@ -3493,7 +3493,11 @@
       "PURCHASE_SUBMITTED": "{actor} submitted a purchase for approval",
       "PURCHASE_TO_DIRECTOR": "{actor} approved a purchase as manager; the board is next",
       "PURCHASE_APPROVED": "{actor} approved the purchase you submitted",
-      "PURCHASE_RETURNED": "{actor} returned a purchase: {name}"
+      "PURCHASE_RETURNED": "{actor} returned a purchase: {name}",
+      "PURCHASE_REQUEST_NEW": "{actor} made a purchase request",
+      "PURCHASE_REQUEST_FULFILLED": "{actor} created the purchase for your request",
+      "PURCHASE_REQUEST_REFUSED": "{actor} refused your purchase request: {name}",
+      "PURCHASE_REQUEST_CLOSED": "{actor} closed your purchase request: {name}"
     },
     "entity": {
       "TASK": "a task",
@@ -3909,7 +3913,8 @@
       "registries": "Registries",
       "suppliers": "Suppliers",
       "orders": "Purchase orders",
-      "approvals": "Approval"
+      "approvals": "Approval",
+      "requests": "Requests"
     },
     "clientEquipment": {
       "title": "Client equipment",
@@ -4374,6 +4379,99 @@
       "invalid": "Check the limit and the people chosen.",
       "conflict": "Someone else saved at the same time. Reload the page.",
       "updated": "Updated on {when} by {name}"
+    },
+    "requests": {
+      "requestsTitle": "Purchase requests",
+      "new": "New request",
+      "newTitle": "New purchase request",
+      "closedHint": "Obra done or archived: it takes no new request.",
+      "empty": "No purchase request for this obra.",
+      "purchasesTitle": "Obra purchases",
+      "purchasesEmpty": "No purchase linked to this obra.",
+      "expected": "Expected on {day}",
+      "boughtOf": "{bought} of {total} items bought",
+      "neededByShort": "By {day}",
+      "by": "By {name} on {day}",
+      "title": "Title",
+      "activity": "Schedule activity",
+      "noActivity": "No activity",
+      "neededBy": "Needed by",
+      "notes": "Notes",
+      "lines": "Items",
+      "lineDescription": "Item {n}",
+      "quantity": "Quantity",
+      "unit": "Unit",
+      "unitHint": "e.g. bag, m³, pc",
+      "removeLine": "Remove item {n}",
+      "addLine": "Add item",
+      "noPriceHint": "No price: whoever buys picks the supplier and the amount.",
+      "save": "Save",
+      "create": "Send request",
+      "back": "Back",
+      "cancel": "Cancel request",
+      "cancelConfirm": "Cancel this request? It leaves the purchasing queue.",
+      "author": "Requested by",
+      "obra": "Obra",
+      "inPurchase": "In PO {code}",
+      "supplier": "Supplier",
+      "noSupplier": "Choose later",
+      "generate": "{count, plural, one {Create purchase with # item} other {Create purchase with # items}}",
+      "refuse": "Refuse",
+      "close": "Close",
+      "reason": "Reason",
+      "listTitle": "Requests",
+      "listSubtitle": "Material requests from the obras, to become purchases.",
+      "obraFilter": "Obra",
+      "allObras": "All obras",
+      "apply": "Filter",
+      "listEmpty": "No request in this filter.",
+      "pagesLabel": "Pages",
+      "prev": "Previous",
+      "next": "Next",
+      "pageOf": "Page {page} of {pages}",
+      "backToList": "Back to requests",
+      "situation": {
+        "OPEN": "Open",
+        "IN_PURCHASE": "Being bought",
+        "FULFILLED": "Fulfilled",
+        "REFUSED": "Refused",
+        "CLOSED": "Closed",
+        "CANCELED": "Canceled"
+      },
+      "status": {
+        "OPEN": "Open",
+        "REFUSED": "Refused",
+        "CLOSED": "Closed",
+        "CANCELED": "Canceled"
+      },
+      "filter": {
+        "PENDING": "To buy",
+        "FULFILLED": "Fulfilled",
+        "REFUSED": "Refused",
+        "CLOSED": "Closed",
+        "CANCELED": "Canceled",
+        "ALL": "All"
+      },
+      "history": {
+        "title": "History",
+        "line": "{when} · {from} → {to} · {name}",
+        "reason": "Reason: {note}"
+      },
+      "errors": {
+        "unauthorized": "Your session expired. Sign in again.",
+        "forbidden": "You are not allowed to do this.",
+        "invalid": "Check the fields.",
+        "not_found": "Request not found.",
+        "closed": "The obra is done or archived.",
+        "activity": "Pick an activity with dates from this obra.",
+        "state": "The request changed. Reload the page.",
+        "conflict": "Someone changed this request a moment ago. Reload the page.",
+        "unknown": "That did not work. Try again.",
+        "titleRequired": "Give the request a title.",
+        "noLines": "Add at least one item.",
+        "reasonInvalid": "The reason must have 3 to 1000 characters.",
+        "generateInvalid": "Mark 1 to 50 free items and check the supplier."
+      }
     }
   },
   "assistant": {
@@ -4457,7 +4555,8 @@
       "ocorrencias": "Occurrences",
       "linha": "Timeline",
       "tarefas": "Tasks",
-      "planejamento": "Planning"
+      "planejamento": "Planning",
+      "compras": "Purchases"
     },
     "general": {
       "daysElapsed": "Days elapsed",

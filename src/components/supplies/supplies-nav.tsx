@@ -13,6 +13,7 @@ const SECTION_ROOTS = new Set([
   "/app/supplies",
   "/app/supplies/items",
   "/app/supplies/purchases",
+  "/app/supplies/requests",
   "/app/supplies/approvals",
   "/app/supplies/stock",
   "/app/supplies/assets",
@@ -23,10 +24,10 @@ const SECTION_ROOTS = new Set([
 ]);
 
 const ASSET_PATHS = ["/app/supplies/assets", "/app/supplies/maintenance", "/app/supplies/client-equipment"];
-const PURCHASE_PATHS = ["/app/supplies/purchases", "/app/supplies/approvals"];
+const PURCHASE_PATHS = ["/app/supplies/purchases", "/app/supplies/requests", "/app/supplies/approvals"];
 
 /** Single-workspace tab bar for the Supplies module (mirrors FinanceNav). */
-export function SuppliesNav() {
+export function SuppliesNav({ showRequests }: { showRequests: boolean }) {
   const t = useTranslations("supplies");
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -60,6 +61,9 @@ export function SuppliesNav() {
   } else if (inPurchases) {
     subs = [
       { href: "/app/supplies/purchases", label: t("nav.orders"), active: pathname.startsWith("/app/supplies/purchases") },
+      ...(showRequests
+        ? [{ href: "/app/supplies/requests" as Href, label: t("nav.requests"), active: pathname.startsWith("/app/supplies/requests") }]
+        : []),
       { href: "/app/supplies/approvals", label: t("nav.approvals"), active: pathname.startsWith("/app/supplies/approvals") },
     ];
   } else if (inRegistries) {

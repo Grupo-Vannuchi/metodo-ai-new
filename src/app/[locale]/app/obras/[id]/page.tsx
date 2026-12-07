@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { requireOrgContext, hasRole } from "@/lib/tenant";
+import { hasModule } from "@/config/modules";
 import { canUseScreen } from "@/lib/access";
 import { guardArea } from "@/lib/page-guards";
 import { getObra, listObraDocuments, obraLinkNumbers } from "@/lib/queries/obras";
@@ -11,6 +12,7 @@ import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
 import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences";
 import { listObraTimeline } from "@/lib/queries/obra-timeline";
 import { listObraSchedule, obraPlanNumbers } from "@/lib/queries/obra-activities";
+import { listObraRequests, obraPurchases } from "@/lib/queries/purchase-requests";
 import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
 import { defaultRdoPeriod } from "@/lib/obras/rdo-period";
 import { ObraDocuments } from "@/components/obras/obra-documents";
@@ -21,6 +23,7 @@ import { ObraTimeline } from "@/components/obras/obra-timeline";
 import { ScheduleView } from "@/components/obras/schedule-view";
 import { ObraCurves } from "@/components/obras/obra-curves";
 import { ObraPlanSummary } from "@/components/obras/obra-plan-summary";
+import { ObraPurchases } from "@/components/obras/obra-purchases";
 import { ObraTabs } from "@/components/obras/obra-tabs";
 import { ObraMap } from "@/components/obras/obra-map";
 import { RdoPeriodPdf } from "@/components/obras/rdo-period-pdf";
@@ -34,7 +37,7 @@ import { resolveLocale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["geral", "planejamento", "rdo", "ocorrencias", "tarefas", "documentos", "linha"] as const;
+const TABS = ["geral", "planejamento", "rdo", "ocorrencias", "compras", "tarefas", "documentos", "linha"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ObraPage({
@@ -55,7 +58,9 @@ export default async function ObraPage({
   const canTasks = canUseScreen(ctx, "tasks");
   const canFinance = canUseScreen(ctx, "finance");
   const canSupplies = canUseScreen(ctx, "supplies");
-  const tabs = TABS.filter((k) => k !== "tarefas" || canTasks);
+  // The Compras tab only when the company has Suprimentos (etapa 3 §1): resolved here, never in the client.
+  const hasSupplies = hasModule(ctx.modules, "supplies");
+  const tabs = TABS.filter((k) => (k !== "tarefas" || canTasks) && (k !== "compras" || hasSupplies));
   const tab: Tab = (tabs as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "geral";
 
   const obra = await getObra(ctx.organizationId, id);
@@ -64,6 +69,14 @@ export default async function ObraPage({
   // The contract value is for OWNER/ADMIN and whoever has the finance screen (spec §4).
   const showValue = isAdmin || canUseScreen(ctx, "finance");
   const open = obra.status !== "DONE" && obra.status !== "ARCHIVED";
+  // A purchase's total only for supplies or OWNER/ADMIN (etapa 3 §2): for the others the query drops the field.
+  const [requests, purchases] =
+    tab === "compras"
+      ? await Promise.all([
+          listObraRequests(ctx.organizationId, id),
+          obraPurchases(ctx.organizationId, id, { withTotal: canSupplies || isAdmin }),
+        ])
+      : [[], []];
   // Without showValue every amount is dropped by the query itself, before anything reaches the client (the weights
   // and the financial curve still use them, spec §3/§4); the expenses are read only with the finance screen.
   const schedule =
@@ -253,6 +266,14 @@ export default async function ObraPage({
         </div>
       ) : tab === "ocorrencias" ? (
         <OccurrenceList obraId={obra.id} rows={occurrences} canCreate={open} />
+      ) : tab === "compras" ? (
+        <ObraPurchases
+          obraId={obra.id}
+          requests={requests}
+          purchases={purchases}
+          canCreate={open}
+          canOpenPurchases={canSupplies}
+        />
       ) : tab === "tarefas" ? (
         <TasksManager
           tasks={obraTasks}

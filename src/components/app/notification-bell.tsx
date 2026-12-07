@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Bell, Clock, CheckSquare, AlertTriangle, Wallet, MessageCircle, UserPlus, Paperclip, Megaphone, AtSign, Smile, Volume2, VolumeX, AlarmClock, ClipboardCheck, Undo2, RotateCcw, CheckCircle2 } from "lucide-react";
+import { Bell, Clock, CheckSquare, AlertTriangle, Wallet, MessageCircle, UserPlus, Paperclip, Megaphone, AtSign, Smile, Volume2, VolumeX, AlarmClock, ClipboardCheck, Undo2, RotateCcw, CheckCircle2, ClipboardList, Ban, Archive } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
@@ -40,6 +40,10 @@ const ICONS: Record<string, typeof Bell> = {
   PURCHASE_TO_DIRECTOR: ClipboardCheck,
   PURCHASE_APPROVED: CheckCircle2,
   PURCHASE_RETURNED: Undo2,
+  PURCHASE_REQUEST_NEW: ClipboardList,
+  PURCHASE_REQUEST_FULFILLED: CheckCircle2,
+  PURCHASE_REQUEST_REFUSED: Ban,
+  PURCHASE_REQUEST_CLOSED: Archive,
 };
 const ASSIGN_TYPES = new Set([
   "TASK_ASSIGNED",
@@ -56,6 +60,10 @@ const ASSIGN_TYPES = new Set([
   "PURCHASE_TO_DIRECTOR",
   "PURCHASE_APPROVED",
   "PURCHASE_RETURNED",
+  "PURCHASE_REQUEST_NEW",
+  "PURCHASE_REQUEST_FULFILLED",
+  "PURCHASE_REQUEST_REFUSED",
+  "PURCHASE_REQUEST_CLOSED",
 ]);
 
 /** Notification bell: polls the persisted notifications and localizes each one
