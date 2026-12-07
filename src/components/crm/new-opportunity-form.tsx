@@ -96,7 +96,10 @@ export function NewOpportunityForm({
   const [ctCpf, setCtCpf] = useState("");
   const [pName, setPName] = useState("");
   const [pKind, setPKind] = useState<"PRODUCT" | "SERVICE">("PRODUCT");
-  const [pPrice, setPPrice] = useState("");
+  // The price as a number (MoneyInput: "1.500,00" → 1500), never the raw text: the server reads it with Number(),
+  // which refused "1.500,00" and read "1.500" as 1.5. MoneyInput is uncontrolled: the key restarts it after an add.
+  const [pPrice, setPPrice] = useState(0);
+  const [pPriceKey, setPPriceKey] = useState(0);
 
   const {
     register,
@@ -286,13 +289,13 @@ export function NewOpportunityForm({
       const fd = new FormData();
       fd.set("name", name);
       fd.set("kind", pKind);
-      if (pPrice) fd.set("price", pPrice);
+      if (pPrice > 0) fd.set("price", String(pPrice));
       fd.set("active", "true");
       const r = await createProductService(fd);
       if (r.ok && r.id) {
-        setProductOpts((p) => [{ id: r.id!, name, kind: pKind, price: pPrice ? Number(pPrice) : null }, ...p]);
+        setProductOpts((p) => [{ id: r.id!, name, kind: pKind, price: pPrice > 0 ? pPrice : null }, ...p]);
         setValue("productServiceId", r.id, { shouldDirty: true });
-        setPName(""); setPPrice(""); setPKind("PRODUCT"); setOpen(null);
+        setPName(""); setPPrice(0); setPPriceKey((k) => k + 1); setPKind("PRODUCT"); setOpen(null);
       } else setCreateErr(tf("createError"));
     });
   }
@@ -320,10 +323,15 @@ export function NewOpportunityForm({
 
   const reasonLabel = (reason: MatchRecord["reason"]) => tf(`match.${reason}`);
 
+  // A quick add's error shows inside the open panel, next to "Adicionar" (at the bottom of the form, far from it, the
+  // person read "nothing happened"). toggle() clears it, so it only exists while a panel is open.
+  const panelErr = createErr ? <p role="alert" className="text-xs text-red-500">{createErr}</p> : null;
+
   // The quick-add inputs live inside the opportunity <form>: without this,
   // Enter would submit (create) the whole opportunity instead of adding the
-  // company/contact/product — seen in the test of 18/11/2026.
-  const onEnter = (action: () => void) => (e: ReactKeyboardEvent<HTMLInputElement>) => {
+  // company/contact/product — seen in the test of 18/11/2026. Also on a wrapper (the price's MoneyInput takes no
+  // onKeyDown; the keydown bubbles up to it).
+  const onEnter = (action: () => void) => (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
     action();
@@ -379,6 +387,7 @@ export function NewOpportunityForm({
                 </div>
                 <input value={coName} onChange={(e) => { setCoName(e.target.value); setMatches(null); }} placeholder={tf("companyNamePlaceholder")} onKeyDown={onEnter(() => addCompany())} className={miniCls} />
                 <AddRow onAdd={() => addCompany()} busy={busy} disabled={!coName.trim()} label={tf("add")} cancelLabel={tf("cancelAdd")} onCancel={() => toggle("company")} />
+                {panelErr}
                 {cnpjState === "notFound" ? <p className="text-xs text-amber-600">{tf("cnpjNotFound")}</p> : null}
                 {matches?.kind === "company" ? (
                   <MatchList
@@ -411,6 +420,7 @@ export function NewOpportunityForm({
                 <input value={ctEmail} onChange={(e) => { setCtEmail(e.target.value); setMatches(null); }} type="email" placeholder={tf("contactEmailPlaceholder")} onKeyDown={onEnter(() => addContact())} className={miniCls} />
                 <input value={ctCpf} onChange={(e) => setCtCpf(formatDocument("CPF", e.target.value))} inputMode="numeric" placeholder={tf("contactCpfPlaceholder")} onKeyDown={onEnter(() => addContact())} className={miniCls} />
                 <AddRow onAdd={() => addContact()} busy={busy} disabled={!ctName.trim() || !ctPhone.trim()} label={tf("add")} cancelLabel={tf("cancelAdd")} onCancel={() => toggle("contact")} />
+                {panelErr}
                 {matches?.kind === "contact" ? (
                   <MatchList
                     title={tf("match.contactTitle")}
@@ -458,9 +468,13 @@ export function NewOpportunityForm({
                     <option value="PRODUCT">{tf("kindProduct")}</option>
                     <option value="SERVICE">{tf("kindService")}</option>
                   </select>
-                  <input value={pPrice} onChange={(e) => setPPrice(e.target.value)} inputMode="decimal" placeholder={tf("pricePlaceholder")} onKeyDown={onEnter(addProduct)} className={miniCls} />
+                  <div className="w-full min-w-0" onKeyDown={onEnter(addProduct)}>
+                    <label htmlFor="quickProductPrice" className="sr-only">{tf("pricePlaceholder")}</label>
+                    <MoneyInput key={pPriceKey} id="quickProductPrice" onValueChange={setPPrice} className="h-9 rounded-md py-0" />
+                  </div>
                 </div>
                 <AddRow onAdd={addProduct} busy={busy} disabled={!pName.trim()} label={tf("add")} cancelLabel={tf("cancelAdd")} onCancel={() => toggle("product")} />
+                {panelErr}
               </div>
             ) : null}
           </div>
@@ -475,7 +489,7 @@ export function NewOpportunityForm({
         </div>
       </fieldset>
 
-      {createErr ? <p role="alert" className="text-sm text-red-500">{createErr}</p> : null}
+      {createErr && !open ? <p role="alert" className="text-sm text-red-500">{createErr}</p> : null}
       {serverError ? <p role="alert" className="text-sm text-red-500">{serverError}</p> : null}
 
       <div className="flex flex-wrap gap-3">
