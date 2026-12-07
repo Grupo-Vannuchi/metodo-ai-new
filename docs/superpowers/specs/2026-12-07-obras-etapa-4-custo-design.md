@@ -10,6 +10,14 @@ orçamento da obra) vem depois e só detalha o "previsto" (por insumo e quantida
 
 **Nome:** o módulo é **Obras**, e o ERP de referência não é citado em código, i18n, commit ou PR.
 
+**Parecer do auditor (07/12, sobre `5cae918`): APROVADA COM 1 AJUSTE, já incorporado.** O encerrar só corrige a
+despesa a pagar se ela ainda tem o valor que a compra lançou (§5). Os 6 pontos da §9 foram aceitos, com as notas
+que estão nas seções: a aba exige as telas `obras` e `finance` (§4); o `generatePurchaseOrder` herda a atividade
+sem a trava da obra (§1); o registro no guia 04 dos caminhos que apagam lançamento e da despesa feita à mão para
+uma compra (§7). Também entraram os nits: o `has_costs` da importação por `activityId in` (§1), a linha sem
+recebimento sempre apagada (§5), o aviso do cancelar de compra lançada (§5) e dois casos a mais no ponta a ponta
+(§7).
+
 ## Como é hoje
 
 - **O previsto existe:** cada atividade do cronograma tem o valor orçado (`ObraActivity.budget`, etapa 2), e o grupo
@@ -55,7 +63,12 @@ orçamento da obra) vem depois e só detalha o "previsto" (por insumo e quantida
   mesma regra da solicitação (etapa 3). Atividade de outra obra, de outra empresa, grupo ou item sem datas: `invalid`
   (código `activity`, como na solicitação).
 - **Conferida sob a trava da obra** (`lockObraSchedule`, a mesma do cronograma), dentro da transação que grava a
-  compra ou o lançamento, para a atividade não virar grupo nem ser apagada entre a conferência e a gravação.
+  compra ou o lançamento, para a atividade não virar grupo nem ser apagada entre a conferência e a gravação. No
+  `createPurchaseOrder`, a trava da obra vem antes da do código. O `generatePurchaseOrder` herda a atividade da
+  solicitação **sem** tomar a trava da obra: a solicitação já prende a atividade (`has_requests`). Se o plano
+  preferir tomar, a da obra vem antes da da solicitação.
+- **Quem cria lançamento sem atividade:** a folha, o assistente (`assistant/writes.ts`) e as automações
+  (`automation/engine.ts`) não gravam atividade; o plano confere os três.
 - **Na compra:** o campo "Atividade" aparece logo depois de "Obra", só para quem tem a tela `obras` (como o campo
   Obra). A lista é a das atividades com datas da obra escolhida, pedida ao servidor quando a obra muda (action com a
   tela `obras`). Trocar a obra limpa a atividade. Sem a tela `obras`, o campo não aparece e a edição mantém a
@@ -68,7 +81,9 @@ orçamento da obra) vem depois e só detalha o "previsto" (por insumo e quantida
 - **No cronograma:** a atividade apontada por uma compra (em qualquer status, cancelada inclusive) ou por um
   lançamento **não vira grupo nem é apagada**, e a importação de planilha **recusa** a obra com compra ou lançamento
   apontando atividade. Código próprio, `has_costs`, com a mensagem "a atividade tem compras ou lançamentos". A ordem
-  das conferências: `has_progress`, `has_requests`, `has_costs` (vale a primeira que der).
+  das conferências: `has_progress`, `has_requests`, `has_costs` (vale a primeira que der). Na importação, a contagem
+  é por `activityId in` (os ids das atividades da obra, as que a importação apaga), nunca pelo `obraId` da compra ou
+  da despesa: uma despesa que trocou de obra sem limpar a atividade escaparia da contagem.
 - **Apagar no Financeiro a despesa de uma compra** limpa, na mesma transação, o `financeEntryId` da compra: ela volta
   a "não lançada", conta de novo como comprometido e pode ser lançada outra vez. Sem isso, o valor sumiria das
   contas (o achado de "Como é hoje").
@@ -125,7 +140,7 @@ previsto. Sem previsto, só "R$ X". Os cards de hoje ficam.
 
 | Quem | O que |
 |---|---|
-| Tela `finance` (módulo Financeiro ativo) | a aba Custos, o card Custo do Geral e as listas da §3 |
+| Telas `obras` (a página da obra) **e** `finance` (módulo Financeiro ativo) | a aba Custos, o card Custo do Geral e as listas da §3 |
 | Tela `obras` | o campo Atividade na compra e no lançamento (§1) |
 | Tela `supplies` | o link para a compra nas listas da aba Custos |
 
@@ -133,8 +148,9 @@ previsto. Sem previsto, só "R$ X". Os cards de hoje ficam.
   Financeiro, a aba e o card não aparecem.
 - **Valor sem permissão não sai do servidor:** sem a tela `finance`, a página não lê as contas e não monta a aba
   (a consulta nem roda).
-- As listas mostram a quem tem a tela `finance` o código, o fornecedor e o total das compras não lançadas da obra:
-  é o que ele já vê no Financeiro quando a compra é lançada ("Compra OC … — fornecedor").
+- As listas mostram a quem tem a tela `finance` o código, o fornecedor, o status e o total das compras não
+  lançadas da obra, **sem as linhas nem o preço unitário**: é o que ele já vê no Financeiro quando a compra é lançada
+  ("Compra OC … — fornecedor").
 
 ## 5. Encerrar com o recebido
 
@@ -145,18 +161,26 @@ previsto. Sem previsto, só "R$ X". Os cards de hoje ficam.
   cancelar recusa `PARTIAL` com `state`.
 - **Numa transação**, pelo `transition()` (`PARTIAL → RECEIVED`, com a versão vista, o motivo na nota e, no
   `snapshot`, as linhas de antes: id, quantidade pedida, recebida, preço):
-  - a linha **sem nada recebido** perde o vínculo com a solicitação (`requestItemId` nulo, como no cancelar) e sai
-    da compra;
+  - a linha **sem nada recebido** perde o vínculo com a solicitação (`requestItemId` nulo, como no cancelar) e é
+    **apagada**, nunca deixada com quantidade 0: uma linha `RECEIVED` com preço acima de 0 e quantidade 0 entraria
+    no histórico de preços (5c) como preço pago;
   - a linha **com recebimento** fica com `quantity = receivedQty` e `total = receivedQty × unitPrice`
     (arredondado a centavos); o vínculo com a solicitação fica (a linha da solicitação fica atendida);
   - o `total` da compra vira a soma das linhas, e o `receivedAt` é gravado.
 - **No Financeiro**, na mesma transação:
   - compra **não lançada**: nada (o lançamento, depois, usa o total novo);
-  - lançada e a despesa **a pagar**: o valor da despesa passa a ser o total novo (`updateMany` com o `id`, a
-    empresa e `status: "PENDING"`; o Prisma cru com a empresa explícita, como o `postPurchaseToFinance`);
-  - lançada e a despesa **paga**: a despesa não muda, e a resposta avisa ("a despesa já paga ficou com o valor
-    antigo; acerte a diferença com o fornecedor no Financeiro").
+  - lançada: o `financeEntryId` e o total antigo são lidos **dentro** da transação, depois do `transition()`. A
+    despesa só é corrigida se ainda está a pagar **e** com o valor que a compra lançou: `updateMany` com
+    `{ id, organizationId, status: "PENDING", amount: totalAntigo }` e `data: { amount: totalNovo }` (o Prisma cru
+    com a empresa explícita, como o `postPurchaseToFinance`);
+  - `count` 0 quer dizer que a despesa foi paga ou que alguém mudou o valor dela no Financeiro (frete, desconto): a
+    despesa não muda, e a resposta avisa ("a despesa foi paga ou alterada no Financeiro; acerte a diferença lá"). O
+    mesmo aviso cobre a corrida com o "marcar como paga", que não tem trava com o encerrar. Vale o §2: o que está no
+    Financeiro manda.
 - **O estoque não muda:** o que chegou já entrou no recebimento.
+- **Cancelar uma compra já lançada** (aprovada ou pedida, com despesa no Financeiro) deixa a despesa a pagar, e ela
+  segue no comprometido (vale o Financeiro). Isso já acontece hoje; no 6a, o cancelar passa a avisar "a despesa
+  continua no Financeiro".
 - **Depois:** a compra entra no custo (§2) e no histórico de preços (etapa 3) pelo que chegou. O aviso do sino é o
   mesmo do cancelar.
 - **Conta pura** em `src/lib/supplies/close-partial.ts` (as linhas que ficam, as que saem, os totais), testada no
@@ -199,7 +223,7 @@ Numeração seguindo a etapa 3 (5a–5c).
   - o campo Atividade na compra e no lançamento, a herança da solicitação, a cópia ao lançar, a conferência sob a
     trava da obra e o `has_costs` no cronograma e na importação;
   - apagar a despesa de uma compra limpa o vínculo;
-  - "Encerrar com o recebido" e a lista própria do cancelar;
+  - "Encerrar com o recebido", a lista própria do cancelar e o aviso do cancelar de compra lançada;
   - `check:obras`: a conta do encerrar (as linhas que ficam e as que saem, os totais) e a lista do cancelar.
   - Vem primeiro porque o comparativo por atividade depende do campo, e o encerrar acerta o custo da compra parcial.
 - **PR 6b — o comparativo:**
@@ -216,8 +240,11 @@ Numeração seguindo a etapa 3 (5a–5c).
 - trocar a obra do lançamento limpa a atividade;
 - a atividade com compra ou lançamento não se apaga, não vira grupo e não deixa importar (`has_costs`);
 - apagar a despesa de uma compra devolve a compra a "não lançada", e ela pode ser lançada de novo;
-- encerrar com o recebido nos três casos do Financeiro (não lançada, a pagar, paga), com a linha sem recebimento
-  devolvida à solicitação; cancelar uma `PARTIAL` é recusado; dois encerrando ao mesmo tempo → um só;
+- encerrar com o recebido nos quatro casos do Financeiro (não lançada; a pagar com o valor lançado, corrigida; a
+  pagar com o valor alterado à mão, mantida e avisada; paga, mantida e avisada), com a linha sem recebimento apagada
+  e devolvida à solicitação; cancelar uma `PARTIAL` é recusado; dois encerrando ao mesmo tempo → um só; encerrar e
+  receber ao mesmo tempo → um só (os dois condicionam pela versão);
+- cancelar uma compra lançada avisa que a despesa continua no Financeiro;
 - a aba Custos: as contas de uma obra com compras e despesas em todos os casos; quem não tem a tela `finance` não
   vê a aba nem o card (nem no HTML); o link da compra só com a tela `supplies`;
 - a aba e o card de outra empresa nunca mostram nada desta.
@@ -225,7 +252,8 @@ Numeração seguindo a etapa 3 (5a–5c).
 **Documentação no mesmo PR:**
 - guia 03 (as duas colunas e a convenção sem FK; a conferência sob a trava da obra);
 - guia 04 (Obras: a aba Custos e quem vê; Suprimentos: a atividade na compra e o encerrar; Financeiro: a atividade
-  no lançamento);
+  no lançamento, **todo caminho novo que apagar lançamento limpa o vínculo da compra**, e uma despesa feita à mão
+  para uma compra não lançada conta duas vezes: a compra se lança pelo botão);
 - guia 06 (o que o `check:obras` cobre);
 - README §7 e §8 (a migration do 6a);
 - o texto de Obras e de Suprimentos em `modules.ts`;
@@ -251,8 +279,8 @@ Numeração seguindo a etapa 3 (5a–5c).
    caso). A ordem das travas continua: obra, depois solicitação, depois código.
 3. **Comprometido inclui a compra recebida e não lançada** (já devo), e não inclui a pendente de aprovação (ainda
    não decidida). O card "Compras em aberto" do Geral segue com a outra pergunta (§2).
-4. **Encerrar corrige a despesa a pagar** da compra para o total novo, mesmo que alguém tenha mudado o valor dela no
-   Financeiro; a paga não muda.
+4. **Encerrar corrige a despesa a pagar** da compra para o total novo só se ela ainda tem o valor que a compra
+   lançou (ajuste do auditor); a paga ou a alterada no Financeiro não muda, com aviso.
 5. **Apagar a despesa de uma compra limpa o vínculo** (mudança no Financeiro, fora de Obras), para o valor não
    sumir e a compra poder ser lançada de novo.
 6. **Quem tem só a tela `finance`** vê, nas listas da aba Custos, o código, o fornecedor e o total das compras não
