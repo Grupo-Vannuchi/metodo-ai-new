@@ -4130,7 +4130,9 @@
         "reason": "Reason: {note}",
         "asManager": "as manager",
         "asDirector": "as board"
-      }
+      },
+      "fromRequests": "Requests",
+      "obraFromRequest": "The obra comes from the request and cannot change here."
     },
     "stock": {
       "title": "Stock",
@@ -4847,7 +4849,8 @@
         "needs_confirm": "Someone changed the schedule just now. Check it and try again.",
         "has_children": "Delete or move the sub-items first.",
         "unknown": "Something went wrong. Try again.",
-        "has_progress": "Progress was already reported in an RDO: the activity cannot be deleted or become a group, and the schedule cannot be replaced by a spreadsheet."
+        "has_progress": "Progress was already reported in an RDO: the activity cannot be deleted or become a group, and the schedule cannot be replaced by a spreadsheet.",
+        "has_requests": "A purchase request points at it: the activity cannot be deleted or become a group, and the schedule cannot be replaced by a spreadsheet."
       },
       "pending": "{n}% reported on {day}, awaiting approval",
       "weightsBudget": "Group % is weighted by the budgeted value.",

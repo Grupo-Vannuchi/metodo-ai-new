@@ -11,6 +11,8 @@ import { purchaseOrderSchema, receiveSchema, type PurchaseOrderInput } from "@/l
 import { editedValue, ownRef } from "@/lib/queries/org-refs";
 import { transition } from "@/lib/status/transition";
 import { getApprovalPolicy, supplyMembers, type SupplyMember } from "@/lib/queries/purchase-approvals";
+import { nextPurchaseCode } from "@/lib/queries/purchases";
+import { carryRequestLinks } from "@/lib/supplies/purchase-request";
 import { approvalDecision, approversToNotify, type ApprovalPolicyRule } from "@/lib/supplies/approval";
 import {
   PURCHASE_CANCELABLE_STATUSES,
@@ -31,6 +33,8 @@ function revalidatePurchase(id: string) {
 }
 
 const s = (v?: string) => (v && v.trim() ? v.trim() : null);
+const isUniqueViolation = (e: unknown) =>
+  typeof e === "object" && e !== null && "code" in e && (e as { code?: unknown }).code === "P2002";
 
 /** Keep only the ids that actually belong to the org, as a Set. */
 async function validSupplier(db: TenantDb, id?: string): Promise<string | null> {
@@ -80,12 +84,6 @@ function orderTotal(rows: { total: number }[]) {
   return Number(rows.reduce((sum, r) => sum + r.total, 0).toFixed(2));
 }
 
-async function nextCode(db: TenantDb): Promise<string> {
-  const yy = String(new Date().getFullYear()).slice(-2);
-  const count = await db.purchaseOrder.count({ where: { code: { endsWith: `/${yy}` } } });
-  return `${String(count + 1).padStart(4, "0")}/${yy}`;
-}
-
 export async function createPurchaseOrder(input: unknown): Promise<PurchaseResult> {
   const ctx = await getOrgContext();
   if (!ctx || !canUseScreen(ctx, "supplies")) return fail("unauthorized");
@@ -101,28 +99,40 @@ export async function createPurchaseOrder(input: unknown): Promise<PurchaseResul
       validItemIds(db, d.items.map((i) => i.itemId ?? "")),
     ]);
     const rows = lineRows(ctx.organizationId, d, validItems);
-    const code = await nextCode(db);
     // The obra only with the Obras screen: without it, an obraId sent by hand counts as absent.
     const obraId = canUseScreen(ctx, "obras") ? await ownRef(ctx.organizationId, "obra", d.obraId) : null;
 
-    const po = await db.purchaseOrder.create({
-      data: {
-        organizationId: ctx.organizationId,
-        code,
-        supplierId,
-        warehouseId,
-        status: "DRAFT",
-        expectedAt: d.expectedAt ?? null,
-        notes: s(d.notes),
-        obraId,
-        total: orderTotal(rows),
-        createdById: ctx.userId,
-        items: { create: rows },
-      },
-      select: { id: true },
-    });
-    revalidatePath("/app/supplies/purchases");
-    return { ok: true, id: po.id };
+    // Etapa 3 (5b): the code is the highest of the Brasília year + 1, read under the company's code lock
+    // (nextPurchaseCode, in this transaction), so two creations at once never pick the same number. The @@unique and
+    // this loop stay as the second net; the retry is outside the transaction (a P2002 aborts it).
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const po = await db.$transaction(async (tx) =>
+          tx.purchaseOrder.create({
+            data: {
+              organizationId: ctx.organizationId,
+              code: await nextPurchaseCode(tx, ctx.organizationId),
+              supplierId,
+              warehouseId,
+              status: "DRAFT",
+              expectedAt: d.expectedAt ?? null,
+              notes: s(d.notes),
+              obraId,
+              total: orderTotal(rows),
+              createdById: ctx.userId,
+              // lineRows already carries the organizationId (a nested create gets no injection).
+              items: { create: rows },
+            },
+            select: { id: true },
+          }),
+        );
+        revalidatePath("/app/supplies/purchases");
+        return { ok: true, id: po.id };
+      } catch (e) {
+        if (!isUniqueViolation(e)) throw e;
+      }
+    }
+    return fail("unknown");
   } catch (e) {
     console.error("createPurchaseOrder failed", e);
     return fail("unknown");
@@ -133,7 +143,7 @@ export async function createPurchaseOrder(input: unknown): Promise<PurchaseResul
  * Edit a draft (etapa 3 §3): the version the person saw goes with it. The header update is conditioned on DRAFT +
  * that version and adds 1, and only then are the lines swapped, in the same transaction: an edit racing a submission
  * either lands before it (the submission then gets `conflict`) or gets `conflict` itself. Never lines changed on a
- * purchase already sent.
+ * purchase already sent. Each line keeps its request link by its own id (etapa 3 §2).
  */
 export async function updatePurchaseOrder(id: string, input: unknown, version: number): Promise<PurchaseResult> {
   const ctx = await getOrgContext();
@@ -151,6 +161,15 @@ export async function updatePurchaseOrder(id: string, input: unknown, version: n
     if (po.version !== version) return fail("conflict");
     // Absent (or no Obras screen) keeps the obra; "" clears it; another id is checked against the company.
     const obraId = await editedValue(org, "obra", canUseScreen(ctx, "obras") && sentObra(input), d.obraId, po.obraId);
+    // Etapa 3 (5b): a purchase with lines from a request keeps the request's obra (the obra's Compras tab and the cost
+    // per obra read it). Read before the transaction: outside "Gerar compra", which creates a new purchase, the links
+    // only ever go away, so a purchase without them now never gains one meanwhile.
+    if (obraId !== po.obraId) {
+      const linked = await db.purchaseOrderItem.count({
+        where: { purchaseOrderId: id, organizationId: org, requestItemId: { not: null } },
+      });
+      if (linked > 0) return fail("invalid");
+    }
 
     const [supplierId, warehouseId, validItems] = await Promise.all([
       validSupplier(db, d.supplierId),
@@ -173,8 +192,18 @@ export async function updatePurchaseOrder(id: string, input: unknown, version: n
         },
       });
       if (head.count === 0) return false;
+      // Etapa 3 §2: the request links survive the edit. The old lines of THIS purchase, read here (after the
+      // conditional update, so no other edit runs in between); each incoming line keeps the link of the old line with
+      // its own id. A new line, or an id of another purchase, gets none: never a link from the client.
+      const old = await tx.purchaseOrderItem.findMany({
+        where: { purchaseOrderId: id, organizationId: org },
+        select: { id: true, requestItemId: true },
+      });
+      const links = carryRequestLinks(old, d.items);
       await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrderId: id, organizationId: org } });
-      await tx.purchaseOrderItem.createMany({ data: rows.map((r) => ({ ...r, purchaseOrderId: id })) });
+      await tx.purchaseOrderItem.createMany({
+        data: rows.map((r, i) => ({ ...r, purchaseOrderId: id, requestItemId: links[i] })),
+      });
       return true;
     });
     if (!done) return fail("conflict");
@@ -306,8 +335,8 @@ async function move(id: string, m: PurchaseMove, version: number, note: unknown 
       to = "CANCELED";
     }
 
-    const done = await db.$transaction((tx) =>
-      transition(tx, {
+    const done = await db.$transaction(async (tx) => {
+      const moved = await transition(tx, {
         organizationId: org,
         entity: "PurchaseOrder",
         id,
@@ -318,8 +347,17 @@ async function move(id: string, m: PurchaseMove, version: number, note: unknown 
         snapshot,
         version,
         data,
-      }),
-    );
+      });
+      // Etapa 3 §2: a canceled purchase gives its request lines back, in the same transaction (the request is
+      // computed: it shows "Aberta" or "Em compra" again by itself).
+      if (moved && to === "CANCELED") {
+        await tx.purchaseOrderItem.updateMany({
+          where: { purchaseOrderId: id, organizationId: org, requestItemId: { not: null } },
+          data: { requestItemId: null },
+        });
+      }
+      return moved;
+    });
     if (!done) return fail("conflict");
 
     await notifyPurchaseMove(db, org, {

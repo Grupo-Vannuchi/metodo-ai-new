@@ -11,7 +11,8 @@ import { useNotify } from "@/components/ui/toast";
 import { createPurchaseOrder, updatePurchaseOrder } from "@/app/actions/purchases";
 import type { PurchaseFormOptions, PurchaseOrderDetail } from "@/lib/queries/purchases";
 
-type Row = { key: number; itemId: string; description: string; quantity: string; unitPrice: string };
+/** `id`: the existing line's id ("" for a new one). The server copies the request link by it (etapa 3 §2). */
+type Row = { key: number; id: string; itemId: string; description: string; quantity: string; unitPrice: string };
 
 const selectCls = cn(
   "w-full rounded-lg border border-border bg-card px-3 py-2 text-sm",
@@ -49,16 +50,19 @@ export function PurchaseForm({
   );
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [obraId, setObraId] = useState(initial?.obraId ?? "");
+  // Etapa 3 (5b): a purchase with lines from a request keeps the request's obra.
+  const obraLocked = (initial?.requests.length ?? 0) > 0;
   const [rows, setRows] = useState<Row[]>(() =>
     initial && initial.items.length
       ? initial.items.map((i, idx) => ({
           key: idx,
+          id: i.id,
           itemId: i.itemId ?? "",
           description: i.description,
           quantity: String(i.quantity),
           unitPrice: String(i.unitPrice),
         }))
-      : [{ key: 0, itemId: "", description: "", quantity: "1", unitPrice: "" }],
+      : [{ key: 0, id: "", itemId: "", description: "", quantity: "1", unitPrice: "" }],
   );
   // Next stable key for rows added after mount (initial rows use their index).
   const keyRef = useRef(initial && initial.items.length ? initial.items.length : 1);
@@ -66,7 +70,7 @@ export function PurchaseForm({
   const grandTotal = rows.reduce((sum, r) => sum + (Number(r.quantity) || 0) * (Number(r.unitPrice) || 0), 0);
 
   function addRow() {
-    setRows((rs) => [...rs, { key: keyRef.current++, itemId: "", description: "", quantity: "1", unitPrice: "" }]);
+    setRows((rs) => [...rs, { key: keyRef.current++, id: "", itemId: "", description: "", quantity: "1", unitPrice: "" }]);
   }
   function removeRow(key: number) {
     setRows((rs) => (rs.length > 1 ? rs.filter((r) => r.key !== key) : rs));
@@ -93,6 +97,7 @@ export function PurchaseForm({
     const items = rows
       .filter((r) => r.description.trim() && Number(r.quantity) > 0)
       .map((r) => ({
+        id: r.id,
         itemId: r.itemId,
         description: r.description.trim(),
         quantity: r.quantity,
@@ -164,7 +169,13 @@ export function PurchaseForm({
         {obras ? (
           <div>
             <Label htmlFor="obraId">{t("obra")}</Label>
-            <select id="obraId" className={selectCls} value={obraId} onChange={(e) => setObraId(e.target.value)}>
+            <select
+              id="obraId"
+              className={selectCls}
+              value={obraId}
+              disabled={obraLocked}
+              onChange={(e) => setObraId(e.target.value)}
+            >
               <option value="">—</option>
               {obras.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -172,6 +183,7 @@ export function PurchaseForm({
                 </option>
               ))}
             </select>
+            {obraLocked ? <p className="mt-1 text-xs text-muted-foreground">{t("obraFromRequest")}</p> : null}
           </div>
         ) : null}
       </div>

@@ -2679,7 +2679,7 @@ enum PurchaseOrderStatus {
 model PurchaseOrder {
   id             String              @id @default(cuid())
   organizationId String
-  /// Sequential per-org-per-year code, e.g. "0001/26".
+  /// Per company and Brasília year, e.g. "0001/26": the highest of the year + 1 (nextYearCode), unique per company.
   code           String?
   supplierId     String?
   status         PurchaseOrderStatus @default(DRAFT)
@@ -2705,6 +2705,7 @@ model PurchaseOrder {
 
   items PurchaseOrderItem[]
 
+  @@unique([organizationId, code])
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
   @@index([organizationId, obraId])
@@ -2726,8 +2727,13 @@ model PurchaseOrderItem {
   /// How much has already been received into stock.
   receivedQty     Decimal @default(0) @db.Decimal(14, 3)
   order           Int     @default(0)
+  /// The request line this purchase line came from ("Gerar compra", etapa 3 §2). Unique: a request line goes to one
+  /// purchase only. A FK across modules on purpose (the rule depends on the database). Cleared when the purchase is
+  /// canceled; an edit keeps it only on the line with the same id.
+  requestItemId   String? @unique
 
-  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  purchaseOrder PurchaseOrder        @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  requestItem   PurchaseRequestItem? @relation(fields: [requestItemId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, purchaseOrderId])
   @@map("purchase_order_items")
@@ -2747,6 +2753,62 @@ model PurchaseApprovalPolicy {
   updatedAt      DateTime @updatedAt
 
   @@map("purchase_approval_policies")
+}
+
+enum PurchaseRequestStatus {
+  OPEN
+  REFUSED
+  CLOSED
+  CANCELED
+}
+
+/// A purchase request made from the obra (etapa 3 §1): free-text lines, never a price. For OPEN, the situation shown
+/// (open, in purchase, fulfilled) is computed from the lines' links (src/lib/supplies/purchase-request.ts).
+model PurchaseRequest {
+  id             String                @id @default(cuid())
+  organizationId String
+  obraId         String
+  /// An activity WITH dates of the same obra; it then cannot become a group nor be deleted (has_requests).
+  activityId     String?
+  /// "0001/26": per company and Brasília year (nextYearCode).
+  code           String
+  title          String
+  /// UTC midnight of the Brasília day.
+  neededBy       DateTime?             @db.Date
+  notes          String?
+  status         PurchaseRequestStatus @default(OPEN)
+  /// +1 on every edit and status change; each one is conditioned on the version the person saw.
+  version        Int                   @default(0)
+  createdById    String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  obra     Obra                  @relation(fields: [obraId], references: [id], onDelete: Restrict)
+  activity ObraActivity?         @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  items    PurchaseRequestItem[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, obraId])
+  @@index([organizationId, status])
+  @@map("purchase_requests")
+}
+
+model PurchaseRequestItem {
+  id             String  @id @default(cuid())
+  organizationId String
+  requestId      String
+  position       Int
+  description    String
+  quantity       Decimal @db.Decimal(14, 3)
+  /// Free text ("saco", "m³").
+  unit           String?
+
+  request  PurchaseRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  /// The purchase line this line went to ("Gerar compra"), if any.
+  purchase PurchaseOrderItem?
+
+  @@index([organizationId, requestId])
+  @@map("purchase_request_items")
 }
 
 // ---------------------------------------------------------------------------
@@ -3066,6 +3128,7 @@ model Obra {
   rdos  Rdo[]
   occurrences ObraOccurrence[]
   activities  ObraActivity[]
+  purchaseRequests PurchaseRequest[]
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -3131,6 +3194,7 @@ model ObraActivity {
   parent   ObraActivity?  @relation("ObraActivityTree", fields: [parentId], references: [id], onDelete: Restrict)
   children ObraActivity[] @relation("ObraActivityTree")
   progress RdoProgress[]
+  purchaseRequests PurchaseRequest[]
 
   @@index([organizationId, obraId])
   @@index([organizationId, parentId])
@@ -3291,7 +3355,7 @@ model RdoProgress {
 model StatusTransition {
   id             String   @id @default(cuid())
   organizationId String
-  /// "Rdo" or "PurchaseOrder" (and the next ones).
+  /// "Rdo", "PurchaseOrder" or "PurchaseRequest".
   entity         String
   entityId       String
   from           String?

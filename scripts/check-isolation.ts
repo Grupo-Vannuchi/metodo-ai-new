@@ -694,6 +694,37 @@ async function main() {
     });
     assert(wrongPolicy.count === 0, "changing the approval policy with org B filter affects 0 rows");
 
+    // 27) Purchase requests (etapa 3 §1) and their lines are tenant-scoped.
+    const requestA = await prisma.purchaseRequest.create({
+      data: {
+        organizationId: orgA.id,
+        obraId: obraA.id,
+        activityId: leafA.id,
+        code: "0001/26",
+        title: "Cimento",
+        items: {
+          create: [
+            { organizationId: orgA.id, position: 1, description: "Cimento CP-II", quantity: 10, unit: "saco" },
+          ],
+        },
+      },
+      select: { id: true },
+    });
+    const requestsB = await prisma.purchaseRequest.count({ where: { organizationId: orgB.id } });
+    assert(requestsB === 0, "purchase requests scoped to org B exclude org A's");
+    const requestItemsB = await prisma.purchaseRequestItem.count({ where: { organizationId: orgB.id } });
+    assert(requestItemsB === 0, "purchase request lines scoped to org B exclude org A's");
+    const wrongRequest = await prisma.purchaseRequest.updateMany({
+      where: { id: requestA.id, organizationId: orgB.id },
+      data: { title: "x" },
+    });
+    assert(wrongRequest.count === 0, "editing org A's purchase request with org B filter affects 0 rows");
+    const wrongRequestItems = await prisma.purchaseRequestItem.updateMany({
+      where: { requestId: requestA.id, organizationId: orgB.id },
+      data: { description: "x" },
+    });
+    assert(wrongRequestItems.count === 0, "editing org A's purchase request lines with org B filter affects 0 rows");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -723,6 +754,11 @@ async function main() {
       where: { organizationId: { in: created.orgs } },
     });
     await prisma.purchaseOrder.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    // After the purchases (purchase_order_items.requestItemId → request lines is RESTRICT) and before the obra and the
+    // schedule (the request points at both, RESTRICT); its lines go with it (onDelete: Cascade).
+    await prisma.purchaseRequest.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
     // The schedule: one deleteMany of the whole tree passes the RESTRICT parent link; the link is cut first anyway,

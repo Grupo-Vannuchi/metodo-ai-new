@@ -4130,7 +4130,9 @@
         "reason": "Motivo: {note}",
         "asManager": "como gestor",
         "asDirector": "como diretoria"
-      }
+      },
+      "fromRequests": "Solicitações",
+      "obraFromRequest": "A obra vem da solicitação e não muda aqui."
     },
     "stock": {
       "title": "Estoque",
@@ -4847,7 +4849,8 @@
         "needs_confirm": "Outra pessoa mudou o cronograma agora. Confira e tente de novo.",
         "has_children": "Apague ou mova os subitens antes.",
         "unknown": "Algo deu errado. Tente de novo.",
-        "has_progress": "Já há avanço informado em RDO: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
+        "has_progress": "Já há avanço informado em RDO: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha.",
+        "has_requests": "Há solicitação de compra ligada: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
       },
       "pending": "{n}% informado em {day}, aguardando aprovação",
       "weightsBudget": "O % dos grupos é ponderado pelo valor orçado.",
