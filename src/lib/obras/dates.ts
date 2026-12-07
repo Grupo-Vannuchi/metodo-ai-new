@@ -67,6 +67,12 @@ export function brasiliaMonthStart(now: Date = new Date()): Date {
   return new Date(`${brasiliaDay(now).slice(0, 7)}-01T03:00:00Z`);
 }
 
+/** The instant Brasília day "AAAA-MM-DD" begins: 00:00 in Brasília = 03:00 UTC (no DST since 2019). */
+export function brasiliaDayStart(day: string): Date {
+  if (!isDay(day)) throw new Error(`invalid day: ${day}`);
+  return new Date(`${day}T03:00:00Z`);
+}
+
 /**
  * The Brasília day a payment counts on (spec etapa 2 §3). `settledAt` holds two things: the entry form's date input
  * saves UTC midnight of the chosen day (that day), while "mark as paid" and the payroll save an instant (its Brasília
