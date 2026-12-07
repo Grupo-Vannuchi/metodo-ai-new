@@ -26,7 +26,7 @@ O MétodoAI **deixou de ser um SaaS de planos fixos** e virou uma **plataforma m
 | `crm` | CRM Comercial | crm, proposals, contacts, companies | Funil Kanban, oportunidades, propostas, metas, automações |
 | `finance` | Financeiro | finance | Lançamentos, fluxo de caixa, DRE |
 | `hr` | Pessoas (RH) | hr | Funcionários, folha, férias, documentos |
-| `supplies` | Suprimentos | supplies | Estoque, solicitações e compras com aprovação, patrimônio, manutenção, equip. de clientes |
+| `supplies` | Suprimentos | supplies | Estoque, solicitações e compras com aprovação e histórico de preços, patrimônio, manutenção, equip. de clientes |
 | `marketing` | Marketing | campaigns, prospecting | Campanhas WhatsApp/e-mail, prospecção (Google Places) |
 | `inbox` | Atendimento WhatsApp | inbox | Caixa de entrada multi-conversa (Evolution) + Conversas (Oficial) pela Cloud API — piloto |
 | `ia` | Inteligência Artificial | — | Copiloto no sistema + agente que responde no WhatsApp |
@@ -248,6 +248,13 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
   - A obra pede material (aba Compras, sem preço); Suprimentos gera compra das linhas, recusa ou encerra.
   - Tabelas `purchase_requests` e `purchase_request_items`; o vínculo em `purchase_order_items.requestItemId`.
   - Códigos "SC 0001/26" e, desde este PR, o código da compra é único por empresa (o maior do ano de Brasília + 1).
+- **Histórico de preços (Suprimentos, etapa 3 de Obras):** plano
+  `docs/superpowers/plans/2026-12-07-obras-pr5c-historico-precos.md`.
+  - `/app/supplies/prices` (subaba Preços de Compras): os preços pagos por item, só de compras aprovadas em diante,
+    com o último, o menor e o maior do período. Linha sem item ou com preço zero não entra. Sem tabela: lido das
+    linhas de compra.
+  - No formulário da compra, os 3 últimos preços pagos de cada item.
+  - No Geral da obra, o número de solicitações de compra abertas.
 
 ---
 
@@ -564,6 +571,20 @@ tabela ou coluna nova direto no Supabase.
   ainda no ar, só uma coisa muda: o código antigo conta as compras do ano + 1, então, depois de alguém apagar um
   rascunho do ano, a próxima compra repetiria um número e agora falha no índice (a pessoa vê erro e tenta de novo,
   com o mesmo resultado, até o deploy). A coluna nova é opcional e não afeta o resto.
+
+**Antes do merge da branch `feature/obras-etapa-3-pr5c` (módulo Obras, PR 5c: histórico de preços):**
+- Só para saber, num editor separado: `SELECT count(*) FROM purchase_orders WHERE status IN ('APPROVED', 'ORDERED',
+  'PARTIAL', 'RECEIVED') AND "approvedAt" IS NULL;` (esperado 0). Não bloqueia: uma compra contada aqui aparece no
+  histórico sem data, no fim, e nunca num filtro de período.
+- Aplicar `prisma/migrations/20261207144820_obras_purchase_price_index/migration.sql` num editor vazio: `BEGIN;`, o
+  arquivo inteiro e `COMMIT;` (guia 07). Ela só **cria** o índice `purchase_order_items_organizationId_itemId_idx`;
+  não apaga nada. Enquanto o índice é criado, gravar linha de compra espera por um instante (a tabela é pequena).
+- Conferir num editor separado:
+  `SELECT indexname FROM pg_indexes WHERE indexname = 'purchase_order_items_organizationId_itemId_idx';` (1 linha).
+  Depois, o label `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- **Sem ela, nada quebra:** o histórico e as dicas funcionam, só ficam mais lentos com muitas compras. Mesmo assim, a
+  migration vai antes do merge, como sempre.
 
 ### E-mail: caixa de entrada por IMAP
 

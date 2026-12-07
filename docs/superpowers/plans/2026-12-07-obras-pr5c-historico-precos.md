@@ -1309,6 +1309,49 @@ Mandar o PR ao auditor. O `gh pr ready` só com as quatro condições: o APROVAD
 verde e, como há migration, o print do Eduardo com o índice aplicado em produção e o label `migration-aplicada`. O
 merge é do Eduardo.
 
+**Resultado (07/12, depois da execução).** O e2e fechou 10 de 10. As 19 mutações do plano caíram onde devem, e a
+20ª, extra, não caiu, como esperado. Cada rodada rodou o `check:obras`, o `check:page-guards` e o e2e inteiro, e no
+fim o diff de `src`, `scripts` e `prisma` ficou vazio. Nenhuma oscilou, então nenhuma precisou das 10 repetições.
+
+| # | Mutação | Caiu em |
+|---|---|---|
+| 1 | `PURCHASE_PRICED_STATUSES` com `DRAFT` | check:obras; casos 1 a 5 |
+| 2 | `PURCHASE_PRICED_STATUSES` sem `RECEIVED` | check:obras; casos 1 a 5, 7 e 9 |
+| 3 | `priceLinesWhere` sem o `itemId` | check:obras; casos 1 a 4, 7, 8 e 9 |
+| 4 | o fim do período sem o dia a mais | check:obras; caso 2 |
+| 5 | o período em UTC (`T00:00:00Z`) | check:obras; caso 2 |
+| 6 | `pricePeriod` sem a troca | check:obras; caso 2 |
+| 7 | `PRICE_ORDER` ascendente | check:obras; casos 1 a 4, 8 e 9 |
+| 8 | o menor e o maior das linhas mostradas | caso 9 |
+| 9 | a página com `withObra` sempre (redefinida, ver abaixo) | caso 4 |
+| 10 | a action sem o `canUseScreen` | caso 6 |
+| 11 | a página sem o `guardArea` | check:page-guards |
+| 12 | `pricedItemOptions` sem o filtro de status | caso 5 |
+| 13 | o filtro de fornecedor ignorado | check:obras; caso 3 |
+| 14 | `recentItemPrices` com `PRICE_ROWS_SHOWN` | caso 8 |
+| 15 | o item lido com o `prisma` cru | caso 7 |
+| 16 | `countOpenObraRequests` sem o `obraId` | caso 10 |
+| 17 | `countOpenObraRequests` só com `status: "OPEN"` | caso 10 |
+| 18 | o card sem o `hasSupplies` | caso 10 |
+| 19 | sem o `unitPrice: { gt: 0 }` (duas trocas) | check:obras; casos 1 a 5 e 8 |
+| 20 | (extra) só a consulta lê a obra, sem o `withObra` | não cai, como esperado |
+
+Os casos a mais, fora do alvo, são o mesmo erro visto de outro ângulo (o período, o fornecedor e a obra leem as
+mesmas linhas do caso 1). O que ficou registrado:
+- **Caso 10.** O next-intl manda ao cliente o namespace inteiro de mensagens, então o rótulo "Solicitações de compra
+  abertas" aparece no HTML mesmo sem o card. O teste passou a procurar o card renderizado (o rótulo seguido do
+  número) e, na C1, a conferir também que a aba Compras (`tab=compras`) não aparece.
+- **M2 cai nos casos 1, 5 e 9, não no 8.** As 3 dicas do I1 (P4, P3 e P2) não têm compra `RECEIVED`: a P1, a única,
+  é a quarta e fica fora das dicas. O caso 7 cai pela compra `RECEIVED` da empresa B.
+- **M9 redefinida e M20 acrescentada.** A tela já esconde a coluna Obra sem o `withObra` (o cabeçalho e o
+  `data-obra` só saem com ele), então tirar o `withObra` só da consulta não muda o HTML. São duas camadas: a página
+  decide (`canUseScreen(ctx, "obras")`), e a consulta e a tela obedecem. A M9 passou a trocar a decisão da página
+  (`const withObra = true;`) e cai no caso 4. A variante só na consulta virou a M20, que não cai.
+- **M11 cai só no `check:page-guards`.** O layout de Suprimentos também chama o `guardArea` e redireciona, então o
+  caso 6 passa mesmo sem a guarda da página. O `check:page-guards` é a rede dessa regra, e a mutação caiu nele.
+- **Os comandos do passo 1** precisam do `--tsconfig scripts/tsconfig.server.json` (o shim do `server-only`), como
+  os scripts do repositório; sem ele, o e2e para com "Cannot find module 'server-only'".
+
 ---
 
 ## Decisões fora da spec, para o auditor
