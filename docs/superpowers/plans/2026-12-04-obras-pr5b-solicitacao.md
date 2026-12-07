@@ -3968,6 +3968,39 @@ Esperado: todas caem onde a tabela diz, menos a 8 e a 10, que não devem cair (c
 cobre). A 12 fica registrada como sair. A 28 cai pela instabilidade do laço sem a trava (5 concorrentes leem o mesmo
 maior número; sobram `unknown`); se cair só às vezes, rodar o caso 19 várias vezes, como no 5a.
 
+**Resultado (07/12, depois da execução).** O e2e fechou 20 de 20. As 30 mutações e uma 31ª extra caíram onde
+devem, e a 8, a 10 e a 26 não caíram. Cada rodada rodou o `check:obras` e o e2e inteiro, e no fim o diff de `src`,
+`scripts` e `prisma` ficou vazio. O que ficou registrado:
+- **Caso 7.** Com uma linha só, quem perde a corrida encontra a solicitação já atendida e recebe `state`, não
+  `conflict`: o código está certo, e a expectativa era a errada. As 5 rodadas passaram a usar solicitação de 2
+  linhas, com os dois marcando a 1ª (quem perde ainda pode gerar e esbarra na linha comprada: `conflict`). Uma
+  rodada a mais, com 1 linha, confere o `state`.
+- **M26 não cai, e a 31 foi acrescentada.** A página da lista já zera o filtro de obra sem a tela `obras`, antes da
+  consulta. São duas camadas, e cada uma basta. A M31 tira as duas juntas e cai no caso 14.
+- **M12 cai no caso 10** (cancelar enquanto outro gera), não no 7: na corrida de duas gerações, o `@unique` de
+  `requestItemId` segura sozinho, mas entre cancelar e gerar só a trava da solicitação garante um vencedor.
+  Repetida 3 vezes, caiu no 10 nas 3.
+- **M28 cai no caso 19, mas não em toda rodada completa** (2 de 3): sem a trava, o laço de 3 tentativas às vezes
+  resolve as 5 compras simultâneas sozinho. Como o plano manda, o caso 19 rodou 10 vezes seguidas (`E2E_ONLY=19
+  E2E_REPEAT=10`): com a M28, caiu nas 10, sempre com `unknown`; sem mutação, passou nas 10.
+
+A M14 também derruba os casos 5 e 16, em cascata: com ela, o enc2 cancela a solicitação do caso 4, que os dois
+usam depois. Nenhum dos dois testa cancelamento pela empresa B.
+
+**Teste da renumeração** (Task 1, passo 6), feito no Postgres local numa tabela temporária com o mesmo nome, com
+`ROLLBACK`:
+- a compra já pedida (`ORDERED`) ficou com o `0003/26`, e o rascunho antigo foi para o próximo livre;
+- de dois rascunhos repetidos, o mais antigo ficou com o número;
+- o outro ano foi renumerado dentro do próprio ano;
+- `9999/26` repetido virou `10000/26`, sem o corte do `lpad`;
+- nulos, outra empresa e outro formato ficaram intactos, e não sobrou nenhum repetido;
+- a tabela real não foi tocada.
+
+O teste mostrou um furo: um código repetido **fora** do formato `0001/26` não é renumerado e barraria o índice. A
+transação desfaz tudo, mas é melhor saber antes. Por isso a conferência ganhou um quinto número,
+`repetidos_fora_do_formato` (no corpo do PR e no README §8), que também manda parar. O SELECT dos 5 números foi
+testado com dados sintéticos e bateu em todos.
+
 - [ ] **Passo 3: documentação**
 
 **Guia 03**, depois do item "As mudanças da compra rodam numa transação…" (linha 262):

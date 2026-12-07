@@ -392,6 +392,26 @@ copia a obra. O assistente, as automações e o agente de WhatsApp não conhecem
 - **Compras em aberto:** quem conta usa `PURCHASE_OPEN_STATUSES`
   ([src/lib/supplies/purchase-status.ts](../../src/lib/supplies/purchase-status.ts)). Os pendentes entram ali.
 
+**Solicitação de compra** ([src/app/actions/purchase-requests.ts](../../src/app/actions/purchase-requests.ts)). O
+pedido de material nasce na ficha da obra (aba Compras, que só aparece com o módulo `supplies`), por quem tem a
+tela `obras`, com a obra aberta. Não tem preço.
+
+- **Ligada a uma atividade** com datas, da mesma obra, ou a nenhuma (`activity` no resto).
+- **Editar e cancelar** são do autor ou de OWNER/ADMIN, enquanto nada foi comprado. Editar troca as linhas inteiras.
+- **Suprimentos** (tela `supplies`) vê a lista em `/app/supplies/requests` (abre em "A comprar"), gera compra das
+  linhas livres (DRAFT com preço 0 e o `obraId` da solicitação), recusa (nada comprado) ou encerra (parte
+  comprada), os dois com motivo. A subaba aparece só com o módulo `obras`.
+- **Situação** é calculada na leitura (`requestSituation`): aberta, em compra, atendida, recusada, encerrada ou
+  cancelada. Só as quatro de `PurchaseRequestStatus` são gravadas.
+- **O vínculo** da linha pedida com a comprada sobrevive à edição da compra (`carryRequestLinks`, pelo `id` da
+  linha) e volta a ficar livre quando a compra é cancelada ou apagada.
+- **A obra e a atividade** só aparecem para quem tem a tela `obras`; **o total da compra** na ficha, só para
+  `supplies` ou OWNER/ADMIN. A consulta tira o campo antes de devolver.
+- **Avisos:** nova → quem tem `supplies`; atendida, recusada ou encerrada → o autor, se ele tem a tela `obras`.
+  Nunca para quem agiu.
+- **Cronograma:** atividade com solicitação não se apaga, não vira grupo, e a obra com solicitação ligada a
+  atividade não importa planilha (`has_requests`).
+
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
 o inverso. Real, em
