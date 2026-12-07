@@ -3265,7 +3265,8 @@
       "opportunity": "Oportunidade",
       "notes": "Observações",
       "installments": "Parcelas",
-      "obra": "Obra"
+      "obra": "Obra",
+      "activity": "Atividade"
     },
     "installmentsHint": "Divide o valor total em N parcelas mensais (uma por mês).",
     "clientFinanceTitle": "Financeiro do cliente",
@@ -4139,7 +4140,7 @@
         "asDirector": "como diretoria"
       },
       "fromRequests": "Solicitações",
-      "obraFromRequest": "A obra vem da solicitação e não muda aqui.",
+      "obraFromRequest": "A obra e a atividade vêm da solicitação e não mudam aqui.",
       "hintsLabel": "Últimos preços pagos:",
       "hintsLoading": "Buscando os últimos preços…",
       "hintsNone": "Nenhum preço pago ainda para este item.",
@@ -4152,7 +4153,9 @@
       "warn": {
         "entry_kept": "Compra cancelada. A despesa continua no Financeiro: apague ou ajuste lá, se for o caso.",
         "entry_not_adjusted": "Compra encerrada. A despesa foi paga ou alterada no Financeiro: acerte a diferença lá."
-      }
+      },
+      "activity": "Atividade",
+      "activityError": "Escolha uma atividade com datas desta obra (ou nenhuma)."
     },
     "stock": {
       "title": "Estoque",
@@ -5061,6 +5064,11 @@
       "month": "Mês",
       "period": "{from} a {to}",
       "chartLabel": "{title}, de {from} a {to}. Os valores de cada ponto estão em \"Ver em tabela\"."
+    },
+    "activityField": {
+      "loading": "Carregando as atividades da obra…",
+      "error": "Não foi possível carregar as atividades. Recarregue a página para tentar de novo.",
+      "empty": "Esta obra não tem atividade com datas no cronograma."
     }
   },
   "emailUnsubscribe": {

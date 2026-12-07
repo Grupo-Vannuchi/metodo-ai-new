@@ -3,6 +3,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { hasModule } from "@/config/modules";
 import { financeFormOptions } from "@/lib/queries/finance";
 import { obraOptions } from "@/lib/queries/obras";
+import { costActivityOptions } from "@/lib/queries/obra-activities";
 import { canUseScreen } from "@/lib/access";
 import { EntryForm, type EntryDefaults } from "@/components/finance/entry-form";
 import { resolveLocale } from "@/i18n/routing";
@@ -54,13 +55,23 @@ export default async function NewEntryPage({
     opportunityId: q.opportunityId ?? "",
     // From the obra's page; the action checks it against the company anyway.
     obraId: obras && q.obraId ? q.obraId : "",
+    activityId: "",
     notes: "",
   };
+  // From the obra's page: its activities (another company's obra gives none).
+  const activities = obras && defaults.obraId ? await costActivityOptions(ctx.organizationId, defaults.obraId) : [];
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-bold tracking-tight">{t("newEntry")}</h1>
-      <EntryForm mode="create" defaults={defaults} options={options} obras={obras} hasCrm={hasModule(ctx.modules, "crm")} />
+      <EntryForm
+        mode="create"
+        defaults={defaults}
+        options={options}
+        obras={obras}
+        activities={activities}
+        hasCrm={hasModule(ctx.modules, "crm")}
+      />
     </div>
   );
 }

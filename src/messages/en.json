@@ -3265,7 +3265,8 @@
       "opportunity": "Opportunity",
       "notes": "Notes",
       "installments": "Installments",
-      "obra": "Site"
+      "obra": "Site",
+      "activity": "Activity"
     },
     "installmentsHint": "Split the total into N monthly installments (one per month).",
     "clientFinanceTitle": "Client finance",
@@ -4139,7 +4140,7 @@
         "asDirector": "as board"
       },
       "fromRequests": "Requests",
-      "obraFromRequest": "The obra comes from the request and cannot change here.",
+      "obraFromRequest": "The obra and the activity come from the request and cannot change here.",
       "hintsLabel": "Last prices paid:",
       "hintsLoading": "Loading the last prices…",
       "hintsNone": "No price paid for this item yet.",
@@ -4152,7 +4153,9 @@
       "warn": {
         "entry_kept": "Purchase canceled. The expense stays in Finance: delete or adjust it there if needed.",
         "entry_not_adjusted": "Purchase closed. The expense was paid or changed in Finance: settle the difference there."
-      }
+      },
+      "activity": "Activity",
+      "activityError": "Pick an activity with dates of this obra (or none)."
     },
     "stock": {
       "title": "Stock",
@@ -5061,6 +5064,11 @@
       "month": "Month",
       "period": "{from} to {to}",
       "chartLabel": "{title}, from {from} to {to}. Each point's values are under \"View as table\"."
+    },
+    "activityField": {
+      "loading": "Loading the obra's activities…",
+      "error": "Could not load the activities. Reload the page to try again.",
+      "empty": "This obra has no activity with dates in its schedule."
     }
   },
   "emailUnsubscribe": {

@@ -13,6 +13,8 @@ import { itemRecentPrices } from "@/app/actions/purchase-prices";
 import { formatDay } from "@/lib/obras/dates";
 import type { PriceHint } from "@/lib/supplies/price-history";
 import type { PurchaseFormOptions, PurchaseOrderDetail } from "@/lib/queries/purchases";
+import { ActivityField, useObraActivities } from "@/components/obras/activity-field";
+import type { ActivityOption } from "@/lib/queries/obra-activities";
 
 /** `id`: the existing line's id ("" for a new one). The server copies the request link by it (etapa 3 §2). */
 type Row = { key: number; id: string; itemId: string; description: string; quantity: string; unitPrice: string };
@@ -36,6 +38,7 @@ export function PurchaseForm({
   options,
   initial,
   obras,
+  activities,
   onDone,
   onCancel,
 }: {
@@ -43,6 +46,8 @@ export function PurchaseForm({
   initial?: PurchaseOrderDetail;
   /** The obras to link to (server-resolved with the Obras screen, the current one included); absent = no field. */
   obras?: { id: string; name: string }[];
+  /** The activities with dates of the purchase's obra, the stored one included (with the Obras screen only). */
+  activities?: ActivityOption[];
   onDone?: () => void;
   onCancel?: () => void;
 }) {
@@ -85,6 +90,14 @@ export function PurchaseForm({
   const [obraId, setObraId] = useState(initial?.obraId ?? "");
   // Etapa 3 (5b): a purchase with lines from a request keeps the request's obra.
   const obraLocked = (initial?.requests.length ?? 0) > 0;
+  const [activityId, setActivityId] = useState(initial?.activityId ?? "");
+  const acts = useObraActivities(initial?.obraId ?? "", activities ?? []);
+  function pickObra(next: string) {
+    // Etapa 4 §1: another obra, another schedule: the activity is cleared and the new obra's list asked.
+    setObraId(next);
+    setActivityId("");
+    acts.load(next);
+  }
   const [rows, setRows] = useState<Row[]>(() =>
     initial && initial.items.length
       ? initial.items.map((i, idx) => ({
@@ -141,10 +154,10 @@ export function PurchaseForm({
       setError(t("errNoItems"));
       return;
     }
-    // The obra goes only when the field is shown, and always as a string ("" clears it): without the key, the
-    // action keeps the purchase's obra (src/lib/queries/org-refs.ts).
+    // The obra and its activity go only when the fields are shown, and always as strings ("" clears them): without
+    // the keys, the action keeps the purchase's obra and activity (src/lib/queries/org-refs.ts).
     const base = { supplierId, warehouseId, expectedAt, notes, items };
-    const input = obras ? { ...base, obraId: String(obraId) } : base;
+    const input = obras ? { ...base, obraId: String(obraId), activityId: String(activityId) } : base;
     start(async () => {
       const res = initial
         ? await updatePurchaseOrder(initial.id, input, initial.version)
@@ -156,7 +169,13 @@ export function PurchaseForm({
         router.refresh();
       } else {
         // conflict/state: someone else changed or sent the purchase since this page opened (etapa 3 §3).
-        setError(res.error === "conflict" || res.error === "state" ? t("conflictError") : t("saveError"));
+        setError(
+          res.error === "conflict" || res.error === "state"
+            ? t("conflictError")
+            : res.error === "activity"
+              ? t("activityError")
+              : t("saveError"),
+        );
       }
     });
   }
@@ -201,24 +220,36 @@ export function PurchaseForm({
           <Input id="expectedAt" type="date" value={expectedAt} onChange={(e) => setExpectedAt(e.target.value)} />
         </div>
         {obras ? (
-          <div>
-            <Label htmlFor="obraId">{t("obra")}</Label>
-            <select
-              id="obraId"
-              className={selectCls}
-              value={obraId}
+          <>
+            <div>
+              <Label htmlFor="obraId">{t("obra")}</Label>
+              <select
+                id="obraId"
+                className={selectCls}
+                value={obraId}
+                disabled={obraLocked}
+                onChange={(e) => pickObra(e.target.value)}
+              >
+                <option value="">—</option>
+                {obras.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+              {obraLocked ? <p className="mt-1 text-xs text-muted-foreground">{t("obraFromRequest")}</p> : null}
+            </div>
+            <ActivityField
+              id="activityId"
+              label={t("activity")}
+              obraId={obraId}
+              value={activityId}
+              state={acts.of(obraId)}
               disabled={obraLocked}
-              onChange={(e) => setObraId(e.target.value)}
-            >
-              <option value="">—</option>
-              {obras.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-            {obraLocked ? <p className="mt-1 text-xs text-muted-foreground">{t("obraFromRequest")}</p> : null}
-          </div>
+              className={selectCls}
+              onChange={setActivityId}
+            />
+          </>
         ) : null}
       </div>
 

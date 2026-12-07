@@ -45,12 +45,15 @@ import type { PurchaseOrderDetail } from "@/lib/queries/purchases";
 export function PurchaseDetail({
   order,
   obra = null,
+  activity = null,
   hasFinance = true,
   approval = null,
 }: {
   order: PurchaseOrderDetail;
   /** The purchase's obra, only for a member with the Obras screen (resolved by the page). */
   obra?: { id: string; label: string } | null;
+  /** The purchase's activity label, only with the Obras screen (resolved by the page). */
+  activity?: string | null;
   hasFinance?: boolean;
   /** Set only when the person viewing can approve this step (resolved by the page with approvalDecision()). */
   approval?: { to: "APPROVED" | "PENDING_DIRECTOR" } | null;
@@ -383,6 +386,12 @@ export function PurchaseDetail({
                 {obra.label}
               </Link>
             </dd>
+          </div>
+        ) : null}
+        {activity ? (
+          <div className="flex justify-between gap-3 border-b border-border/60 py-1" data-activity>
+            <dt className="text-muted-foreground">{t("activity")}</dt>
+            <dd className="min-w-0 truncate">{activity}</dd>
           </div>
         ) : null}
         {order.requests.length > 0 ? (
