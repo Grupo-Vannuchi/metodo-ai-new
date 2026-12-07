@@ -4138,7 +4138,11 @@
         "asDirector": "como diretoria"
       },
       "fromRequests": "Solicitações",
-      "obraFromRequest": "A obra vem da solicitação e não muda aqui."
+      "obraFromRequest": "A obra vem da solicitação e não muda aqui.",
+      "hintsLabel": "Últimos preços pagos:",
+      "hintsLoading": "Buscando os últimos preços…",
+      "hintsNone": "Nenhum preço pago ainda para este item.",
+      "hintsError": "Não foi possível ler os últimos preços."
     },
     "stock": {
       "title": "Estoque",
@@ -4620,7 +4624,8 @@
       "lateActivities": "Atividades atrasadas",
       "weekPlan": "Programação da semana ({from} a {to})",
       "weekEmpty": "Nenhuma atividade nesta semana.",
-      "weekMore": "E mais {n} na aba Planejamento."
+      "weekMore": "E mais {n} na aba Planejamento.",
+      "requestsOpen": "Solicitações de compra abertas"
     },
     "form": {
       "newTitle": "Nova obra",

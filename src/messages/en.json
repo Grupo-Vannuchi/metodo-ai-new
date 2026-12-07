@@ -4138,7 +4138,11 @@
         "asDirector": "as board"
       },
       "fromRequests": "Requests",
-      "obraFromRequest": "The obra comes from the request and cannot change here."
+      "obraFromRequest": "The obra comes from the request and cannot change here.",
+      "hintsLabel": "Last prices paid:",
+      "hintsLoading": "Loading the last prices…",
+      "hintsNone": "No price paid for this item yet.",
+      "hintsError": "Could not load the last prices."
     },
     "stock": {
       "title": "Stock",
@@ -4620,7 +4624,8 @@
       "lateActivities": "Late activities",
       "weekPlan": "This week's plan ({from} to {to})",
       "weekEmpty": "No activity this week.",
-      "weekMore": "And {n} more in the Planning tab."
+      "weekMore": "And {n} more in the Planning tab.",
+      "requestsOpen": "Open purchase requests"
     },
     "form": {
       "newTitle": "New construction site",

@@ -12,7 +12,7 @@ import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
 import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences";
 import { listObraTimeline } from "@/lib/queries/obra-timeline";
 import { listObraSchedule, obraPlanNumbers } from "@/lib/queries/obra-activities";
-import { listObraRequests, obraPurchases } from "@/lib/queries/purchase-requests";
+import { countOpenObraRequests, listObraRequests, obraPurchases } from "@/lib/queries/purchase-requests";
 import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
 import { defaultRdoPeriod } from "@/lib/obras/rdo-period";
 import { ObraDocuments } from "@/components/obras/obra-documents";
@@ -95,6 +95,8 @@ export default async function ObraPage({
     tab === "geral"
       ? await obraLinkNumbers(ctx.organizationId, id, { finance: canFinance, supplies: canSupplies, tasks: canTasks })
       : null;
+  // Open purchase requests (etapa 3 §4): only with the company having Suprimentos; DORMANT hides it, the data stays.
+  const openRequests = tab === "geral" && hasSupplies ? await countOpenObraRequests(ctx.organizationId, id) : null;
   const [obraTasks, members] =
     tab === "tarefas"
       ? await Promise.all([listTasks(ctx.organizationId, { obraId: id, withObra: true }), listMembers(ctx.organizationId)])
@@ -181,12 +183,12 @@ export default async function ObraPage({
             ))}
           </div>
           {plan ? <ObraPlanSummary obraId={obra.id} plan={plan} /> : null}
-          {links?.finance || links?.purchases || links?.openTasks != null ? (
+          {links?.finance || links?.purchases || links?.openTasks != null || openRequests != null ? (
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
                 {(
                   [
-                    ...(links.finance
+                    ...(links?.finance
                       ? [
                           [t("general.received"), formatBRL(links.finance.received)],
                           [t("general.receivable"), formatBRL(links.finance.receivable)],
@@ -194,7 +196,7 @@ export default async function ObraPage({
                           [t("general.payable"), formatBRL(links.finance.payable)],
                         ]
                       : []),
-                    ...(links.purchases
+                    ...(links?.purchases
                       ? [
                           [
                             t("general.purchasesOpen"),
@@ -205,7 +207,8 @@ export default async function ObraPage({
                           ],
                         ]
                       : []),
-                    ...(links.openTasks != null ? [[t("general.tasksOpen"), String(links.openTasks)]] : []),
+                    ...(openRequests != null ? [[t("general.requestsOpen"), String(openRequests)]] : []),
+                    ...(links?.openTasks != null ? [[t("general.tasksOpen"), String(links.openTasks)]] : []),
                   ] as [string, string][]
                 ).map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-border bg-card p-4">
@@ -214,7 +217,7 @@ export default async function ObraPage({
                   </div>
                 ))}
               </div>
-              {links.finance ? (
+              {links?.finance ? (
                 <Link
                   href={`/app/finance/entries/new?obraId=${obra.id}`}
                   className="inline-flex items-center gap-1 self-start text-sm text-brand hover:underline max-md:min-h-11"
