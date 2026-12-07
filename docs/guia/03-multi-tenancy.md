@@ -277,6 +277,12 @@ Postgres faz o que se espera dele.
   vem sempre por **último** (obra, depois solicitação, depois código), para nunca haver espera cruzada. O índice e
   o laço de 3 tentativas no P2002, **fora** da transação (o P2002 aborta a transação inteira), ficam como segunda
   rede.
+- O histórico de preços ([src/lib/queries/purchase-prices.ts](../../src/lib/queries/purchase-prices.ts)) lê
+  `purchaseOrderItem` pelo `tenantDb`, com o filtro montado em `priceLinesWhere`
+  ([src/lib/supplies/price-history.ts](../../src/lib/supplies/price-history.ts)): a empresa vai na linha **e** no
+  filtro de relação (`purchaseOrder: { is: { organizationId, … } }`). A compra, o fornecedor, a obra e o item são
+  lidos à parte, com `id in`; o menor, o maior e a contagem saem de um `aggregate` com o mesmo `where`. Índice
+  `purchase_order_items(organizationId, itemId)`.
 - `createMany` numa tabela de vínculo (ex.: `ContactFolderLink`) injeta o `organizationId`, mas não
   confere de quem são o `contactId` e o `folderId`: filtre antes pelos ids que são da organização
   (`ownContactIds` e `findFirst` da pasta, em

@@ -412,6 +412,20 @@ tela `obras`, com a obra aberta. Não tem preço.
 - **Cronograma:** atividade com solicitação não se apaga, não vira grupo, e a obra com solicitação ligada a
   atividade não importa planilha (`has_requests`).
 
+**Histórico de preços** ([src/lib/queries/purchase-prices.ts](../../src/lib/queries/purchase-prices.ts)). Subaba
+Preços de Compras (`/app/supplies/prices`, tela `supplies`): os preços pagos por um item do catálogo, só de compras
+`APPROVED`, `ORDERED`, `PARTIAL` ou `RECEIVED` (`PURCHASE_PRICED_STATUSES`). Linha sem item ou com preço zero não
+entra.
+
+- **Até 200**, da aprovação mais recente à mais velha. O último, o menor e o maior valem para o período inteiro, e
+  um aviso aparece quando há mais de 200.
+- **Filtros:** período (o dia de Brasília da aprovação, os dois dias incluídos) e fornecedor.
+- **A obra** só para quem também tem a tela `obras`: sem ela, a consulta nem lê a obra.
+- **No formulário da compra**, os 3 últimos preços de cada item escolhido, e na edição também os dos itens que já
+  vêm nas linhas (action `itemRecentPrices`, tela `supplies`).
+- **No Geral da obra**, "Solicitações de compra abertas": gravadas `OPEN` e com linha ainda a comprar (o filtro "A
+  comprar"), só com a empresa tendo Suprimentos.
+
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
 o inverso. Real, em

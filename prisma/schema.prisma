@@ -2736,6 +2736,8 @@ model PurchaseOrderItem {
   requestItem   PurchaseRequestItem? @relation(fields: [requestItemId], references: [id], onDelete: Restrict)
 
   @@index([organizationId, purchaseOrderId])
+  /// The price history of an item (etapa 3 §4) reads the lines by item.
+  @@index([organizationId, itemId])
   @@map("purchase_order_items")
 }
 

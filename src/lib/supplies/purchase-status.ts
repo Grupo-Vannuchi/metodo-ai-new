@@ -32,3 +32,9 @@ export const PURCHASE_RECEIVABLE_STATUSES: PurchaseStatusKey[] = ["APPROVED", "O
 export const PURCHASE_POSTABLE_STATUSES: PurchaseStatusKey[] = ["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"];
 /** Canceling: any open purchase, a pending one too. */
 export const PURCHASE_CANCELABLE_STATUSES: PurchaseStatusKey[] = PURCHASE_OPEN_STATUSES;
+/**
+ * Prices paid (etapa 3 §4): approved onward, received included. A draft, a pending or a canceled purchase never
+ * counts: a price that was not approved is not a price paid. The same list as posting, kept apart on purpose (each
+ * rule may change alone).
+ */
+export const PURCHASE_PRICED_STATUSES: PurchaseStatusKey[] = ["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"];

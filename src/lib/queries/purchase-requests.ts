@@ -181,6 +181,16 @@ export async function listPurchaseRequests(
   return { rows: await toRows(db, organizationId, rows, opts.withObra), total, page, pages };
 }
 
+/**
+ * The obra's open requests, for its Geral (etapa 3 §4): stored OPEN with a line still to buy, the same rule as the
+ * "A comprar" filter (a fulfilled request is not open).
+ */
+export async function countOpenObraRequests(organizationId: string, obraId: string): Promise<number> {
+  return tenantDb(organizationId).purchaseRequest.count({
+    where: { ...filterWhere(organizationId, "PENDING"), obraId },
+  });
+}
+
 /** The obras that have requests, for the list's obra filter (only for a viewer with the Obras screen). */
 export async function requestObraOptions(organizationId: string): Promise<{ id: string; label: string }[]> {
   const rows = await tenantDb(organizationId).obra.findMany({

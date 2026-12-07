@@ -29,6 +29,7 @@ import {
   daysSince,
   isFutureDay,
   brasiliaMonthStart,
+  brasiliaDayStart,
   paymentDay,
 } from "../src/lib/obras/dates";
 import { photoMimeFromBytes, fitWithin, takenAtFrom } from "../src/lib/obras/photo-rules";
@@ -109,7 +110,16 @@ import {
   PURCHASE_RECEIVABLE_STATUSES,
   PURCHASE_POSTABLE_STATUSES,
   PURCHASE_CANCELABLE_STATUSES,
+  PURCHASE_PRICED_STATUSES,
 } from "../src/lib/supplies/purchase-status";
+import {
+  PRICE_HINTS,
+  PRICE_ORDER,
+  PRICE_ROWS_SHOWN,
+  priceLinesWhere,
+  pricePeriod,
+  priceSummary,
+} from "../src/lib/supplies/price-history";
 import { approvalPolicySchema } from "../src/lib/validations/purchase-approval";
 import {
   REQUEST_FILTERS,
@@ -1393,6 +1403,71 @@ check("generate purchase and reasons: 1 to 50 distinct lines; a reason of 3 to 1
   assert.ok(!("requestItemId" in line.data));
   assert.equal(purchaseItemSchema.parse({ description: "Brita", quantity: 1 }).id, "");
   assert.deepEqual([...REQUEST_FILTERS], ["PENDING", "FULFILLED", "REFUSED", "CLOSED", "CANCELED", "ALL"]);
+});
+
+// Written here, never imported from the code under test (the mutations change it).
+const PRICED = ["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"];
+
+check("price history: only APPROVED, ORDERED, PARTIAL and RECEIVED count; draft, both pending and canceled never", () => {
+  assert.deepEqual(sorted([...PURCHASE_PRICED_STATUSES]), sorted(PRICED));
+  for (const s of PURCHASE_PRICED_STATUSES) assert.ok((PURCHASE_STATUSES as readonly string[]).includes(s));
+  for (const s of ["DRAFT", ...PURCHASE_PENDING_STATUSES, "CANCELED"] as const) {
+    assert.ok(!PURCHASE_PRICED_STATUSES.includes(s));
+  }
+});
+
+check("price history: the item's lines with a price above 0, the company on the line and on the purchase, the period in Brasília days with the last day included, the supplier when given; newest approval first", () => {
+  const status = { in: PRICED };
+  // A line at 0 (a gift, or a price forgotten on a purchase generated from a request) is not a price paid.
+  assert.deepEqual(priceLinesWhere("org1", { itemId: "it1", from: null, to: null, supplierId: null }), {
+    organizationId: "org1",
+    itemId: "it1",
+    unitPrice: { gt: 0 },
+    purchaseOrder: { is: { organizationId: "org1", status } },
+  });
+  assert.deepEqual(
+    priceLinesWhere("org1", { itemId: "it1", from: "2026-12-01", to: "2026-12-03", supplierId: "s1" }).purchaseOrder,
+    {
+      is: {
+        organizationId: "org1",
+        status,
+        approvedAt: { gte: new Date("2026-12-01T03:00:00.000Z"), lt: new Date("2026-12-04T03:00:00.000Z") },
+        supplierId: "s1",
+      },
+    },
+  );
+  // 23:30 of 01/12 in Brasília is 02:30Z of 02/12: a period starting on 02/12 starts after it.
+  assert.deepEqual(
+    priceLinesWhere("org1", { itemId: "it1", from: "2026-12-02", to: null, supplierId: null }).purchaseOrder,
+    { is: { organizationId: "org1", status, approvedAt: { gte: new Date("2026-12-02T03:00:00.000Z") } } },
+  );
+  // The last day of the year runs until 03:00Z of the next year's first day.
+  assert.deepEqual(
+    priceLinesWhere("org1", { itemId: "it1", from: null, to: "2026-12-31", supplierId: null }).purchaseOrder,
+    { is: { organizationId: "org1", status, approvedAt: { lt: new Date("2027-01-01T03:00:00.000Z") } } },
+  );
+  assert.deepEqual(PRICE_ORDER, [{ purchaseOrder: { approvedAt: { sort: "desc", nulls: "last" } } }, { id: "desc" }]);
+  assert.equal(PRICE_ROWS_SHOWN, 200);
+  assert.equal(PRICE_HINTS, 3);
+});
+
+check("price period: only a real day counts; reversed days swap; a Brasília day starts at 03:00 UTC", () => {
+  assert.deepEqual(pricePeriod(undefined, undefined), { from: null, to: null });
+  assert.deepEqual(pricePeriod("2026-12-01", "2026-12-07"), { from: "2026-12-01", to: "2026-12-07" });
+  assert.deepEqual(pricePeriod("2026-12-07", "2026-12-01"), { from: "2026-12-01", to: "2026-12-07" });
+  assert.deepEqual(pricePeriod("2026-02-30", "x"), { from: null, to: null });
+  assert.deepEqual(pricePeriod("", "2026-12-07"), { from: null, to: "2026-12-07" });
+  assert.deepEqual(pricePeriod(["2026-12-01", "2026-12-02"], 7), { from: null, to: null });
+  assert.equal(brasiliaDayStart("2026-12-07").toISOString(), "2026-12-07T03:00:00.000Z");
+  assert.throws(() => brasiliaDayStart("2026-13-01"));
+});
+
+check("price summary: the last is the newest line; the lowest, the highest and the count come from the whole period; nothing without prices", () => {
+  assert.equal(priceSummary(undefined, { count: 0, min: null, max: null }), null);
+  assert.deepEqual(priceSummary(11, { count: 4, min: 9, max: 12.5 }), { last: 11, min: 9, max: 12.5, count: 4 });
+  // The lowest and the highest may be outside the 200 lines shown: they come from the aggregate, never from the rows.
+  assert.deepEqual(priceSummary(100, { count: 205, min: 1, max: 500 }), { last: 100, min: 1, max: 500, count: 205 });
+  assert.equal(priceSummary(11, { count: 0, min: null, max: null }), null);
 });
 
 async function checkAsync(name: string, fn: () => Promise<void>): Promise<void> {

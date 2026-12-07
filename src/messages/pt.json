@@ -3914,7 +3914,8 @@
       "suppliers": "Fornecedores",
       "orders": "Ordens de compra",
       "approvals": "Aprovação",
-      "requests": "Solicitações"
+      "requests": "Solicitações",
+      "prices": "Preços"
     },
     "clientEquipment": {
       "title": "Equipamentos de clientes",
@@ -4137,7 +4138,11 @@
         "asDirector": "como diretoria"
       },
       "fromRequests": "Solicitações",
-      "obraFromRequest": "A obra vem da solicitação e não muda aqui."
+      "obraFromRequest": "A obra vem da solicitação e não muda aqui.",
+      "hintsLabel": "Últimos preços pagos:",
+      "hintsLoading": "Buscando os últimos preços…",
+      "hintsNone": "Nenhum preço pago ainda para este item.",
+      "hintsError": "Não foi possível ler os últimos preços."
     },
     "stock": {
       "title": "Estoque",
@@ -4472,6 +4477,33 @@
         "reasonInvalid": "O motivo precisa ter de 3 a 1000 caracteres.",
         "generateInvalid": "Marque de 1 a 50 itens livres e confira o fornecedor."
       }
+    },
+    "prices": {
+      "title": "Histórico de preços",
+      "subtitle": "Quanto já foi pago por item, nas compras aprovadas em diante.",
+      "item": "Item",
+      "pickItem": "Escolha um item para ver os preços pagos.",
+      "noItems": "Nenhum item do catálogo tem preço pago ainda. Os preços aparecem quando uma compra com o item é aprovada.",
+      "from": "De",
+      "to": "Até",
+      "supplier": "Fornecedor",
+      "allSuppliers": "Todos",
+      "apply": "Ver preços",
+      "clear": "Limpar filtros",
+      "itemNotFound": "Item não encontrado.",
+      "empty": "Nenhum preço pago no período.",
+      "last": "Último",
+      "min": "Menor",
+      "max": "Maior",
+      "count": "Preços no período",
+      "truncated": "Mostrando os {shown} mais recentes de {total}. O último, o menor e o maior consideram todos.",
+      "colDate": "Aprovação",
+      "colPurchase": "Compra",
+      "colSupplier": "Fornecedor",
+      "colObra": "Obra",
+      "colQty": "Quantidade",
+      "colPrice": "Preço unitário",
+      "noSupplier": "Sem fornecedor"
     }
   },
   "assistant": {
@@ -4592,7 +4624,8 @@
       "lateActivities": "Atividades atrasadas",
       "weekPlan": "Programação da semana ({from} a {to})",
       "weekEmpty": "Nenhuma atividade nesta semana.",
-      "weekMore": "E mais {n} na aba Planejamento."
+      "weekMore": "E mais {n} na aba Planejamento.",
+      "requestsOpen": "Solicitações de compra abertas"
     },
     "form": {
       "newTitle": "Nova obra",

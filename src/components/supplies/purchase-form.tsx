@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
@@ -9,6 +9,9 @@ import { Input, Label, Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import { useNotify } from "@/components/ui/toast";
 import { createPurchaseOrder, updatePurchaseOrder } from "@/app/actions/purchases";
+import { itemRecentPrices } from "@/app/actions/purchase-prices";
+import { formatDay } from "@/lib/obras/dates";
+import type { PriceHint } from "@/lib/supplies/price-history";
 import type { PurchaseFormOptions, PurchaseOrderDetail } from "@/lib/queries/purchases";
 
 /** `id`: the existing line's id ("" for a new one). The server copies the request link by it (etapa 3 §2). */
@@ -18,6 +21,16 @@ const selectCls = cn(
   "w-full rounded-lg border border-border bg-card px-3 py-2 text-sm",
   "focus-visible:border-brand focus-visible:outline-none",
 );
+
+type HintMap = Record<string, PriceHint[] | "loading" | "error">;
+
+/** Asks the last prices of one item and stores the answer (etapa 3 §4); the caller marks it "loading" first. */
+function askHints(itemId: string, setHints: React.Dispatch<React.SetStateAction<HintMap>>) {
+  itemRecentPrices(itemId).then(
+    (res) => setHints((h) => ({ ...h, [itemId]: res.ok ? res.hints : "error" })),
+    () => setHints((h) => ({ ...h, [itemId]: "error" })),
+  );
+}
 
 export function PurchaseForm({
   options,
@@ -42,6 +55,26 @@ export function PurchaseForm({
   const brl = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }), [locale]);
 
   const itemById = useMemo(() => new Map(options.items.map((i) => [i.id, i])), [options.items]);
+
+  // The last 3 prices paid for each item (etapa 3 §4): asked once per item while the form is open (again only after
+  // an error), keyed by item, so two lines with the same item share one answer. The items already on the lines of an
+  // edited purchase are asked on mount, marked "loading" from the first render (no setState inside the effect).
+  const initialItemIds = useMemo(
+    () => [...new Set((initial?.items ?? []).flatMap((i) => (i.itemId ? [i.itemId] : [])))],
+    [initial],
+  );
+  const [hints, setHints] = useState<HintMap>(() =>
+    Object.fromEntries(initialItemIds.map((id) => [id, "loading" as const])),
+  );
+  useEffect(() => {
+    for (const id of initialItemIds) askHints(id, setHints);
+  }, [initialItemIds]);
+  function loadHints(itemId: string) {
+    const known = hints[itemId];
+    if (known !== undefined && known !== "error") return;
+    setHints((h) => ({ ...h, [itemId]: "loading" }));
+    askHints(itemId, setHints);
+  }
 
   const [supplierId, setSupplierId] = useState(initial?.supplierId ?? "");
   const [warehouseId, setWarehouseId] = useState(initial?.warehouseId ?? "");
@@ -89,6 +122,7 @@ export function PurchaseForm({
           }
         : {}),
     });
+    if (itemId) loadHints(itemId);
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -202,6 +236,7 @@ export function PurchaseForm({
           {rows.map((r) => {
             const unit = r.itemId ? itemById.get(r.itemId)?.unit : null;
             const lineTotal = (Number(r.quantity) || 0) * (Number(r.unitPrice) || 0);
+            const hint = r.itemId ? hints[r.itemId] : undefined;
             return (
               <div key={r.key} className="grid gap-2 rounded-lg border border-border bg-card p-3 sm:grid-cols-12">
                 <div className="sm:col-span-5">
@@ -256,6 +291,22 @@ export function PurchaseForm({
                     <Trash2 className="size-4" />
                   </button>
                 </div>
+                {hint !== undefined ? (
+                  <p className="text-xs text-muted-foreground sm:col-span-12" data-price-hints={r.itemId}>
+                    {hint === "loading"
+                      ? t("hintsLoading")
+                      : hint === "error"
+                        ? t("hintsError")
+                        : hint.length === 0
+                          ? t("hintsNone")
+                          : `${t("hintsLabel")} ${hint
+                              .map(
+                                (p) =>
+                                  `${p.day ? formatDay(p.day) : "—"} · ${p.supplier ?? t("noSupplier")} · ${brl.format(p.unitPrice)}`,
+                              )
+                              .join("; ")}`}
+                  </p>
+                ) : null}
               </div>
             );
           })}
