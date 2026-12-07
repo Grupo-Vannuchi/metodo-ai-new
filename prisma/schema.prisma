@@ -1538,6 +1538,9 @@ model FinanceEntry {
   purchaseOrderId    String?
   /// The obra this row belongs to (Obras module). Only the id, no FK between modules (like the other links).
   obraId             String?
+  /// The obra's activity this row belongs to (etapa 4 §1): an activity with dates of the obra, checked under the
+  /// obra's lock when saved. Only the id, no FK between modules (like obraId); the schedule keeps it (has_costs).
+  activityId         String?
   /// Installments: entries of the same sale share a group id (NNNN.../uuid),
   /// with their position (installmentNo) out of installmentTotal.
   installmentGroupId String?
@@ -1558,6 +1561,7 @@ model FinanceEntry {
   @@index([organizationId, payrollRunId])
   @@index([organizationId, purchaseOrderId])
   @@index([organizationId, obraId])
+  @@index([organizationId, activityId])
   @@map("finance_entries")
 }
 
@@ -2699,6 +2703,9 @@ model PurchaseOrder {
   financeEntryId String?
   /// The obra this row belongs to (Obras module). Only the id, no FK between modules (like the other links).
   obraId         String?
+  /// The obra's activity this purchase belongs to (etapa 4 §1): an activity with dates of the obra, checked under the
+  /// obra's lock when saved, or the request's when generated from one. Only the id, no FK (like obraId).
+  activityId     String?
   createdById    String?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
@@ -2709,6 +2716,7 @@ model PurchaseOrder {
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
   @@index([organizationId, obraId])
+  @@index([organizationId, activityId])
   @@map("purchase_orders")
 }
 
