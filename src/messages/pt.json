@@ -3265,7 +3265,8 @@
       "opportunity": "Oportunidade",
       "notes": "Observações",
       "installments": "Parcelas",
-      "obra": "Obra"
+      "obra": "Obra",
+      "activity": "Atividade"
     },
     "installmentsHint": "Divide o valor total em N parcelas mensais (uma por mês).",
     "clientFinanceTitle": "Financeiro do cliente",
@@ -3334,7 +3335,8 @@
       "unauthorized": "Sessão expirada.",
       "forbidden": "Sem acesso ao financeiro.",
       "invalid": "Verifique os campos.",
-      "unknown": "Não foi possível salvar."
+      "unknown": "Não foi possível salvar.",
+      "activity": "Escolha uma atividade com datas da obra (ou nenhuma)."
     }
   },
   "tasks": {
@@ -4138,11 +4140,22 @@
         "asDirector": "como diretoria"
       },
       "fromRequests": "Solicitações",
-      "obraFromRequest": "A obra vem da solicitação e não muda aqui.",
+      "obraFromRequest": "A obra e a atividade vêm da solicitação e não mudam aqui.",
       "hintsLabel": "Últimos preços pagos:",
       "hintsLoading": "Buscando os últimos preços…",
       "hintsNone": "Nenhum preço pago ainda para este item.",
-      "hintsError": "Não foi possível ler os últimos preços."
+      "hintsError": "Não foi possível ler os últimos preços.",
+      "closePartial": "Encerrar com o recebido",
+      "closeHint": "A compra fica fechada pelo que chegou: as linhas sem recebimento saem dela e voltam para a solicitação, e as outras ficam com a quantidade recebida. O estoque não muda.",
+      "closeReason": "Motivo do encerramento",
+      "closeReasonLength": "Escreva o motivo, de 3 a 1000 caracteres.",
+      "cancelConfirmPosted": "Cancelar esta ordem de compra? A despesa lançada continua no Financeiro.",
+      "warn": {
+        "entry_kept": "Compra cancelada. A despesa continua no Financeiro: apague ou ajuste lá, se for o caso.",
+        "entry_not_adjusted": "Compra encerrada. A despesa foi paga ou alterada no Financeiro: acerte a diferença lá."
+      },
+      "activity": "Atividade",
+      "activityError": "Escolha uma atividade com datas desta obra (ou nenhuma)."
     },
     "stock": {
       "title": "Estoque",
@@ -4982,7 +4995,8 @@
         "has_children": "Apague ou mova os subitens antes.",
         "unknown": "Algo deu errado. Tente de novo.",
         "has_progress": "Já há avanço informado em RDO: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha.",
-        "has_requests": "Há solicitação de compra ligada: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
+        "has_requests": "Há solicitação de compra ligada: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha.",
+        "has_costs": "Há compra ou lançamento ligado: a atividade não pode ser apagada nem virar grupo, e o cronograma não pode ser trocado pela planilha."
       },
       "pending": "{n}% informado em {day}, aguardando aprovação",
       "weightsBudget": "O % dos grupos é ponderado pelo valor orçado.",
@@ -5050,6 +5064,11 @@
       "month": "Mês",
       "period": "{from} a {to}",
       "chartLabel": "{title}, de {from} a {to}. Os valores de cada ponto estão em \"Ver em tabela\"."
+    },
+    "activityField": {
+      "loading": "Carregando as atividades da obra…",
+      "error": "Não foi possível carregar as atividades. Recarregue a página para tentar de novo.",
+      "empty": "Esta obra não tem atividade com datas no cronograma."
     }
   },
   "emailUnsubscribe": {

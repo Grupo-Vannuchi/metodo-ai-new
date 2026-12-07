@@ -2,6 +2,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { tenantDb, type TenantDb } from "@/lib/tenant-db";
 import { brasiliaDay, dateToDay, paymentDay } from "@/lib/obras/dates";
+import { withCurrentOption } from "@/lib/forms/with-current-option";
+import type { ActivityStep } from "@/lib/obras/cost-activity";
 import {
   activityWeights,
   buildSchedule,
@@ -67,6 +69,64 @@ export async function lockObraSchedule(
 ): Promise<void> {
   // `SELECT 1 FROM` avoids returning a void column (as lockTaskBoard).
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`obra_schedule:${organizationId}:${obraId}`}))`;
+}
+
+/**
+ * An activity WITH dates (a schedule item without children) of this obra: the rule of the purchase request (etapa 3
+ * §1) and of the purchase and the finance entry (etapa 4 §1). Read after the obra's lock the caller took in this
+ * transaction, so the activity cannot become a group or go away before the save.
+ */
+export async function isDatedActivity(
+  tx: Pick<TenantDb, "obraActivity">,
+  organizationId: string,
+  obraId: string,
+  activityId: string,
+): Promise<boolean> {
+  const rows = buildSchedule(await readActivityRecords(tx, organizationId, obraId), brasiliaDay());
+  return rows.some((r) => r.id === activityId && r.kind === "activity");
+}
+
+/**
+ * The activity a purchase or a finance entry stores (etapa 4 §1), inside the transaction that saves it, from the
+ * `activityStep` decided before. "check" takes the obra's lock FIRST (before the code's or the row's: the order obra →
+ * request → code of guide 03) and reads the schedule after it; has_costs holds the activity once saved. `obraId` is
+ * the one read from the database (ownRef/editedValue), never the client's string. false = refused (`activity`).
+ */
+export async function resolveCostActivity(
+  tx: Parameters<typeof lockObraSchedule>[0] & Pick<TenantDb, "obraActivity">,
+  organizationId: string,
+  step: ActivityStep,
+  obraId: string | null,
+  activityId: string | null,
+): Promise<string | null | false> {
+  if (step === "none" || step === "clear") return null;
+  if (step === "keep") return activityId;
+  if (step === "refuse" || !obraId || !activityId) return false;
+  await lockObraSchedule(tx, organizationId, obraId);
+  return (await isDatedActivity(tx, organizationId, obraId, activityId)) ? activityId : false;
+}
+
+export type ActivityOption = { id: string; label: string };
+
+/**
+ * The "Atividade" options of a request (etapa 3), a purchase and a finance entry (etapa 4 §1): the activities with
+ * dates of this obra, in schedule order, as "1.2 Alvenaria". Another company's obra gives []. `currentId` (the stored
+ * one, on an edit) is always listed: one that lost its dates keeps its label, one gone from the schedule shows
+ * `missingLabel` (a select without its value would clear it on save).
+ */
+export async function costActivityOptions(
+  organizationId: string,
+  obraId: string,
+  currentId: string | null = null,
+  missingLabel = "",
+): Promise<ActivityOption[]> {
+  const records = await readActivityRecords(tenantDb(organizationId), organizationId, obraId);
+  const rows = buildSchedule(records, brasiliaDay());
+  const label = (r: ScheduleRow) => `${r.code} ${r.name}`;
+  const options = rows.filter((r) => r.kind === "activity").map((r) => ({ id: r.id, label: label(r) }));
+  if (!currentId) return options;
+  const current = rows.find((r) => r.id === currentId);
+  return withCurrentOption(options, { id: currentId, label: current ? label(current) : missingLabel });
 }
 
 /**

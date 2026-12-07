@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
 import { getPurchaseOrder, purchaseFormOptions } from "@/lib/queries/purchases";
 import { obraLabel, obraOptions } from "@/lib/queries/obras";
+import { costActivityOptions } from "@/lib/queries/obra-activities";
 import { canUseScreen } from "@/lib/access";
 import { withCurrentOption } from "@/lib/forms/with-current-option";
 import { PurchaseForm } from "@/components/supplies/purchase-form";
@@ -40,6 +41,11 @@ export default async function EditPurchasePage({
           : null,
       )
     : undefined;
+  // Etapa 4 §1: the activities of the purchase's obra, the stored one always among them.
+  const activities =
+    canObras && order.obraId
+      ? await costActivityOptions(ctx.organizationId, order.obraId, order.activityId, tc("removedRecord"))
+      : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -47,7 +53,12 @@ export default async function EditPurchasePage({
         {t("editTitle")}
         {order.code ? <span className="ml-2 text-base font-normal text-muted-foreground">OC {order.code}</span> : null}
       </h1>
-      <PurchaseForm options={options} initial={canObras ? order : { ...order, obraId: null }} obras={obras} />
+      <PurchaseForm
+        options={options}
+        initial={canObras ? order : { ...order, obraId: null, activityId: null }}
+        obras={obras}
+        activities={activities}
+      />
     </div>
   );
 }

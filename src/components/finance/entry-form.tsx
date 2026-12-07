@@ -10,6 +10,8 @@ import { usePrompt } from "@/components/ui/prompt";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { createEntry, updateEntry, createFinanceCategory } from "@/app/actions/finance";
+import { ActivityField, useObraActivities } from "@/components/obras/activity-field";
+import type { ActivityOption } from "@/lib/queries/obra-activities";
 
 type Opt = { id: string; name: string };
 type Category = { id: string; name: string; type: "INCOME" | "EXPENSE" };
@@ -27,6 +29,7 @@ export type EntryDefaults = {
   companyId: string;
   opportunityId: string;
   obraId: string;
+  activityId: string;
   notes: string;
 };
 
@@ -43,6 +46,7 @@ export function EntryForm({
   defaults,
   options,
   obras,
+  activities,
   hasCrm = true,
 }: {
   mode: "create" | "edit";
@@ -56,6 +60,8 @@ export function EntryForm({
   };
   /** The obras to link to (server-resolved with the Obras screen, the current one included); absent = no field. */
   obras?: Opt[];
+  /** The activities with dates of the entry's obra, the stored one included (with the Obras screen only). */
+  activities?: ActivityOption[];
   hasCrm?: boolean;
 }) {
   const t = useTranslations("finance");
@@ -68,6 +74,15 @@ export function EntryForm({
   const [status, setStatus] = useState(defaults.status);
   const [categoryId, setCategoryId] = useState(defaults.categoryId);
   const [categories, setCategories] = useState(options.categories);
+  // The obra is controlled now: changing it clears the activity and asks the new obra's (etapa 4 §1).
+  const [obraId, setObraId] = useState(defaults.obraId);
+  const [activityId, setActivityId] = useState(defaults.activityId);
+  const acts = useObraActivities(defaults.obraId, activities ?? []);
+  function pickObra(next: string) {
+    setObraId(next);
+    setActivityId("");
+    acts.load(next);
+  }
 
   const typeCategories = categories.filter((c) => c.type === type);
 
@@ -266,16 +281,39 @@ export function EntryForm({
       </div>
       ) : null}
 
-      {/* The obra — only with the Obras screen; without it the field is absent and editing keeps the obra. */}
+      {/* The obra and its activity — only with the Obras screen; without them the fields are absent and editing keeps both. */}
       {obras ? (
-        <div className="sm:max-w-sm">
-          <Label htmlFor="obraId">{t("field.obra")}</Label>
-          <select id="obraId" name="obraId" defaultValue={defaults.obraId} className={selectCls}>
-            <option value="">—</option>
-            {obras.map((o) => (
-              <option key={o.id} value={o.id}>{o.name}</option>
-            ))}
-          </select>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="obraId">{t("field.obra")}</Label>
+            <select
+              id="obraId"
+              name="obraId"
+              value={obraId}
+              onChange={(e) => pickObra(e.target.value)}
+              className={selectCls}
+            >
+              <option value="">—</option>
+              {obras.map((o) => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          </div>
+          {/* Spec §1: the activity field shows when there is an obra. */}
+          {obraId ? (
+            <ActivityField
+              id="activityId"
+              label={t("field.activity")}
+              obraId={obraId}
+              value={activityId}
+              state={acts.of(obraId)}
+              className={selectCls}
+              onChange={setActivityId}
+            />
+          ) : null}
+          {/* Always sent with the obra field: the select may be absent or disabled (loading), and a disabled field is
+              not in the form. "" with no obra clears it. */}
+          <input type="hidden" name="activityId" value={activityId} />
         </div>
       ) : null}
 

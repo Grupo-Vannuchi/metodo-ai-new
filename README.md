@@ -255,6 +255,12 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
     linhas de compra.
   - No formulário da compra, os 3 últimos preços pagos de cada item.
   - No Geral da obra, o número de solicitações de compra abertas.
+- **Atividade na compra e no lançamento, e encerrar com o recebido (Obras, etapa 4, parte 1):** plano
+  `docs/superpowers/plans/2026-12-07-obras-pr6a-atividade-encerrar.md`.
+  - `purchase_orders.activityId` e `finance_entries.activityId` (só o id): a atividade com datas da obra,
+    conferida sob a trava da obra. O cronograma segura a atividade com compra ou lançamento (`has_costs`).
+  - A compra `PARTIAL` não se cancela: encerra com o recebido (`RECEIVED`; as linhas sem recebimento saem).
+  - Apagar a despesa de uma compra devolve a compra a "não lançada".
 
 ---
 
@@ -585,6 +591,40 @@ tabela ou coluna nova direto no Supabase.
 - **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
 - **Sem ela, nada quebra:** o histórico e as dicas funcionam, só ficam mais lentos com muitas compras. Mesmo assim, a
   migration vai antes do merge, como sempre.
+
+**Antes do merge da branch `feature/obras-etapa-4` (módulo Obras, PR 6a: atividade na compra e no lançamento):**
+- Só para saber, num editor separado, antes (anote os três números):
+
+      WITH src AS (
+        SELECT poi."purchaseOrderId" AS id, poi."organizationId" AS org,
+               min(pr."activityId") AS act, count(DISTINCT pr."activityId") AS n, min(pr."obraId") AS obra
+        FROM purchase_order_items poi
+        JOIN purchase_request_items pri ON pri.id = poi."requestItemId" AND pri."organizationId" = poi."organizationId"
+        JOIN purchase_requests pr ON pr.id = pri."requestId" AND pr."organizationId" = pri."organizationId"
+        WHERE pr."activityId" IS NOT NULL
+        GROUP BY poi."purchaseOrderId", poi."organizationId"
+      ), ok AS (
+        SELECT po.id, po."organizationId", po."obraId" FROM src
+        JOIN purchase_orders po ON po.id = src.id AND po."organizationId" = src.org
+        WHERE src.n = 1 AND po."obraId" = src.obra
+      )
+      SELECT (SELECT count(*) FROM ok) AS compras,
+             (SELECT count(*) FROM src WHERE src.n > 1) AS compras_com_duas_atividades,
+             (SELECT count(*) FROM finance_entries fe JOIN ok ON fe."purchaseOrderId" = ok.id
+                AND fe."organizationId" = ok."organizationId" AND fe."obraId" = ok."obraId") AS despesas;
+
+  `compras_com_duas_atividades` deve dar 0 (o "Gerar compra" nunca faz isso).
+- Aplicar `prisma/migrations/20261207173217_obras_cost_activity/migration.sql` num editor vazio: `BEGIN;`, o arquivo
+  inteiro e `COMMIT;` (guia 07). Ela **cria** as colunas `activityId` em `purchase_orders` e `finance_entries`, os
+  dois índices, e preenche a atividade das compras geradas de solicitação com atividade e das despesas lançadas
+  delas. Não apaga nada, e o preenchimento pode ser rodado de novo, sem efeito sobre o que já foi preenchido.
+  Enquanto os índices são criados, gravar compra ou lançamento espera por um instante.
+- Conferir num editor separado: `SELECT (SELECT count(*) FROM purchase_orders WHERE "activityId" IS NOT NULL) AS
+  compras, (SELECT count(*) FROM finance_entries WHERE "activityId" IS NOT NULL) AS despesas;` (os mesmos números de
+  antes). Depois, o label `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- **Sem ela, quebra:** o código novo lê e grava as duas colunas, e a compra e o lançamento dariam erro. A migration
+  vai antes do merge.
 
 ### E-mail: caixa de entrada por IMAP
 

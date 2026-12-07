@@ -8,10 +8,12 @@ import { hasFeatureByModules } from "@/config/modules";
 import { audit } from "@/lib/audit";
 import { entrySchema, categorySchema, type EntryInput } from "@/lib/validations/finance";
 import { editedLink, editedValue, ownRef } from "@/lib/queries/org-refs";
+import { resolveCostActivity } from "@/lib/queries/obra-activities";
+import { activityStep } from "@/lib/obras/cost-activity";
 
 export type FinanceResult =
   | { ok: true; id?: string }
-  | { ok: false; error: "unauthorized" | "forbidden" | "invalid" | "unknown" };
+  | { ok: false; error: "unauthorized" | "forbidden" | "invalid" | "unknown" | "activity" };
 
 /** Finance is plan-gated (PLUS+) and screen-gated (access template). */
 function denyReason(ctx: OrgContext): "forbidden" | null {
@@ -99,6 +101,7 @@ function parse(formData: FormData) {
     companyId: formData.get("companyId") ?? undefined,
     opportunityId: formData.get("opportunityId") ?? undefined,
     obraId: formData.get("obraId") ?? undefined,
+    activityId: formData.get("activityId") ?? undefined,
     notes: formData.get("notes") ?? undefined,
     // Absent when editing or for a settled entry; null breaks the numeric coerce.
     installments: formData.get("installments") ?? undefined,
@@ -114,62 +117,69 @@ export async function createEntry(formData: FormData): Promise<FinanceResult> {
   if (!parsed.success) return { ok: false, error: "invalid" };
 
   const n = parsed.data.installments ?? 1;
+  const org = ctx.organizationId;
 
   try {
-    const base = {
-      ...entryData(parsed.data),
-      ...(await newEntryLinks(ctx.organizationId, parsed.data, canUseScreen(ctx, "obras"))),
-    };
+    const canObras = canUseScreen(ctx, "obras");
+    const base = { ...entryData(parsed.data), ...(await newEntryLinks(org, parsed.data, canObras)) };
+    // Etapa 4 §1: the activity only with the Obras screen, and only of the entry's obra.
+    const wanted = canObras ? parsed.data.activityId || null : null;
+    const step = activityStep({ obraId: base.obraId, activityId: wanted }, null);
 
-    // Installments: split the total into N monthly pending entries.
-    if (n > 1) {
-      const cents = Math.round(parsed.data.amount * 100);
-      const per = Math.floor(cents / n);
-      const remainder = cents - per * n;
-      const groupId = crypto.randomUUID();
-      const due = new Date(parsed.data.dueDate);
-      const rows = Array.from({ length: n }, (_, i) => ({
-        organizationId: ctx.organizationId,
-        createdById: ctx.userId,
-        type: base.type,
-        description: `${base.description} (${i + 1}/${n})`,
-        amount: (per + (i === n - 1 ? remainder : 0)) / 100,
-        status: "PENDING" as const,
-        dueDate: new Date(due.getFullYear(), due.getMonth() + i, due.getDate()),
-        settledAt: null,
-        method: base.method,
-        categoryId: base.categoryId,
-        contactId: base.contactId,
-        companyId: base.companyId,
-        opportunityId: base.opportunityId,
-        obraId: base.obraId,
-        notes: base.notes,
-        installmentGroupId: groupId,
-        installmentNo: i + 1,
-        installmentTotal: n,
-      }));
-      await tenantDb(ctx.organizationId).financeEntry.createMany({ data: rows });
-      await audit(ctx, {
-        action: "finance.entry.created",
-        entity: "FinanceEntry",
-        meta: { type: parsed.data.type, amount: parsed.data.amount, installments: n },
+    const created = await tenantDb(org).$transaction(async (tx) => {
+      // A new activity is checked under the obra's lock, in the transaction that saves.
+      const activityId = await resolveCostActivity(tx, org, step, base.obraId, wanted);
+      if (activityId === false) return null;
+      // Installments: split the total into N monthly pending entries, each with the obra and the activity.
+      if (n > 1) {
+        const cents = Math.round(parsed.data.amount * 100);
+        const per = Math.floor(cents / n);
+        const remainder = cents - per * n;
+        const groupId = crypto.randomUUID();
+        const due = new Date(parsed.data.dueDate);
+        const rows = Array.from({ length: n }, (_, i) => ({
+          organizationId: org,
+          createdById: ctx.userId,
+          type: base.type,
+          description: `${base.description} (${i + 1}/${n})`,
+          amount: (per + (i === n - 1 ? remainder : 0)) / 100,
+          status: "PENDING" as const,
+          dueDate: new Date(due.getFullYear(), due.getMonth() + i, due.getDate()),
+          settledAt: null,
+          method: base.method,
+          categoryId: base.categoryId,
+          contactId: base.contactId,
+          companyId: base.companyId,
+          opportunityId: base.opportunityId,
+          obraId: base.obraId,
+          activityId,
+          notes: base.notes,
+          installmentGroupId: groupId,
+          installmentNo: i + 1,
+          installmentTotal: n,
+        }));
+        await tx.financeEntry.createMany({ data: rows });
+        return { id: undefined };
+      }
+      const e = await tx.financeEntry.create({
+        data: { organizationId: org, createdById: ctx.userId, ...base, activityId },
+        select: { id: true },
       });
-      revalidatePath("/app/finance");
-      return { ok: true };
-    }
-
-    const e = await tenantDb(ctx.organizationId).financeEntry.create({
-      data: { organizationId: ctx.organizationId, createdById: ctx.userId, ...base },
-      select: { id: true },
+      return { id: e.id };
     });
+    if (!created) return { ok: false, error: "activity" };
+
     await audit(ctx, {
       action: "finance.entry.created",
       entity: "FinanceEntry",
-      entityId: e.id,
-      meta: { type: parsed.data.type, amount: parsed.data.amount, status: parsed.data.status },
+      ...(created.id ? { entityId: created.id } : {}),
+      meta:
+        n > 1
+          ? { type: parsed.data.type, amount: parsed.data.amount, installments: n }
+          : { type: parsed.data.type, amount: parsed.data.amount, status: parsed.data.status },
     });
     revalidatePath("/app/finance");
-    return { ok: true, id: e.id };
+    return created.id ? { ok: true, id: created.id } : { ok: true };
   } catch (error) {
     console.error("Failed to create entry", error);
     return { ok: false, error: "unknown" };
@@ -185,18 +195,36 @@ export async function updateEntry(id: string, formData: FormData): Promise<Finan
   if (!parsed.success) return { ok: false, error: "invalid" };
 
   try {
-    const db = tenantDb(ctx.organizationId);
+    const org = ctx.organizationId;
+    const db = tenantDb(org);
     const current = await db.financeEntry.findFirst({
       where: { id },
-      select: { categoryId: true, contactId: true, companyId: true, opportunityId: true, obraId: true },
+      select: {
+        categoryId: true,
+        contactId: true,
+        companyId: true,
+        opportunityId: true,
+        obraId: true,
+        activityId: true,
+      },
     });
     if (!current) return { ok: false, error: "invalid" };
     // A link the form does not carry stays (the screen did not show it); see src/lib/queries/org-refs.ts.
-    const data = {
-      ...entryData(parsed.data),
-      ...(await editedEntryLinks(ctx.organizationId, formData, current, canUseScreen(ctx, "obras"))),
-    };
-    await db.financeEntry.updateMany({ where: { id }, data });
+    const canObras = canUseScreen(ctx, "obras");
+    const links = await editedEntryLinks(org, formData, current, canObras);
+    // Etapa 4 §1: absent (or no Obras screen) keeps the activity; "" clears it; a new obra clears the old one's.
+    const wanted = canObras && formData.has("activityId") ? parsed.data.activityId || null : current.activityId;
+    const step = activityStep({ obraId: links.obraId, activityId: wanted }, current);
+    const saved = await db.$transaction(async (tx) => {
+      const activityId = await resolveCostActivity(tx, org, step, links.obraId, wanted);
+      if (activityId === false) return false;
+      await tx.financeEntry.updateMany({
+        where: { id, organizationId: org },
+        data: { ...entryData(parsed.data), ...links, activityId },
+      });
+      return true;
+    });
+    if (!saved) return { ok: false, error: "activity" };
     await audit(ctx, { action: "finance.entry.updated", entity: "FinanceEntry", entityId: id });
     revalidatePath("/app/finance");
     return { ok: true, id };
@@ -211,9 +239,20 @@ export async function deleteEntry(id: string): Promise<FinanceResult> {
   if (!ctx) return { ok: false, error: "unauthorized" };
   if (denyReason(ctx)) return { ok: false, error: "forbidden" };
   try {
-    await tenantDb(ctx.organizationId).financeEntry.deleteMany({ where: { id } });
+    const org = ctx.organizationId;
+    await tenantDb(org).$transaction(async (tx) => {
+      // Etapa 4 §1: the purchase posted as this entry goes back to "not posted" (it counts as committed again and may
+      // be posted again). The purchase first: the order of every path that touches both (guide 03). Its version
+      // moves, as on every change of a purchase.
+      await tx.purchaseOrder.updateMany({
+        where: { organizationId: org, financeEntryId: id },
+        data: { financeEntryId: null, version: { increment: 1 } },
+      });
+      await tx.financeEntry.deleteMany({ where: { id, organizationId: org } });
+    });
     await audit(ctx, { action: "finance.entry.deleted", entity: "FinanceEntry", entityId: id });
     revalidatePath("/app/finance");
+    revalidatePath("/app/supplies/purchases");
     return { ok: true };
   } catch (error) {
     console.error("Failed to delete entry", error);

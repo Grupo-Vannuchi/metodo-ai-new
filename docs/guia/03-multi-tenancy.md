@@ -270,7 +270,7 @@ Postgres faz o que se espera dele.
   comprada é lida por `purchaseOrderItem.findMany` com `requestItemId in` (`boughtLineIds`), pelo `tenantDb`. A
   compra de cada linha também é lida à parte (`purchaseOrder.findMany` com `id in`, no `getPurchaseRequest`): um
   `select` aninhado to-one não aceita o filtro da empresa (a mesma lição do `getRdoView`).
-- A compra com linha de solicitação não troca de obra: a edição recusa com `invalid`.
+- A compra com linha de solicitação não troca de obra nem de atividade: a edição recusa com `invalid`.
 - O código da compra (`purchase_orders.code`) e o da solicitação são `@@unique([organizationId, code])`, com o
   maior número do ano de Brasília + 1 (`nextYearCode`), lido sob a trava do código da empresa
   (`purchase_code:<org>`, dentro do `nextPurchaseCode`; na solicitação, `purchase_request_code:<org>`). Essa trava
@@ -283,6 +283,17 @@ Postgres faz o que se espera dele.
   filtro de relação (`purchaseOrder: { is: { organizationId, … } }`). A compra, o fornecedor, a obra e o item são
   lidos à parte, com `id in`; o menor, o maior e a contagem saem de um `aggregate` com o mesmo `where`. Índice
   `purchase_order_items(organizationId, itemId)`.
+- A atividade da compra e do lançamento (`purchase_orders.activityId` e `finance_entries.activityId`, etapa 4) é só
+  o id, sem FK, como o `obraId` desses dois modelos. A guarda é a gravação: uma atividade nova é conferida dentro da
+  transação que grava, **depois** da trava da obra (`resolveCostActivity`, em
+  [src/lib/queries/obra-activities.ts](../../src/lib/queries/obra-activities.ts)), e a trava da obra vem antes da do
+  código. A atividade já gravada passa sem conferência e é limpa quando a obra muda (`activityStep`, em
+  [src/lib/obras/cost-activity.ts](../../src/lib/obras/cost-activity.ts)). O cronograma não apaga nem vira grupo a
+  atividade com compra ou lançamento (`has_costs`), e a importação conta por `activityId in` (os ids das atividades
+  da obra), nunca pelo `obraId` da compra ou da despesa. Índice `(organizationId, activityId)` nas duas tabelas.
+- Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
+  encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
+  compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.
 - `createMany` numa tabela de vínculo (ex.: `ContactFolderLink`) injeta o `organizationId`, mas não
   confere de quem são o `contactId` e o `folderId`: filtre antes pelos ids que são da organização
   (`ownContactIds` e `findFirst` da pasta, em

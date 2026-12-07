@@ -15,6 +15,9 @@
  * Of the purchase request (etapa 3, 5b): the situation computed from the lines, what each action allows, the request
  * link kept by a purchase edit (by the line's own id only), the validation, and the code per Brasília year shared by
  * the obra, the request and the purchase (the highest + 1: deleting one never repeats a number).
+ * Of the obra's cost (etapa 4): the purchases that may be canceled (the open ones minus PARTIAL), closing a partial
+ * purchase with what arrived (the lines that leave, the ones that shrink, the totals in cents) and what a save does
+ * with the activity of a purchase or an entry.
  *
  * Run: npm run check:obras
  */
@@ -120,6 +123,8 @@ import {
   pricePeriod,
   priceSummary,
 } from "../src/lib/supplies/price-history";
+import { closePartialPlan } from "../src/lib/supplies/close-partial";
+import { activityStep } from "../src/lib/obras/cost-activity";
 import { approvalPolicySchema } from "../src/lib/validations/purchase-approval";
 import {
   REQUEST_FILTERS,
@@ -1468,6 +1473,59 @@ check("price summary: the last is the newest line; the lowest, the highest and t
   // The lowest and the highest may be outside the 200 lines shown: they come from the aggregate, never from the rows.
   assert.deepEqual(priceSummary(100, { count: 205, min: 1, max: 500 }), { last: 100, min: 1, max: 500, count: 205 });
   assert.equal(priceSummary(11, { count: 0, min: null, max: null }), null);
+});
+
+// Written here, never imported from the code under test (the mutations change it).
+const CANCELABLE = ["DRAFT", "PENDING_MANAGER", "PENDING_DIRECTOR", "APPROVED", "ORDERED"];
+
+check("purchase cancel: the open purchases that received nothing; PARTIAL is open but closes with what arrived instead", () => {
+  assert.deepEqual(sorted([...PURCHASE_CANCELABLE_STATUSES]), sorted(CANCELABLE));
+  assert.ok(PURCHASE_OPEN_STATUSES.includes("PARTIAL"));
+  assert.ok(!PURCHASE_CANCELABLE_STATUSES.includes("PARTIAL"));
+});
+
+check("close with what arrived: a line with nothing received leaves (never kept at 0); one received in part keeps the quantity received; one received in full stays; the total is the sum; nothing received at all is not closable", () => {
+  const plan = closePartialPlan([
+    { id: "a", quantity: 10, receivedQty: 4, unitPrice: 2.5, total: 25 },
+    { id: "b", quantity: 5, receivedQty: 0, unitPrice: 3, total: 15 },
+    { id: "c", quantity: 2, receivedQty: 2, unitPrice: 1.99, total: 3.98 },
+  ]);
+  assert.deepEqual(plan, { drop: ["b"], shrink: [{ id: "a", quantity: 4, total: 10 }], total: 13.98 });
+  assert.equal(closePartialPlan([{ id: "b", quantity: 5, receivedQty: 0, unitPrice: 3, total: 15 }]), null);
+  assert.equal(closePartialPlan([]), null);
+});
+
+check("close with what arrived: received × price rounded half up to cents, in integers; a full line keeps its stored total; the sum in cents", () => {
+  const one = (receivedQty: number, unitPrice: number) =>
+    closePartialPlan([{ id: "x", quantity: 1000, receivedQty, unitPrice, total: 0 }])!.shrink[0].total;
+  assert.equal(one(0.333, 10.01), 3.33); // 3.33333
+  assert.equal(one(0.005, 1), 0.01); // half up
+  assert.equal(one(1.5, 0.03), 0.05); // 0.045
+  assert.equal(one(1.005, 1), 1.01); // 1.005 * 100 in floats is 100.4999…: integers avoid it
+  assert.equal(one(4.35, 0.5), 2.18); // 4.35 * 0.5 * 100 in floats is 217.4999…
+  assert.equal(one(3, 0), 0); // a line at 0 stays at 0
+  const sum = closePartialPlan([
+    { id: "p", quantity: 3, receivedQty: 3, unitPrice: 0.1, total: 0.3 },
+    { id: "q", quantity: 3, receivedQty: 3, unitPrice: 0.2, total: 0.6 },
+    { id: "r", quantity: 3, receivedQty: 0, unitPrice: 9, total: 27 },
+  ]);
+  assert.deepEqual(sum, { drop: ["r"], shrink: [], total: 0.9 }); // 0.3 + 0.6 in floats is 0.8999…
+});
+
+check("cost activity: none without one; a new one is checked with an obra and refused without; the stored one stays with its obra and is cleared when the obra changes or goes", () => {
+  const cur = { obraId: "o1", activityId: "a1" };
+  assert.equal(activityStep({ obraId: "o1", activityId: null }, cur), "none");
+  assert.equal(activityStep({ obraId: null, activityId: null }, null), "none");
+  assert.equal(activityStep({ obraId: "o1", activityId: "a2" }, null), "check");
+  assert.equal(activityStep({ obraId: null, activityId: "a2" }, null), "refuse");
+  assert.equal(activityStep({ obraId: "o1", activityId: "a1" }, cur), "keep");
+  assert.equal(activityStep({ obraId: "o2", activityId: "a1" }, cur), "clear");
+  assert.equal(activityStep({ obraId: null, activityId: "a1" }, cur), "clear");
+  assert.equal(activityStep({ obraId: "o1", activityId: "a2" }, cur), "check");
+  assert.equal(activityStep({ obraId: "o2", activityId: "a2" }, cur), "check");
+  assert.equal(activityStep({ obraId: null, activityId: "a2" }, cur), "refuse");
+  // Nothing stored yet (a new purchase or entry): the same id is a new activity, checked.
+  assert.equal(activityStep({ obraId: "o1", activityId: "a1" }, null), "check");
 });
 
 async function checkAsync(name: string, fn: () => Promise<void>): Promise<void> {

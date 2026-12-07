@@ -2,7 +2,19 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Pencil, Check, Send, SendHorizontal, Undo2, PackageCheck, Ban, Trash2, X, Landmark } from "lucide-react";
+import {
+  Pencil,
+  Check,
+  Send,
+  SendHorizontal,
+  Undo2,
+  PackageCheck,
+  Ban,
+  Trash2,
+  X,
+  Landmark,
+  ClipboardCheck,
+} from "lucide-react";
 import { useRouter, Link } from "@/i18n/navigation";
 import { useConfirm } from "@/components/ui/confirm";
 import { usePrompt } from "@/components/ui/prompt";
@@ -19,6 +31,8 @@ import {
   receivePurchaseOrder,
   deletePurchaseOrder,
   postPurchaseToFinance,
+  closePartialPurchase,
+  type PurchaseResult,
 } from "@/app/actions/purchases";
 import { statusBadgeCls } from "@/components/supplies/purchase-status";
 import {
@@ -31,12 +45,15 @@ import type { PurchaseOrderDetail } from "@/lib/queries/purchases";
 export function PurchaseDetail({
   order,
   obra = null,
+  activity = null,
   hasFinance = true,
   approval = null,
 }: {
   order: PurchaseOrderDetail;
   /** The purchase's obra, only for a member with the Obras screen (resolved by the page). */
   obra?: { id: string; label: string } | null;
+  /** The purchase's activity label, only with the Obras screen (resolved by the page). */
+  activity?: string | null;
   hasFinance?: boolean;
   /** Set only when the person viewing can approve this step (resolved by the page with approvalDecision()). */
   approval?: { to: "APPROVED" | "PENDING_DIRECTOR" } | null;
@@ -50,6 +67,7 @@ export function PurchaseDetail({
   const [pending, start] = useTransition();
   const [receiving, setReceiving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const brl = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }), [locale]);
   const nf = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }), [locale]);
@@ -63,6 +81,7 @@ export function PurchaseDetail({
   const canOrder = st === "APPROVED";
   const canReceive = PURCHASE_RECEIVABLE_STATUSES.includes(st);
   const canCancel = PURCHASE_CANCELABLE_STATUSES.includes(st);
+  const canClose = st === "PARTIAL";
   const canDelete = st === "DRAFT" || st === "CANCELED";
   const posted = !!order.financeEntryId;
   const canPost = hasFinance && !posted && order.total > 0 && PURCHASE_POSTABLE_STATUSES.includes(st);
@@ -71,15 +90,17 @@ export function PurchaseDetail({
   const errorText = (e: string) =>
     e === "conflict" || e === "state" ? t("conflictError") : e === "forbidden" ? t("forbiddenError") : t("actionError");
 
-  /** Every action sends the version this page showed (etapa 3 §3). */
-  function run(call: () => Promise<{ ok: boolean; error?: string }>, done: "statusChanged" | "posted" = "statusChanged") {
+  /** Every action sends the version this page showed (etapa 3 §3); a warning stays on the page (etapa 4 §5). */
+  function run(call: () => Promise<PurchaseResult>, done: "statusChanged" | "posted" = "statusChanged") {
     setError(null);
+    setNotice(null);
     start(async () => {
       const res = await call();
       if (res.ok) {
         notify(done);
+        if (res.warning) setNotice(t(`warn.${res.warning}`));
         router.refresh();
-      } else setError(errorText(res.error ?? ""));
+      } else setError(errorText(res.error));
     });
   }
 
@@ -112,8 +133,23 @@ export function PurchaseDetail({
   }
 
   async function onCancel() {
-    if (!(await confirm({ description: t("cancelConfirm"), confirmLabel: t("cancelOrder"), variant: "danger" }))) return;
+    const description = posted ? t("cancelConfirmPosted") : t("cancelConfirm");
+    if (!(await confirm({ description, confirmLabel: t("cancelOrder"), variant: "danger" }))) return;
     run(() => cancelPurchaseOrder(order.id, order.version));
+  }
+
+  /** Etapa 4 §5: what it does first, then the reason (3 to 1000, checked again by the action). */
+  async function onClose() {
+    if (!(await confirm({ title: t("closePartial"), description: t("closeHint"), confirmLabel: t("closePartial") }))) {
+      return;
+    }
+    const note = await prompt({ title: t("closePartial"), label: t("closeReason"), confirmLabel: t("closePartial") });
+    if (!note) return;
+    if (note.length < 3 || note.length > 1000) {
+      setError(t("closeReasonLength"));
+      return;
+    }
+    run(() => closePartialPurchase(order.id, order.version, note));
   }
 
   async function onDelete() {
@@ -224,6 +260,12 @@ export function PurchaseDetail({
               {t("posted")}
             </Link>
           ) : null}
+          {canClose ? (
+            <Button size="sm" variant="outline" disabled={pending} onClick={onClose} data-move="close">
+              <ClipboardCheck className="size-4" />
+              {t("closePartial")}
+            </Button>
+          ) : null}
           {canCancel ? (
             <Button size="sm" variant="ghost" disabled={pending} onClick={onCancel} data-move="cancel">
               <Ban className="size-4" />
@@ -240,6 +282,11 @@ export function PurchaseDetail({
       </div>
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {notice ? (
+        <p role="status" data-notice className="rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
+          {notice}
+        </p>
+      ) : null}
 
       {/* Receiving panel */}
       {receiving && canReceive ? (
@@ -339,6 +386,12 @@ export function PurchaseDetail({
                 {obra.label}
               </Link>
             </dd>
+          </div>
+        ) : null}
+        {activity ? (
+          <div className="flex justify-between gap-3 border-b border-border/60 py-1" data-activity>
+            <dt className="text-muted-foreground">{t("activity")}</dt>
+            <dd className="min-w-0 truncate">{activity}</dd>
           </div>
         ) : null}
         {order.requests.length > 0 ? (

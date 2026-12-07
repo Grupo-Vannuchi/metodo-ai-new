@@ -370,8 +370,8 @@ chave é resolvida no servidor e passada por prop:
 - **"Criar obra"** aparece na oportunidade ganha para OWNER/ADMIN com a tela `obras`, e vira **"Abrir obra
   <código>"** quando a oportunidade já tem obra. A obra nova lê o `?opp=` só com a tela `crm`.
 
-Herança: a compra lançada no Financeiro leva a obra para o lançamento, e a próxima ocorrência de uma tarefa recorrente
-copia a obra. O assistente, as automações e o agente de WhatsApp não conhecem obra.
+Herança: a compra lançada no Financeiro leva a obra e a atividade para o lançamento, e a próxima ocorrência de uma
+tarefa recorrente copia a obra. O assistente, as automações e o agente de WhatsApp não conhecem obra nem atividade.
 
 **Aprovação de compra** ([src/app/actions/purchases.ts](../../src/app/actions/purchases.ts)). O rascunho é enviado
 (`PENDING_MANAGER`) por quem tem a tela `supplies`.
@@ -425,6 +425,33 @@ entra.
   vêm nas linhas (action `itemRecentPrices`, tela `supplies`).
 - **No Geral da obra**, "Solicitações de compra abertas": gravadas `OPEN` e com linha ainda a comprar (o filtro "A
   comprar"), só com a empresa tendo Suprimentos.
+
+**A atividade na compra e no lançamento** (etapa 4). O campo "Atividade" vem logo depois de "Obra", com a mesma
+regra: só com a tela `obras`; sem ela, o campo não aparece e a edição mantém a atividade.
+
+- **A lista** é a das atividades com datas da obra escolhida (action `obraActivityOptions`). Trocar a obra limpa a
+  atividade, e o servidor também limpa a atividade antiga quando a obra muda.
+- **A compra gerada de uma solicitação** herda a atividade dela e não troca. Lançar no Financeiro copia a obra e a
+  atividade. A folha, o assistente e as automações não gravam atividade.
+- **Cronograma:** atividade com compra (em qualquer status) ou lançamento não se apaga, não vira grupo, e a obra com
+  compra ou lançamento ligado a uma atividade não importa planilha (`has_costs`).
+
+**Encerrar com o recebido** (`closePartialPurchase`, tela `supplies`). Só na compra `PARTIAL`, que não se cancela
+mais (`PURCHASE_CANCELABLE_STATUSES` não tem `PARTIAL`). Com confirmação e motivo (3 a 1000), vira `RECEIVED` pelo
+que chegou:
+
+- a linha sem recebimento sai da compra, e a linha da solicitação fica livre de novo;
+- a recebida em parte fica com a quantidade recebida e o total recalculado; o total da compra é a soma;
+- o estoque não muda;
+- lançada no Financeiro, a despesa a pagar com o valor lançado é corrigida. Paga ou alterada lá, fica como está, com
+  aviso.
+
+Cancelar uma compra lançada avisa que a despesa continua no Financeiro.
+
+**A compra no Financeiro.** Apagar a despesa de uma compra devolve a compra a "não lançada" (o `deleteEntry` limpa o
+`financeEntryId` na mesma transação), e ela pode ser lançada de novo. **Todo caminho novo que apagar lançamento tem
+de limpar esse vínculo também.** Uma despesa feita à mão para uma compra ainda não lançada conta duas vezes no custo
+da obra (a compra e a despesa): a compra se lança pelo botão "Lançar no Financeiro".
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca

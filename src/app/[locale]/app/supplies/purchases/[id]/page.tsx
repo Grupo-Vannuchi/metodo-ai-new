@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { requireOrgContext } from "@/lib/tenant";
 import { getPurchaseOrder } from "@/lib/queries/purchases";
 import { obraLabel } from "@/lib/queries/obras";
+import { costActivityOptions } from "@/lib/queries/obra-activities";
 import { canUseScreen } from "@/lib/access";
 import { hasFeatureByModules } from "@/config/modules";
 import { PurchaseDetail } from "@/components/supplies/purchase-detail";
@@ -22,6 +24,7 @@ export default async function PurchaseDetailPage({
   const locale = resolveLocale(rawLocale);
   const ctx = await requireOrgContext(locale);
   await guardArea(ctx, "supplies", locale);
+  const tc = await getTranslations("common");
   const order = await getPurchaseOrder(ctx.organizationId, id);
   if (!order) notFound();
   // Only the approver sees Approve/Return (etapa 3 §3); the action decides again on the server.
@@ -34,12 +37,20 @@ export default async function PurchaseDetailPage({
   const canObras = canUseScreen(ctx, "obras");
   const obra =
     canObras && order.obraId ? { id: order.obraId, label: await obraLabel(ctx.organizationId, order.obraId) } : null;
+  // Etapa 4 §1: the activity's "1.2 Alvenaria", only with the Obras screen (as the obra).
+  const activity =
+    canObras && order.obraId && order.activityId
+      ? ((await costActivityOptions(ctx.organizationId, order.obraId, order.activityId, tc("removedRecord"))).find(
+          (o) => o.id === order.activityId,
+        )?.label ?? null)
+      : null;
 
   return (
     <div className="flex flex-col gap-6">
       <PurchaseDetail
-        order={canObras ? order : { ...order, obraId: null }}
+        order={canObras ? order : { ...order, obraId: null, activityId: null }}
         obra={obra?.label ? { id: obra.id, label: obra.label } : null}
+        activity={activity}
         hasFinance={hasFeatureByModules(ctx.modules, "finance")}
         approval={decision?.can ? { to: decision.to } : null}
       />

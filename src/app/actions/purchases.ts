@@ -13,6 +13,9 @@ import { transition } from "@/lib/status/transition";
 import { getApprovalPolicy, supplyMembers, type SupplyMember } from "@/lib/queries/purchase-approvals";
 import { nextPurchaseCode } from "@/lib/queries/purchases";
 import { carryRequestLinks } from "@/lib/supplies/purchase-request";
+import { resolveCostActivity } from "@/lib/queries/obra-activities";
+import { activityStep } from "@/lib/obras/cost-activity";
+import { closePartialPlan } from "@/lib/supplies/close-partial";
 import { approvalDecision, approversToNotify, type ApprovalPolicyRule } from "@/lib/supplies/approval";
 import {
   PURCHASE_CANCELABLE_STATUSES,
@@ -23,8 +26,18 @@ import {
 
 const money = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
-type PurchaseError = "unauthorized" | "invalid" | "unknown" | "state" | "nothing" | "conflict" | "forbidden";
-export type PurchaseResult = { ok: true; id: string } | { ok: false; error: PurchaseError };
+type PurchaseError =
+  | "unauthorized"
+  | "invalid"
+  | "unknown"
+  | "state"
+  | "nothing"
+  | "conflict"
+  | "forbidden"
+  | "activity";
+/** What the person must know after a move that worked (etapa 4 §5): the expense in Finance was left as it is. */
+export type PurchaseWarning = "entry_kept" | "entry_not_adjusted";
+export type PurchaseResult = { ok: true; id: string; warning?: PurchaseWarning } | { ok: false; error: PurchaseError };
 const fail = (error: PurchaseError): PurchaseResult => ({ ok: false, error });
 
 function revalidatePurchase(id: string) {
@@ -73,11 +86,12 @@ function lineRows(organizationId: string, input: PurchaseOrderInput, validItems:
 }
 
 /**
- * Whether the purchase form sent the obra field. The form sends `obraId` (always a string) only when it shows the
- * field; a screen without it does not send the key, and editing then keeps the obra (src/lib/queries/org-refs.ts).
+ * Whether the purchase form sent a field. The form sends `obraId` and `activityId` (always strings) only when it
+ * shows them (the Obras screen); a screen without them does not send the keys, and editing then keeps the stored
+ * values (src/lib/queries/org-refs.ts).
  */
-function sentObra(input: unknown): boolean {
-  return typeof input === "object" && input !== null && Object.hasOwn(input, "obraId");
+function sent(input: unknown, key: "obraId" | "activityId"): boolean {
+  return typeof input === "object" && input !== null && Object.hasOwn(input, key);
 }
 
 function orderTotal(rows: { total: number }[]) {
@@ -99,16 +113,23 @@ export async function createPurchaseOrder(input: unknown): Promise<PurchaseResul
       validItemIds(db, d.items.map((i) => i.itemId ?? "")),
     ]);
     const rows = lineRows(ctx.organizationId, d, validItems);
-    // The obra only with the Obras screen: without it, an obraId sent by hand counts as absent.
-    const obraId = canUseScreen(ctx, "obras") ? await ownRef(ctx.organizationId, "obra", d.obraId) : null;
+    // The obra and its activity only with the Obras screen: without it, ids sent by hand count as absent.
+    const canObras = canUseScreen(ctx, "obras");
+    const obraId = canObras ? await ownRef(ctx.organizationId, "obra", d.obraId) : null;
+    const wanted = canObras ? s(d.activityId) : null;
+    const step = activityStep({ obraId, activityId: wanted }, null);
+    if (step === "refuse") return fail("activity");
 
     // Etapa 3 (5b): the code is the highest of the Brasília year + 1, read under the company's code lock
     // (nextPurchaseCode, in this transaction), so two creations at once never pick the same number. The @@unique and
     // this loop stay as the second net; the retry is outside the transaction (a P2002 aborts it).
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const po = await db.$transaction(async (tx) =>
-          tx.purchaseOrder.create({
+        const po = await db.$transaction(async (tx) => {
+          // Etapa 4 §1: a new activity is checked under the obra's lock, taken BEFORE the code's (nextPurchaseCode).
+          const activityId = await resolveCostActivity(tx, ctx.organizationId, step, obraId, wanted);
+          if (activityId === false) return null;
+          return tx.purchaseOrder.create({
             data: {
               organizationId: ctx.organizationId,
               code: await nextPurchaseCode(tx, ctx.organizationId),
@@ -118,14 +139,16 @@ export async function createPurchaseOrder(input: unknown): Promise<PurchaseResul
               expectedAt: d.expectedAt ?? null,
               notes: s(d.notes),
               obraId,
+              activityId,
               total: orderTotal(rows),
               createdById: ctx.userId,
               // lineRows already carries the organizationId (a nested create gets no injection).
               items: { create: rows },
             },
             select: { id: true },
-          }),
-        );
+          });
+        });
+        if (!po) return fail("activity");
         revalidatePath("/app/supplies/purchases");
         return { ok: true, id: po.id };
       } catch (e) {
@@ -155,21 +178,29 @@ export async function updatePurchaseOrder(id: string, input: unknown, version: n
 
   try {
     const db = tenantDb(org);
-    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { status: true, obraId: true, version: true } });
+    const po = await db.purchaseOrder.findFirst({
+      where: { id },
+      select: { status: true, obraId: true, activityId: true, version: true },
+    });
     if (!po) return fail("unknown");
     if (po.status !== "DRAFT") return fail("state");
     if (po.version !== version) return fail("conflict");
     // Absent (or no Obras screen) keeps the obra; "" clears it; another id is checked against the company.
-    const obraId = await editedValue(org, "obra", canUseScreen(ctx, "obras") && sentObra(input), d.obraId, po.obraId);
-    // Etapa 3 (5b): a purchase with lines from a request keeps the request's obra (the obra's Compras tab and the cost
-    // per obra read it). Read before the transaction: outside "Gerar compra", which creates a new purchase, the links
-    // only ever go away, so a purchase without them now never gains one meanwhile.
-    if (obraId !== po.obraId) {
+    const canObras = canUseScreen(ctx, "obras");
+    const obraId = await editedValue(org, "obra", canObras && sent(input, "obraId"), d.obraId, po.obraId);
+    // Etapa 4 §1: absent (or no Obras screen) keeps the activity; "" clears it.
+    const wanted = canObras && sent(input, "activityId") ? s(d.activityId) : po.activityId;
+    // Etapa 3 (5b) and etapa 4 §1: a purchase with lines from a request keeps the request's obra and activity (the
+    // obra's Compras tab and the cost read them). Read before the transaction: outside "Gerar compra", which creates a
+    // new purchase, the links only ever go away, so a purchase without them now never gains one meanwhile.
+    if (obraId !== po.obraId || wanted !== po.activityId) {
       const linked = await db.purchaseOrderItem.count({
         where: { purchaseOrderId: id, organizationId: org, requestItemId: { not: null } },
       });
       if (linked > 0) return fail("invalid");
     }
+    const step = activityStep({ obraId, activityId: wanted }, po);
+    if (step === "refuse") return fail("activity");
 
     const [supplierId, warehouseId, validItems] = await Promise.all([
       validSupplier(db, d.supplierId),
@@ -178,7 +209,10 @@ export async function updatePurchaseOrder(id: string, input: unknown, version: n
     ]);
     const rows = lineRows(org, d, validItems);
 
-    const done = await db.$transaction(async (tx) => {
+    const done = await db.$transaction(async (tx): Promise<"ok" | "conflict" | "activity"> => {
+      // Etapa 4 §1: the obra's lock (only for a new activity) before the purchase's row (the update below).
+      const activityId = await resolveCostActivity(tx, org, step, obraId, wanted);
+      if (activityId === false) return "activity";
       const head = await tx.purchaseOrder.updateMany({
         where: { id, organizationId: org, status: "DRAFT", version },
         data: {
@@ -187,11 +221,12 @@ export async function updatePurchaseOrder(id: string, input: unknown, version: n
           expectedAt: d.expectedAt ?? null,
           notes: s(d.notes),
           obraId,
+          activityId,
           total: orderTotal(rows),
           version: { increment: 1 },
         },
       });
-      if (head.count === 0) return false;
+      if (head.count === 0) return "conflict";
       // Etapa 3 §2: the request links survive the edit. The old lines of THIS purchase, read here (after the
       // conditional update, so no other edit runs in between); each incoming line keeps the link of the old line with
       // its own id. A new line, or an id of another purchase, gets none: never a link from the client.
@@ -204,9 +239,9 @@ export async function updatePurchaseOrder(id: string, input: unknown, version: n
       await tx.purchaseOrderItem.createMany({
         data: rows.map((r, i) => ({ ...r, purchaseOrderId: id, requestItemId: links[i] })),
       });
-      return true;
+      return "ok";
     });
-    if (!done) return fail("conflict");
+    if (done !== "ok") return fail(done);
     revalidatePurchase(id);
     return { ok: true, id };
   } catch (e) {
@@ -294,6 +329,7 @@ async function move(id: string, m: PurchaseMove, version: number, note: unknown 
         version: true,
         total: true,
         code: true,
+        financeEntryId: true,
         _count: { select: { items: { where: { organizationId: org } } } },
       },
     });
@@ -371,7 +407,8 @@ async function move(id: string, m: PurchaseMove, version: number, note: unknown 
       members,
     });
     revalidatePurchase(id);
-    return { ok: true, id };
+    // Etapa 4 §5: a posted purchase canceled leaves its expense in Finance, where it still counts: the person is told.
+    return m === "cancel" && po.financeEntryId ? { ok: true, id, warning: "entry_kept" } : { ok: true, id };
   } catch (e) {
     console.error(`[purchases] ${m} failed`, e);
     return fail("unknown");
@@ -517,6 +554,101 @@ export async function receivePurchaseOrder(id: string, input: unknown, version: 
 }
 
 /**
+ * "Encerrar com o recebido" (etapa 4 §5): a PARTIAL purchase becomes RECEIVED with what arrived, by the supplies
+ * screen, with a reason (3 to 1000) and the version the person saw. One transaction:
+ * - the total and the lines are read first. Every change to them (receive, close) moves the version before it
+ *   commits, so when the transition below takes the version given, they are still the ones of that version;
+ * - transition() PARTIAL → RECEIVED, with the reason and, in the snapshot, the lines as they were;
+ * - closePartialPlan: the lines with nothing received are deleted (their request lines are free again: the link lives
+ *   on the purchase line), the ones received in part keep the quantity received, and the total is the sum;
+ * - posted: the entry, read after the transition (the purchase's row is held), is corrected only while it is PENDING
+ *   with the amount the purchase posted (the old total). Paid, or changed in Finance, it stays, with a warning: what is
+ *   in Finance rules (§2). The purchase's row before the entry's, as posting and deleting the entry (guide 03).
+ * Stock does not change: what arrived came in when received. No notice, as canceling.
+ */
+export async function closePartialPurchase(id: string, version: number, reason: unknown): Promise<PurchaseResult> {
+  const ctx = await getOrgContext();
+  if (!ctx || !canUseScreen(ctx, "supplies")) return fail("unauthorized");
+  const note = typeof reason === "string" ? reason.trim() : "";
+  if (!Number.isInteger(version) || note.length < 3 || note.length > 1000) return fail("invalid");
+  const org = ctx.organizationId;
+  const db = tenantDb(org);
+
+  try {
+    const po = await db.purchaseOrder.findFirst({ where: { id }, select: { status: true, version: true } });
+    if (!po) return fail("unknown");
+    if (po.status !== "PARTIAL") return fail("state");
+    if (po.version !== version) return fail("conflict");
+
+    const out = await db.$transaction(async (tx): Promise<PurchaseResult> => {
+      const head = await tx.purchaseOrder.findFirst({ where: { id, organizationId: org }, select: { total: true } });
+      if (!head) return fail("conflict");
+      const lines = await tx.purchaseOrderItem.findMany({
+        where: { purchaseOrderId: id, organizationId: org },
+        orderBy: { order: "asc" },
+        select: { id: true, quantity: true, receivedQty: true, unitPrice: true, total: true },
+      });
+      const before = lines.map((l) => ({
+        id: l.id,
+        quantity: Number(l.quantity),
+        receivedQty: Number(l.receivedQty),
+        unitPrice: Number(l.unitPrice),
+        total: Number(l.total),
+      }));
+      const plan = closePartialPlan(before);
+      if (!plan) return fail("state");
+      const moved = await transition(tx, {
+        organizationId: org,
+        entity: "PurchaseOrder",
+        id,
+        from: "PARTIAL",
+        to: "RECEIVED",
+        userId: ctx.userId,
+        note,
+        version,
+        snapshot: {
+          lines: before.map((l) => ({ id: l.id, quantity: l.quantity, receivedQty: l.receivedQty, unitPrice: l.unitPrice })),
+        },
+        data: { total: plan.total, receivedAt: new Date() },
+      });
+      if (!moved) return fail("conflict");
+      if (plan.drop.length > 0) {
+        await tx.purchaseOrderItem.deleteMany({
+          where: { id: { in: plan.drop }, purchaseOrderId: id, organizationId: org },
+        });
+      }
+      for (const l of plan.shrink) {
+        await tx.purchaseOrderItem.updateMany({
+          where: { id: l.id, purchaseOrderId: id, organizationId: org },
+          data: { quantity: l.quantity, total: l.total },
+        });
+      }
+      const posted = await tx.purchaseOrder.findFirst({
+        where: { id, organizationId: org },
+        select: { financeEntryId: true },
+      });
+      if (!posted?.financeEntryId) return { ok: true, id };
+      // A new total of 0 (only lines at 0 arrived) never turns the expense into 0: it stays, with the warning.
+      const fixed =
+        plan.total > 0
+          ? await tx.financeEntry.updateMany({
+              where: { id: posted.financeEntryId, organizationId: org, status: "PENDING", amount: head.total },
+              data: { amount: plan.total },
+            })
+          : { count: 0 };
+      return fixed.count > 0 ? { ok: true, id } : { ok: true, id, warning: "entry_not_adjusted" };
+    });
+    if (!out.ok) return out;
+    revalidatePurchase(id);
+    revalidatePath("/app/finance/entries");
+    return out;
+  } catch (e) {
+    console.error("closePartialPurchase failed", e);
+    return fail("unknown");
+  }
+}
+
+/**
  * Post the order to the finance ledger as a payable (EXPENSE / PENDING), once. Raw prisma with the company explicit
  * (it crosses into Finance). The transaction starts by taking the purchase only if it still has the version seen, no
  * entry yet and a postable status (and adds 1), so two clicks never create two entries (etapa 3 §3, ajuste 2).
@@ -539,6 +671,7 @@ export async function postPurchaseToFinance(id: string, version: number): Promis
         expectedAt: true,
         financeEntryId: true,
         obraId: true,
+        activityId: true,
         version: true,
       },
     });
@@ -578,6 +711,8 @@ export async function postPurchaseToFinance(id: string, version: number): Promis
           purchaseOrderId: po.id,
           // The expense belongs to the purchase's obra (checked when the purchase was saved).
           obraId: po.obraId,
+          // And its activity (etapa 4 §1): checked when the purchase was saved, or the request's.
+          activityId: po.activityId,
           createdById: ctx.userId,
         },
         select: { id: true },

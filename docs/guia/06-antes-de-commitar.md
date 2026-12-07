@@ -388,9 +388,14 @@ unidade, a validação (quantidade com vírgula e até 3 casas, de 1 a 50 linhas
 maior do ano + 1 (o número apagado não volta), que vale para obra, solicitação e compra. Do histórico de preços
 ([src/lib/supplies/price-history.ts](../../src/lib/supplies/price-history.ts)): os status que entram, o filtro (o
 item, o preço acima de 0, a empresa na linha e na compra, o período em dias de Brasília com o último dia incluído, o
-fornecedor), a ordem (a aprovação mais recente primeiro), o período da tela e o resumo.
+fornecedor), a ordem (a aprovação mais recente primeiro), o período da tela e o resumo. Do custo da obra (etapa 4):
+as compras que se cancelam (as abertas menos `PARTIAL`), o encerrar com o recebido
+([src/lib/supplies/close-partial.ts](../../src/lib/supplies/close-partial.ts)): as linhas que saem, as que ficam e o
+total em centavos, e o que a gravação faz com a atividade da compra e do lançamento (`activityStep`, em
+[src/lib/obras/cost-activity.ts](../../src/lib/obras/cost-activity.ts)).
 Rode sempre que mexer em `src/lib/obras/`, `src/lib/supplies/approval.ts`, `src/lib/supplies/purchase-status.ts`,
-`src/lib/supplies/purchase-request.ts`, `src/lib/supplies/price-history.ts`, `src/lib/validations/purchase-approval.ts`,
+`src/lib/supplies/purchase-request.ts`, `src/lib/supplies/price-history.ts`, `src/lib/supplies/close-partial.ts`,
+`src/lib/validations/purchase-approval.ts`,
 `src/lib/validations/purchase-request.ts`, `src/lib/validations/occurrence.ts`, `src/lib/validations/obra.ts`,
 `src/lib/validations/rdo.ts`, `src/lib/validations/obra-activity.ts` ou no registro de módulos. Roda também no CI.
 

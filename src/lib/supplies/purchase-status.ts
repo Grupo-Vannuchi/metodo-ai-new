@@ -30,8 +30,18 @@ export const PURCHASE_OPEN_STATUSES: PurchaseStatusKey[] = [
 export const PURCHASE_RECEIVABLE_STATUSES: PurchaseStatusKey[] = ["APPROVED", "ORDERED", "PARTIAL"];
 /** Posting to Finance: approved onward, received included. */
 export const PURCHASE_POSTABLE_STATUSES: PurchaseStatusKey[] = ["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"];
-/** Canceling: any open purchase, a pending one too. */
-export const PURCHASE_CANCELABLE_STATUSES: PurchaseStatusKey[] = PURCHASE_OPEN_STATUSES;
+/**
+ * Canceling (etapa 4 §5): an open purchase that received nothing, a pending one too. PARTIAL is out: part of it
+ * arrived, so it is closed with what arrived ("Encerrar com o recebido") instead of being canceled. Its own list on
+ * purpose, apart from the open ones.
+ */
+export const PURCHASE_CANCELABLE_STATUSES: PurchaseStatusKey[] = [
+  "DRAFT",
+  "PENDING_MANAGER",
+  "PENDING_DIRECTOR",
+  "APPROVED",
+  "ORDERED",
+];
 /**
  * Prices paid (etapa 3 §4): approved onward, received included. A draft, a pending or a canceled purchase never
  * counts: a price that was not approved is not a price paid. The same list as posting, kept apart on purpose (each
