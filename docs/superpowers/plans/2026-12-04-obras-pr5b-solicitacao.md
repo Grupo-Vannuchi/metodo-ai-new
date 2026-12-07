@@ -1,9 +1,5 @@
 # Obras, etapa 3, PR 5b: solicitação de compra (plano de implementação)
 
-> **RASCUNHO, não revisado.** Salvo em 04/12/2026, no meio da escrita, a pedido do Eduardo. As Tasks 1 a 6 estão
-> escritas. As Tasks 7 e 8 e a lista de decisões para o auditor ainda estão só em notas, na seção "Falta escrever"
-> no fim. Nenhum código antes do parecer do auditor.
-
 > **Para quem executa:** SUB-SKILL OBRIGATÓRIA: superpowers:executing-plans (execução inline nesta sessão, combinada
 > com o Eduardo). Os passos usam caixas (`- [ ]`) para o acompanhamento.
 
@@ -29,7 +25,8 @@ pedida e a linha comprada vale até o fim: sobrevive à edição da compra e vol
 scripts.
 
 **Spec:** [docs/superpowers/specs/2026-12-04-obras-etapa-3-design.md](../specs/2026-12-04-obras-etapa-3-design.md)
-(commits `31acdb5` e `de38013`). Este plano cobre só o **PR 5b** da §6. O 5a está no ar desde 04/12 (#339).
+(commits `31acdb5` e `de38013`). Este plano cobre só o **PR 5b** da §6. O 5a está no ar desde 04/12 (#339). As
+decisões que a spec não fixa estão no fim, em "Decisões fora da spec, para o auditor".
 
 ## Global Constraints
 
@@ -129,7 +126,8 @@ Obras e Suprimentos:
 - `src/lib/queries/purchase-approvals.ts`: `membersWithScreen` (o `supplyMembers` vira atalho dele).
 - `src/app/[locale]/app/obras/[id]/page.tsx`: aba Compras.
 - `src/components/obras/status-style.ts`: cores da situação.
-- `src/components/supplies/supplies-nav.tsx`: subaba Solicitações.
+- `src/app/[locale]/app/supplies/layout.tsx`: diz ao menu se a empresa tem o módulo Obras.
+- `src/components/supplies/supplies-nav.tsx`: subaba Solicitações (só com o módulo Obras).
 - `src/components/app/notification-bell.tsx`: 4 tipos novos.
 
 i18n, checagens e docs:
@@ -2816,120 +2814,1220 @@ Run: `npm run typecheck` (depois da Task 7, que cria o `request-summary.tsx`) �
 Run: `npm run check:page-guards` → as duas páginas novas aparecem com `guardArea`.
 
 ---
-## Falta escrever (notas do rascunho)
+### Task 7: Telas do lado Suprimentos, menu, sino e textos
 
-Esta seção não é plano de execução. Guarda o desenho já fechado das partes que faltam, para a escrita seguir na
-próxima sessão sem refazer o raciocínio.
+**Arquivos:**
+- Criar: `src/components/supplies/request-summary.tsx`
+- Criar: `src/components/supplies/request-supply-panel.tsx`
+- Criar: `src/components/supplies/requests-list.tsx`
+- Criar: `src/app/[locale]/app/supplies/requests/page.tsx`
+- Criar: `src/app/[locale]/app/supplies/requests/[id]/page.tsx`
+- Alterar: `src/app/[locale]/app/supplies/layout.tsx` (a prop da subaba)
+- Alterar: `src/components/supplies/supplies-nav.tsx` (rotas e subaba)
+- Alterar: `src/components/app/notification-bell.tsx` (ícones e tipos)
+- Alterar: `src/messages/pt.json`, `src/messages/en.json`
 
-### Task 7 (a escrever): telas do lado Suprimentos, sino e i18n
+**Interfaces:**
+- Consome: `getPurchaseRequest`, `listPurchaseRequests`, `requestObraOptions`, `requestSupplierOptions`, os tipos
+  `PurchaseRequestDetail`, `RequestHistoryRow`, `RequestLineDetail`, `RequestPage` (Task 3); `generatePurchaseOrder`,
+  `refusePurchaseRequest`, `closePurchaseRequest` (Task 3); `requestAllows`, `REQUEST_FILTERS`, `RequestFilter`
+  (Task 2); `REQUEST_SITUATION_STYLE` (Task 6).
+- Produz: `RequestSummary({ request, showLines, purchaseLinks })` e `RequestHistory({ history })` (a Task 6 usa os
+  dois); `RequestSupplyPanel`; `RequestsList`; `SuppliesNav({ showRequests })`; todas as chaves de
+  `supplies.requests`, mais `supplies.nav.requests`, `obras.tabs.compras` e os 4 `notifications.kind.PURCHASE_REQUEST_*`.
 
-- `src/components/supplies/request-summary.tsx` (servidor):
-  - `RequestSummary({ request, showLines, purchaseLinks })`: a pill da situação, `boughtOf`, o título, os fatos
-    (autor, obra, atividade, `neededBy`), as observações e as linhas com `data-bought`. Linha comprada mostra
-    "Na OC {code}", com link só se `purchaseLinks`.
-  - `RequestHistory({ history })`: a lista de mudanças de situação com quem, quando e o motivo.
-- `src/components/supplies/request-supply-panel.tsx` (cliente):
-  - checkbox nas linhas livres quando `generate` é permitido;
-  - select do fornecedor;
-  - "Gerar compra" → push para `/app/supplies/purchases/${id}/edit`;
-  - Recusar e Encerrar com prompt de motivo → `notify("statusChanged")`;
-  - erros: `invalid` vira `generateInvalid` ou `reasonInvalid`.
-- `src/components/supplies/requests-list.tsx` (servidor):
-  - chips de filtro como Links (`?filtro=&obra=&pagina=`);
-  - filtro de obra num form GET (só com `withObra`);
-  - linhas com `data-obra` só quando há obra;
-  - paginação anterior/próxima e `pageOf`.
-- Páginas:
-  - `src/app/[locale]/app/supplies/requests/page.tsx`: `guardArea` supplies; `withObra = canUseScreen(ctx, "obras")`;
-    o filtro padrão é PENDING; página; a obra só com `withObra`.
-  - `src/app/[locale]/app/supplies/requests/[id]/page.tsx`: `guardArea`; `getPurchaseRequest(withObra = canUseScreen
-    obras)`; `requestAllows`; fornecedores só se `generate`; Link `backToList`; `RequestSummary(showLines false,
-    purchaseLinks)`; o painel; o histórico.
-- `supplies-nav`: `/app/supplies/requests` em `SECTION_ROOTS` e em `PURCHASE_PATHS`; a subaba `nav.requests` entre
-  orders e approvals.
-- Sino (`notification-bell.tsx`): `ClipboardList`, `Ban` e `Archive` nos imports; os 4 tipos em `ICONS` (NEW
-  ClipboardList, FULFILLED CheckCircle2, REFUSED Ban, CLOSED Archive) e em `ASSIGN_TYPES`.
-- i18n, namespace `supplies.requests` (o `add-i18n-obj.js` só aceita objetos planos: `situation`, `status`, `filter`,
-  `history` e `errors` vão como entradas separadas). Chaves:
-  - requestsTitle, new, newTitle, closedHint, empty, purchasesTitle, purchasesEmpty, expected;
-  - `situation.{OPEN, IN_PURCHASE, FULFILLED, REFUSED, CLOSED, CANCELED}`, `status.{OPEN, REFUSED, CLOSED, CANCELED}`;
-  - boughtOf ("{bought} de {total} linhas compradas"), neededByShort, by;
-  - title, activity, noActivity, neededBy, notes, lines, lineDescription, quantity, unit, unitHint, removeLine,
-    addLine, noPriceHint;
-  - save, create, back, cancel, cancelConfirm, author, obra;
-  - inPurchase ("Na OC {code}"), markLine, supplier, noSupplier;
-  - generate (plural), refuse, close, reason;
-  - listTitle, listSubtitle;
-  - `filter.{PENDING ("A comprar"), FULFILLED, REFUSED, CLOSED, CANCELED, ALL}`;
-  - obraFilter, allObras, apply, listEmpty, pagesLabel, prev, next, pageOf, backToList;
-  - `history.{title, line, reason}`;
-  - `errors.{unauthorized, forbidden, invalid, not_found, closed, activity, state, conflict, unknown, titleRequired,
-    noLines, reasonInvalid, generateInvalid}`.
-  - Fora do namespace: `supplies.nav.requests`, `obras.tabs.compras` ("Compras"/"Purchases") e
-    `notifications.kind.PURCHASE_REQUEST_{NEW, FULFILLED, REFUSED, CLOSED}`. Em pt: "{actor} fez uma solicitação de
-    compra"; "{actor} gerou a compra que atende sua solicitação"; "{actor} recusou sua solicitação de compra: {name}";
-    "{actor} encerrou sua solicitação de compra: {name}". Em en, os equivalentes.
-- Passo final: `cinco.sh` + `check:obras` + `check:page-guards`; commit "[Obras] - Telas da solicitação de compra".
+- [ ] **Passo 1: `src/components/supplies/request-summary.tsx`**
 
-### Task 8 (a escrever): e2e, mutações e documentação
+```tsx
+import { getLocale, getTranslations } from "next-intl/server";
+import type { PurchaseRequestStatus } from "@prisma/client";
+import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
+import { OBRA_TZ, formatDay } from "@/lib/obras/dates";
+import { REQUEST_SITUATION_STYLE } from "@/components/obras/status-style";
+import type { PurchaseRequestDetail, RequestHistoryRow } from "@/lib/queries/purchase-requests";
 
-- Dados do e2e: a empresa A com dono, admin, enc, enc2, comp e comp2; as obras A1 (atividades G/X, Y, U e W com
-  avanço), A2 (Z) e A3 (DONE); o fornecedor S1. A empresa B tem obras e supplies; a C tem só obras.
-- Os 18 casos:
-  1. criação, códigos 0001/0002 e aviso NEW para 4 pessoas;
-  2. atividade (grupo, sem datas, de outra obra, de outra empresa e inexistente dão `activity`; X passa), `neededBy`,
-     51 linhas e obra DONE (`closed`);
-  3. o encarregado não vê o total (sem `data-purchase-total` e sem o valor);
-  4. permissões;
-  5. versão e `neededBy` antigo;
-  6. gerar compra: `obraId`, preço 0, `requestItemId`, descrição com unidade, situações, `conflict` e aviso FULFILLED;
-  7. corrida gerar × gerar, 5 rodadas;
-  8. vínculo na edição da compra: manter, remover, id forjado e `requestItemId` forjado;
-  9. cancelar ou apagar a compra devolve as linhas;
-  10. corrida cancelar × gerar, e cancelar com linha comprada dá `state`;
-  11. recusar;
-  12. encerrar;
-  13. cronograma: delete, filho novo e mover para dentro dão `has_requests`; importar na obra A2 dá `has_requests`; W
-      com avanço e solicitação dá `has_progress`; solicitação cancelada ainda bloqueia;
-  14. lista, filtros, paginação (55 viram 50 + 5), filtro de obra e comprador sem a tela de obras;
-  15. detalhe sem obra e atividade para o comprador;
-  16. isolamento com a B;
-  17. empresa C sem Suprimentos;
-  18. o detalhe da compra mostra o link "SC".
-- Mutações (cerca de 24): situação, close e `requestAllows` em edit/cancel/refuse; `carryRequestLinks` sem o `used` e
-  pelo índice; validação das 3 casas; gerar com `obraId` null, sem o filtro de livres (deve NÃO cair, porque o
-  unique segura), sem `requestAllows` e sem a trava (janela estreita, registrar como saiu); autor no update; aceitar
-  grupo; sem a conferência da atividade; aviso sem tirar quem agiu; cancel da compra sem zerar o vínculo; edição sem
-  `carryRequestLinks`; `has_requests` sem o delete, sem o import e com a ordem trocada; `withTotal` ignorado;
-  `withObra` ignorado; PENDING com `none`; aba sem `hasModule`; cancel sem o autor.
-- Documentação: guia 03 (models, travas, a exceção da FK, `boughtLineIds`); guia 04 (parágrafo "Solicitação de
-  compra"); guia 06 (cobertura do `check:obras`); README §7 e §8 (bloco da migration, com a conferência de repetidos
-  e o aviso de que sem ela Suprimentos quebra); README linha 29 e os taglines de `modules.ts` (Suprimentos: "Estoque,
-  solicitações e compras com aprovação por valor, patrimônio, manutenção e equipamentos de clientes."; Obras:
-  "...ocorrências, solicitações de compra e ligação com tarefas, financeiro e compras."); a contagem de chaves do
-  CLAUDE.md.
-- Fim: PR em rascunho e envio ao auditor.
+/**
+ * A request, read-only (etapa 3 §1–§2): its situation, who asked and when, the obra and the activity (only when the
+ * page brought them: the Obras screen), the date it is needed by and, with `showLines`, each line with the purchase it
+ * went to. A purchase links only with `purchaseLinks` (the Suprimentos screen): the others could not open it.
+ */
+export async function RequestSummary({
+  request,
+  showLines,
+  purchaseLinks,
+}: {
+  request: PurchaseRequestDetail;
+  showLines: boolean;
+  purchaseLinks: boolean;
+}) {
+  const t = await getTranslations("supplies.requests");
+  const locale = await getLocale();
+  const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
+  const df = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: OBRA_TZ });
+  const showBought = request.situation === "IN_PURCHASE" || request.situation === "CLOSED";
+  const fact = "flex flex-col gap-0.5";
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4" data-section="request">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span
+          className={cn("rounded-full px-2 py-0.5 font-medium", REQUEST_SITUATION_STYLE[request.situation])}
+          data-situation={request.situation}
+        >
+          {t(`situation.${request.situation}`)}
+        </span>
+        {showBought ? (
+          <span className="text-muted-foreground">
+            {t("boughtOf", { bought: request.bought, total: request.total })}
+          </span>
+        ) : null}
+      </div>
+      <h2 className="text-lg font-semibold">{request.title}</h2>
+      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <div className={fact}>
+          <dt className="text-xs text-muted-foreground">{t("author")}</dt>
+          <dd>
+            {request.createdByName ?? "—"} · {df.format(request.createdAt)}
+          </dd>
+        </div>
+        {request.obraLabel ? (
+          <div className={fact} data-fact="obra">
+            <dt className="text-xs text-muted-foreground">{t("obra")}</dt>
+            <dd>{request.obraLabel}</dd>
+          </div>
+        ) : null}
+        {request.activityLabel ? (
+          <div className={fact} data-fact="activity">
+            <dt className="text-xs text-muted-foreground">{t("activity")}</dt>
+            <dd>{request.activityLabel}</dd>
+          </div>
+        ) : null}
+        {request.neededBy ? (
+          <div className={fact}>
+            <dt className="text-xs text-muted-foreground">{t("neededBy")}</dt>
+            <dd>{formatDay(request.neededBy)}</dd>
+          </div>
+        ) : null}
+      </dl>
+      {request.notes ? (
+        <div className={fact}>
+          <p className="text-xs text-muted-foreground">{t("notes")}</p>
+          <p className="whitespace-pre-wrap text-sm">{request.notes}</p>
+        </div>
+      ) : null}
+      {showLines ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-muted-foreground">{t("lines")}</p>
+          <ul className="flex flex-col gap-1">
+            {request.items.map((l) => (
+              <li
+                key={l.id}
+                className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"
+                data-bought={l.purchase ? "true" : "false"}
+              >
+                <span>
+                  {l.description}{" "}
+                  <span className="tabular-nums text-muted-foreground">
+                    {nf.format(l.quantity)}
+                    {l.unit ? ` ${l.unit}` : ""}
+                  </span>
+                </span>
+                {l.purchase ? (
+                  purchaseLinks ? (
+                    <Link href={`/app/supplies/purchases/${l.purchase.id}`} className="text-xs text-brand hover:underline">
+                      {t("inPurchase", { code: l.purchase.code ?? "—" })}
+                    </Link>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      {t("inPurchase", { code: l.purchase.code ?? "—" })}
+                    </span>
+                  )
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
-### Decisões fora da spec, para o auditor (a revisar na escrita)
+/** Who moved the request and why (refused and closed carry the reason). Nothing when there is no line yet. */
+export async function RequestHistory({ history }: { history: RequestHistoryRow[] }) {
+  if (history.length === 0) return null;
+  const t = await getTranslations("supplies.requests");
+  const locale = await getLocale();
+  const df = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short", timeZone: OBRA_TZ });
+  const status = (s: string | null) => (s ? t(`status.${s as PurchaseRequestStatus}`) : "—");
+  return (
+    <section className="flex flex-col gap-2" data-section="history">
+      <h2 className="text-base font-semibold">{t("history.title")}</h2>
+      <ul className="flex flex-col gap-2 text-sm">
+        {history.map((h) => (
+          <li key={h.id} className="flex flex-col">
+            <span>
+              {t("history.line", {
+                when: df.format(h.createdAt),
+                from: status(h.from),
+                to: status(h.to),
+                name: h.userName ?? "—",
+              })}
+            </span>
+            {h.note ? <span className="text-xs text-muted-foreground">{t("history.reason", { note: h.note })}</span> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+```
 
-1. Rotas em inglês, `/app/obras/[id]/requests/new` e `/app/obras/[id]/requests/[requestId]`, no lugar de
-   `solicitacoes/nova` da spec.
-2. Criar e editar só com a obra aberta; cancelar pode com a obra fechada; o lado Suprimentos não olha a situação da
-   obra.
-3. Cancelar só pelo lado Obras.
-4. Erro próprio `activity`.
-5. A unidade vai para a descrição da linha de compra.
-6. "Gerar compra" não muda a versão da solicitação.
-7. O código da compra fica como o auditor pediu: `nextYearCode` (maior número do ano + 1, no padrão do
-   `nextObraCode`), `@@unique([organizationId, code])`, laço de 3 tentativas, ano de Brasília, conferência de
-   repetidos em produção (só contagens) antes do índice e renumeração só se houver repetido. Motivos: apagar um
-   rascunho repetia número, e o ano era o do UTC.
-8. O ícone "locked" do cronograma não muda.
-9. FULFILLED é avisado só na geração.
-10. Aviso ao autor só se ele tem a tela de obras e a empresa tem o módulo.
-11. A lista abre em "A comprar".
-12. Prefixo "SC".
-13. `membersWithScreen` (o `supplyMembers` vira atalho).
-14. As linhas da solicitação são trocadas inteiras na edição.
-15. A aba mostra até 200, sem paginação.
-16. A quantidade aceita vírgula.
+- [ ] **Passo 2: `src/components/supplies/request-supply-panel.tsx`**
+
+```tsx
+"use client";
+
+import { useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Archive, Ban, ShoppingCart } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/field";
+import { Link, useRouter } from "@/i18n/navigation";
+import { useNotify } from "@/components/ui/toast";
+import { usePrompt } from "@/components/ui/prompt";
+import { closePurchaseRequest, generatePurchaseOrder, refusePurchaseRequest } from "@/app/actions/purchase-requests";
+import type { RequestLineDetail } from "@/lib/queries/purchase-requests";
+
+const selectClass =
+  "h-10 w-full rounded-lg border border-border bg-card px-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11";
+
+/**
+ * What Suprimentos does with a request (etapa 3 §2): mark free lines and generate a purchase (a DRAFT at price 0: its
+ * edit form opens next, for the prices), refuse it (nothing bought yet) or close it (part bought), both with a reason.
+ * The page passes only what `requestAllows` lets through; the action decides again under the request's lock.
+ */
+export function RequestSupplyPanel({
+  requestId,
+  version,
+  items,
+  suppliers,
+  canGenerate,
+  canRefuse,
+  canClose,
+}: {
+  requestId: string;
+  version: number;
+  items: RequestLineDetail[];
+  suppliers: { id: string; name: string }[];
+  canGenerate: boolean;
+  canRefuse: boolean;
+  canClose: boolean;
+}) {
+  const t = useTranslations("supplies.requests");
+  const locale = useLocale();
+  const router = useRouter();
+  const notify = useNotify();
+  const prompt = usePrompt();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const free = items.filter((l) => !l.purchase);
+  const [marked, setMarked] = useState<Set<string>>(() => new Set(canGenerate ? free.map((l) => l.id) : []));
+  const [supplierId, setSupplierId] = useState("");
+  const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
+  const chosen = free.filter((l) => marked.has(l.id)).map((l) => l.id);
+
+  const toggle = (id: string) =>
+    setMarked((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
+  function onGenerate() {
+    setError(null);
+    if (chosen.length === 0) {
+      setError(t("errors.generateInvalid"));
+      return;
+    }
+    start(async () => {
+      const res = await generatePurchaseOrder(requestId, { lineIds: chosen, supplierId });
+      if (res.ok) router.push(`/app/supplies/purchases/${res.id}/edit`);
+      else setError(res.error === "invalid" ? t("errors.generateInvalid") : t(`errors.${res.error}`));
+    });
+  }
+
+  async function onReason(kind: "refuse" | "close") {
+    const note = await prompt({ title: t(kind), label: t("reason"), confirmLabel: t(kind) });
+    if (note === null) return;
+    const reason = note.trim();
+    if (reason.length < 3 || reason.length > 1000) {
+      setError(t("errors.reasonInvalid"));
+      return;
+    }
+    setError(null);
+    start(async () => {
+      const res =
+        kind === "refuse"
+          ? await refusePurchaseRequest(requestId, version, reason)
+          : await closePurchaseRequest(requestId, version, reason);
+      if (res.ok) {
+        notify("statusChanged");
+        router.refresh();
+      } else setError(res.error === "invalid" ? t("errors.reasonInvalid") : t(`errors.${res.error}`));
+    });
+  }
+
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4" data-section="supply">
+      <p className="text-xs text-muted-foreground">{t("lines")}</p>
+      <ul className="flex flex-col gap-1">
+        {items.map((l) => {
+          const canMark = canGenerate && !l.purchase;
+          return (
+            <li
+              key={l.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-sm"
+              data-bought={l.purchase ? "true" : "false"}
+            >
+              <label className="flex items-center gap-2 max-md:min-h-11">
+                {canMark ? (
+                  <input
+                    type="checkbox"
+                    checked={marked.has(l.id)}
+                    onChange={() => toggle(l.id)}
+                    className="size-4 accent-brand"
+                  />
+                ) : null}
+                <span>
+                  {l.description}{" "}
+                  <span className="tabular-nums text-muted-foreground">
+                    {nf.format(l.quantity)}
+                    {l.unit ? ` ${l.unit}` : ""}
+                  </span>
+                </span>
+              </label>
+              {l.purchase ? (
+                <Link href={`/app/supplies/purchases/${l.purchase.id}`} className="text-xs text-brand hover:underline">
+                  {t("inPurchase", { code: l.purchase.code ?? "—" })}
+                </Link>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      {canGenerate ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-56">
+            <Label htmlFor="req-supplier">{t("supplier")}</Label>
+            <select
+              id="req-supplier"
+              className={selectClass}
+              value={supplierId}
+              onChange={(e) => setSupplierId(e.target.value)}
+            >
+              <option value="">{t("noSupplier")}</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Button type="button" onClick={onGenerate} disabled={pending || chosen.length === 0} data-move="generate">
+            <ShoppingCart className="size-4" />
+            {t("generate", { count: chosen.length })}
+          </Button>
+        </div>
+      ) : null}
+
+      {canRefuse || canClose ? (
+        <div className="flex flex-wrap gap-2">
+          {canRefuse ? (
+            <Button type="button" variant="outline" onClick={() => onReason("refuse")} disabled={pending} data-move="refuse">
+              <Ban className="size-4" />
+              {t("refuse")}
+            </Button>
+          ) : null}
+          {canClose ? (
+            <Button type="button" variant="outline" onClick={() => onReason("close")} disabled={pending} data-move="close">
+              <Archive className="size-4" />
+              {t("close")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="text-sm text-red-500">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+```
+
+- [ ] **Passo 3: `src/components/supplies/requests-list.tsx`**
+
+```tsx
+import { getTranslations } from "next-intl/server";
+import { buttonVariants } from "@/components/ui/button";
+import { Link } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
+import { formatDay } from "@/lib/obras/dates";
+import { REQUEST_SITUATION_STYLE } from "@/components/obras/status-style";
+import { REQUEST_FILTERS, type RequestFilter } from "@/lib/supplies/purchase-request";
+import type { RequestPage } from "@/lib/queries/purchase-requests";
+
+const selectClass =
+  "h-10 rounded-lg border border-border bg-card px-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11";
+const createdOn = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+
+/**
+ * The Suprimentos list of requests (etapa 3 §2). Filters and pages are links, so the URL keeps them
+ * (`?filtro=&obra=&pagina=`); changing the filter goes back to page 1. The obra filter and each row's obra only when the
+ * page brought them (`obraOptions` and `row.obra`: the Obras screen).
+ */
+export async function RequestsList({
+  data,
+  filter,
+  obraId,
+  obraOptions,
+}: {
+  data: RequestPage;
+  filter: RequestFilter;
+  obraId: string | null;
+  obraOptions: { id: string; label: string }[] | null;
+}) {
+  const t = await getTranslations("supplies.requests");
+  const href = (q: { filtro?: RequestFilter; pagina?: number }) => ({
+    pathname: "/app/supplies/requests",
+    query: {
+      filtro: q.filtro ?? filter,
+      ...(obraId ? { obra: obraId } : {}),
+      ...(q.pagina && q.pagina > 1 ? { pagina: String(q.pagina) } : {}),
+    },
+  });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <nav className="flex flex-wrap gap-1" aria-label={t("listTitle")}>
+          {REQUEST_FILTERS.map((f) => (
+            <Link
+              key={f}
+              href={href({ filtro: f })}
+              aria-current={f === filter ? "page" : undefined}
+              data-filter={f}
+              className={cn(
+                "rounded-full border px-3 py-1 text-sm max-md:inline-flex max-md:min-h-11 max-md:items-center",
+                f === filter
+                  ? "border-brand bg-brand/10 font-medium text-brand"
+                  : "border-border text-muted-foreground hover:bg-muted",
+              )}
+            >
+              {t(`filter.${f}`)}
+            </Link>
+          ))}
+        </nav>
+        {obraOptions ? (
+          <form method="get" className="flex items-end gap-2">
+            <input type="hidden" name="filtro" value={filter} />
+            <div className="flex flex-col gap-1">
+              <label htmlFor="req-obra" className="text-xs text-muted-foreground">
+                {t("obraFilter")}
+              </label>
+              <select id="req-obra" name="obra" defaultValue={obraId ?? ""} className={selectClass}>
+                <option value="">{t("allObras")}</option>
+                {obraOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="submit" className={buttonVariants({ variant: "outline" })}>
+              {t("apply")}
+            </button>
+          </form>
+        ) : null}
+      </div>
+
+      {data.rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("listEmpty")}</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {data.rows.map((r) => (
+            <li key={r.id}>
+              <Link
+                href={`/app/supplies/requests/${r.id}`}
+                className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4 hover:bg-muted/40"
+                data-request={r.code}
+              >
+                <span className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="tabular-nums text-muted-foreground">{`SC ${r.code}`}</span>
+                  <span
+                    className={cn("rounded-full px-2 py-0.5 font-medium", REQUEST_SITUATION_STYLE[r.situation])}
+                    data-situation={r.situation}
+                  >
+                    {t(`situation.${r.situation}`)}
+                  </span>
+                  {r.situation === "IN_PURCHASE" || r.situation === "CLOSED" ? (
+                    <span className="text-muted-foreground">{t("boughtOf", { bought: r.bought, total: r.total })}</span>
+                  ) : null}
+                  {r.neededBy ? (
+                    <span className="text-muted-foreground">{t("neededByShort", { day: formatDay(r.neededBy) })}</span>
+                  ) : null}
+                </span>
+                <span className="line-clamp-2 text-sm font-medium">{r.title}</span>
+                <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                  {r.obra ? <span data-obra={r.obra.id}>{r.obra.label}</span> : null}
+                  <span>{t("by", { name: r.createdByName ?? "—", day: createdOn(r.createdAt) })}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {data.pages > 1 ? (
+        <nav aria-label={t("pagesLabel")} className="flex items-center justify-between gap-2 text-sm">
+          {data.page > 1 ? (
+            <Link href={href({ pagina: data.page - 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              {t("prev")}
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-muted-foreground" data-page={data.page}>
+            {t("pageOf", { page: data.page, pages: data.pages })}
+          </span>
+          {data.page < data.pages ? (
+            <Link href={href({ pagina: data.page + 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>
+              {t("next")}
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+      ) : null}
+    </div>
+  );
+}
+```
+
+- [ ] **Passo 4: `src/app/[locale]/app/supplies/requests/page.tsx`**
+
+```tsx
+import { getTranslations } from "next-intl/server";
+import { requireOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
+import { guardArea } from "@/lib/page-guards";
+import { listPurchaseRequests, requestObraOptions } from "@/lib/queries/purchase-requests";
+import { REQUEST_FILTERS, type RequestFilter } from "@/lib/supplies/purchase-request";
+import { RequestsList } from "@/components/supplies/requests-list";
+import { resolveLocale } from "@/i18n/routing";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * The requests of every obra, for Suprimentos (etapa 3 §2). Opens on "A comprar" (PENDING). The obra (filter and
+ * column) only for a member with the Obras screen (the 3b rule): without it, not even its id goes to the page.
+ */
+export default async function PurchaseRequestsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ filtro?: string; obra?: string; pagina?: string }>;
+}) {
+  const locale = resolveLocale((await params).locale);
+  const ctx = await requireOrgContext(locale);
+  // Repeated from the layout on purpose (it does not decide whether this page renders).
+  await guardArea(ctx, "supplies", locale);
+  const t = await getTranslations("supplies.requests");
+  const sp = await searchParams;
+  const filter: RequestFilter = (REQUEST_FILTERS as readonly string[]).includes(sp.filtro ?? "")
+    ? (sp.filtro as RequestFilter)
+    : "PENDING";
+  const withObra = canUseScreen(ctx, "obras");
+  const obraId = withObra && sp.obra && sp.obra.length <= 40 ? sp.obra : null;
+  const [data, obraOptions] = await Promise.all([
+    listPurchaseRequests(ctx.organizationId, { filter, obraId, page: Number(sp.pagina ?? "1"), withObra }),
+    withObra ? requestObraOptions(ctx.organizationId) : Promise.resolve(null),
+  ]);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{t("listTitle")}</h1>
+        <p className="mt-1 text-muted-foreground">{t("listSubtitle")}</p>
+      </div>
+      <RequestsList data={data} filter={filter} obraId={obraId} obraOptions={obraOptions} />
+    </div>
+  );
+}
+```
+
+- [ ] **Passo 5: `src/app/[locale]/app/supplies/requests/[id]/page.tsx`**
+
+```tsx
+import { getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { requireOrgContext } from "@/lib/tenant";
+import { canUseScreen } from "@/lib/access";
+import { guardArea } from "@/lib/page-guards";
+import { getPurchaseRequest, requestSupplierOptions } from "@/lib/queries/purchase-requests";
+import { requestAllows } from "@/lib/supplies/purchase-request";
+import { RequestHistory, RequestSummary } from "@/components/supplies/request-summary";
+import { RequestSupplyPanel } from "@/components/supplies/request-supply-panel";
+import { Link } from "@/i18n/navigation";
+import { resolveLocale } from "@/i18n/routing";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * A request on the Suprimentos side (etapa 3 §2): generate a purchase from free lines, refuse or close. The obra's
+ * situation does not matter here (a closed obra may still receive what was asked). The obra and the activity only for
+ * a member with the Obras screen.
+ */
+export default async function SupplyRequestPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
+  const { locale: rawLocale, id } = await params;
+  const locale = resolveLocale(rawLocale);
+  const ctx = await requireOrgContext(locale);
+  // Repeated from the layout on purpose (it does not decide whether this page renders).
+  await guardArea(ctx, "supplies", locale);
+  const t = await getTranslations("supplies.requests");
+  const request = await getPurchaseRequest(ctx.organizationId, id, { withObra: canUseScreen(ctx, "obras") });
+  if (!request) notFound();
+  const counts = { bought: request.bought, total: request.total };
+  const canGenerate = requestAllows("generate", request.status, counts);
+  const suppliers = canGenerate ? await requestSupplierOptions(ctx.organizationId) : [];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Link href="/app/supplies/requests" className="w-fit text-sm text-muted-foreground hover:text-foreground">
+        ← {t("backToList")}
+      </Link>
+      <h1 className="text-2xl font-bold tracking-tight">{`SC ${request.code}`}</h1>
+      <RequestSummary request={request} showLines={false} purchaseLinks />
+      <RequestSupplyPanel
+        requestId={request.id}
+        version={request.version}
+        items={request.items}
+        suppliers={suppliers}
+        canGenerate={canGenerate}
+        canRefuse={requestAllows("refuse", request.status, counts)}
+        canClose={requestAllows("close", request.status, counts)}
+      />
+      <RequestHistory history={request.history} />
+    </div>
+  );
+}
+```
+
+- [ ] **Passo 6: a subaba e o sino**
+
+`src/app/[locale]/app/supplies/layout.tsx`: importar `hasModule` de `@/config/modules` e trocar `<SuppliesNav />` por:
+
+```tsx
+        {/* A request is always of an obra: the tab only with the Obras module (resolved here, never in the client). */}
+        <SuppliesNav showRequests={hasModule(ctx.modules, "obras")} />
+```
+
+`src/components/supplies/supplies-nav.tsx`:
+- `"/app/supplies/requests"` entra no `SECTION_ROOTS` e no `PURCHASE_PATHS`;
+- a assinatura vira `export function SuppliesNav({ showRequests }: { showRequests: boolean })`;
+- no ramo `inPurchases`, a subaba entre "Ordens de compra" e "Aprovação":
+
+```tsx
+    subs = [
+      { href: "/app/supplies/purchases", label: t("nav.orders"), active: pathname.startsWith("/app/supplies/purchases") },
+      ...(showRequests
+        ? [{ href: "/app/supplies/requests" as Href, label: t("nav.requests"), active: pathname.startsWith("/app/supplies/requests") }]
+        : []),
+      { href: "/app/supplies/approvals", label: t("nav.approvals"), active: pathname.startsWith("/app/supplies/approvals") },
+    ];
+```
+
+As páginas de `/app/supplies/requests` não exigem o módulo Obras: sem ele não nasce solicitação, e as que já
+existem (de antes de desligar o módulo) continuam tratáveis por Suprimentos.
+
+`src/components/app/notification-bell.tsx`:
+- `ClipboardList`, `Ban` e `Archive` entram no import do `lucide-react`;
+- no `ICONS`, depois de `PURCHASE_RETURNED: Undo2,`:
+
+```ts
+  PURCHASE_REQUEST_NEW: ClipboardList,
+  PURCHASE_REQUEST_FULFILLED: CheckCircle2,
+  PURCHASE_REQUEST_REFUSED: Ban,
+  PURCHASE_REQUEST_CLOSED: Archive,
+```
+
+- no `ASSIGN_TYPES`, depois de `"PURCHASE_RETURNED",`, os mesmos quatro tipos (é o que mostra o `data.title`,
+  "SC 26-0001 · título", na segunda linha do aviso).
+
+- [ ] **Passo 7: os textos**
+
+Duas rodadas do `add-i18n-obj.js` por idioma: a primeira cria `supplies.requests` com as chaves planas (e as quatro
+de fora do namespace); a segunda acrescenta os objetos dentro de `supplies.requests` (o script só aceita objetos
+planos, e a segunda rodada precisa achar o `supplies.requests` criado pela primeira).
+
+`<scratchpad>/i18n-5b-t7a-pt.json`:
+
+```json
+[
+  [["supplies"], "requests", {
+    "requestsTitle": "Solicitações de compra",
+    "new": "Nova solicitação",
+    "newTitle": "Nova solicitação de compra",
+    "closedHint": "Obra encerrada ou arquivada: não recebe solicitação nova.",
+    "empty": "Nenhuma solicitação de compra nesta obra.",
+    "purchasesTitle": "Compras da obra",
+    "purchasesEmpty": "Nenhuma compra ligada a esta obra.",
+    "expected": "Prevista para {day}",
+    "boughtOf": "{bought} de {total} itens comprados",
+    "neededByShort": "Para {day}",
+    "by": "Por {name} em {day}",
+    "title": "Título",
+    "activity": "Atividade do cronograma",
+    "noActivity": "Sem atividade",
+    "neededBy": "Precisa até",
+    "notes": "Observações",
+    "lines": "Itens",
+    "lineDescription": "Item {n}",
+    "quantity": "Quantidade",
+    "unit": "Unidade",
+    "unitHint": "ex.: sc, m³, un",
+    "removeLine": "Tirar o item {n}",
+    "addLine": "Adicionar item",
+    "noPriceHint": "Sem preço: quem compra escolhe o fornecedor e o valor.",
+    "save": "Salvar",
+    "create": "Enviar solicitação",
+    "back": "Voltar",
+    "cancel": "Cancelar solicitação",
+    "cancelConfirm": "Cancelar esta solicitação? Ela sai da fila de compras.",
+    "author": "Pedido por",
+    "obra": "Obra",
+    "inPurchase": "Na OC {code}",
+    "supplier": "Fornecedor",
+    "noSupplier": "Escolher depois",
+    "generate": "{count, plural, one {Gerar compra com # item} other {Gerar compra com # itens}}",
+    "refuse": "Recusar",
+    "close": "Encerrar",
+    "reason": "Motivo",
+    "listTitle": "Solicitações",
+    "listSubtitle": "Pedidos de material das obras, para virar compra.",
+    "obraFilter": "Obra",
+    "allObras": "Todas as obras",
+    "apply": "Filtrar",
+    "listEmpty": "Nenhuma solicitação neste filtro.",
+    "pagesLabel": "Páginas",
+    "prev": "Anterior",
+    "next": "Próxima",
+    "pageOf": "Página {page} de {pages}",
+    "backToList": "Voltar às solicitações"
+  }],
+  [["supplies", "nav"], "requests", "Solicitações"],
+  [["obras", "tabs"], "compras", "Compras"],
+  [["notifications", "kind"], "PURCHASE_REQUEST_NEW", "{actor} fez uma solicitação de compra"],
+  [["notifications", "kind"], "PURCHASE_REQUEST_FULFILLED", "{actor} gerou a compra da sua solicitação"],
+  [["notifications", "kind"], "PURCHASE_REQUEST_REFUSED", "{actor} recusou sua solicitação de compra: {name}"],
+  [["notifications", "kind"], "PURCHASE_REQUEST_CLOSED", "{actor} encerrou sua solicitação de compra: {name}"]
+]
+```
+
+`<scratchpad>/i18n-5b-t7b-pt.json`:
+
+```json
+[
+  [["supplies", "requests"], "situation", {
+    "OPEN": "Aberta",
+    "IN_PURCHASE": "Em compra",
+    "FULFILLED": "Atendida",
+    "REFUSED": "Recusada",
+    "CLOSED": "Encerrada",
+    "CANCELED": "Cancelada"
+  }],
+  [["supplies", "requests"], "status", {
+    "OPEN": "Aberta",
+    "REFUSED": "Recusada",
+    "CLOSED": "Encerrada",
+    "CANCELED": "Cancelada"
+  }],
+  [["supplies", "requests"], "filter", {
+    "PENDING": "A comprar",
+    "FULFILLED": "Atendidas",
+    "REFUSED": "Recusadas",
+    "CLOSED": "Encerradas",
+    "CANCELED": "Canceladas",
+    "ALL": "Todas"
+  }],
+  [["supplies", "requests"], "history", {
+    "title": "Histórico",
+    "line": "{when} · {from} → {to} · {name}",
+    "reason": "Motivo: {note}"
+  }],
+  [["supplies", "requests"], "errors", {
+    "unauthorized": "Sua sessão expirou. Entre de novo.",
+    "forbidden": "Você não tem permissão para isso.",
+    "invalid": "Confira os campos.",
+    "not_found": "Solicitação não encontrada.",
+    "closed": "A obra está encerrada ou arquivada.",
+    "activity": "Escolha uma atividade com datas desta obra.",
+    "state": "A solicitação mudou de situação. Recarregue a página.",
+    "conflict": "Alguém mudou esta solicitação agora há pouco. Recarregue a página.",
+    "unknown": "Não deu certo. Tente de novo.",
+    "titleRequired": "Dê um título à solicitação.",
+    "noLines": "Inclua pelo menos um item.",
+    "reasonInvalid": "O motivo precisa ter de 3 a 1000 caracteres.",
+    "generateInvalid": "Marque de 1 a 50 itens livres e confira o fornecedor."
+  }]
+]
+```
+
+`<scratchpad>/i18n-5b-t7a-en.json`:
+
+```json
+[
+  [["supplies"], "requests", {
+    "requestsTitle": "Purchase requests",
+    "new": "New request",
+    "newTitle": "New purchase request",
+    "closedHint": "Obra done or archived: it takes no new request.",
+    "empty": "No purchase request for this obra.",
+    "purchasesTitle": "Obra purchases",
+    "purchasesEmpty": "No purchase linked to this obra.",
+    "expected": "Expected on {day}",
+    "boughtOf": "{bought} of {total} items bought",
+    "neededByShort": "By {day}",
+    "by": "By {name} on {day}",
+    "title": "Title",
+    "activity": "Schedule activity",
+    "noActivity": "No activity",
+    "neededBy": "Needed by",
+    "notes": "Notes",
+    "lines": "Items",
+    "lineDescription": "Item {n}",
+    "quantity": "Quantity",
+    "unit": "Unit",
+    "unitHint": "e.g. bag, m³, pc",
+    "removeLine": "Remove item {n}",
+    "addLine": "Add item",
+    "noPriceHint": "No price: whoever buys picks the supplier and the amount.",
+    "save": "Save",
+    "create": "Send request",
+    "back": "Back",
+    "cancel": "Cancel request",
+    "cancelConfirm": "Cancel this request? It leaves the purchasing queue.",
+    "author": "Requested by",
+    "obra": "Obra",
+    "inPurchase": "In PO {code}",
+    "supplier": "Supplier",
+    "noSupplier": "Choose later",
+    "generate": "{count, plural, one {Create purchase with # item} other {Create purchase with # items}}",
+    "refuse": "Refuse",
+    "close": "Close",
+    "reason": "Reason",
+    "listTitle": "Requests",
+    "listSubtitle": "Material requests from the obras, to become purchases.",
+    "obraFilter": "Obra",
+    "allObras": "All obras",
+    "apply": "Filter",
+    "listEmpty": "No request in this filter.",
+    "pagesLabel": "Pages",
+    "prev": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {pages}",
+    "backToList": "Back to requests"
+  }],
+  [["supplies", "nav"], "requests", "Requests"],
+  [["obras", "tabs"], "compras", "Purchases"],
+  [["notifications", "kind"], "PURCHASE_REQUEST_NEW", "{actor} made a purchase request"],
+  [["notifications", "kind"], "PURCHASE_REQUEST_FULFILLED", "{actor} created the purchase for your request"],
+  [["notifications", "kind"], "PURCHASE_REQUEST_REFUSED", "{actor} refused your purchase request: {name}"],
+  [["notifications", "kind"], "PURCHASE_REQUEST_CLOSED", "{actor} closed your purchase request: {name}"]
+]
+```
+
+`<scratchpad>/i18n-5b-t7b-en.json`:
+
+```json
+[
+  [["supplies", "requests"], "situation", {
+    "OPEN": "Open",
+    "IN_PURCHASE": "Being bought",
+    "FULFILLED": "Fulfilled",
+    "REFUSED": "Refused",
+    "CLOSED": "Closed",
+    "CANCELED": "Canceled"
+  }],
+  [["supplies", "requests"], "status", {
+    "OPEN": "Open",
+    "REFUSED": "Refused",
+    "CLOSED": "Closed",
+    "CANCELED": "Canceled"
+  }],
+  [["supplies", "requests"], "filter", {
+    "PENDING": "To buy",
+    "FULFILLED": "Fulfilled",
+    "REFUSED": "Refused",
+    "CLOSED": "Closed",
+    "CANCELED": "Canceled",
+    "ALL": "All"
+  }],
+  [["supplies", "requests"], "history", {
+    "title": "History",
+    "line": "{when} · {from} → {to} · {name}",
+    "reason": "Reason: {note}"
+  }],
+  [["supplies", "requests"], "errors", {
+    "unauthorized": "Your session expired. Sign in again.",
+    "forbidden": "You are not allowed to do this.",
+    "invalid": "Check the fields.",
+    "not_found": "Request not found.",
+    "closed": "The obra is done or archived.",
+    "activity": "Pick an activity with dates from this obra.",
+    "state": "The request changed. Reload the page.",
+    "conflict": "Someone changed this request a moment ago. Reload the page.",
+    "unknown": "That did not work. Try again.",
+    "titleRequired": "Give the request a title.",
+    "noLines": "Add at least one item.",
+    "reasonInvalid": "The reason must have 3 to 1000 characters.",
+    "generateInvalid": "Mark 1 to 50 free items and check the supplier."
+  }]
+]
+```
+
+Rodar, nesta ordem:
+
+```bash
+node <scratchpad>/add-i18n-obj.js src/messages/pt.json <scratchpad>/i18n-5b-t7a-pt.json
+node <scratchpad>/add-i18n-obj.js src/messages/pt.json <scratchpad>/i18n-5b-t7b-pt.json
+node <scratchpad>/add-i18n-obj.js src/messages/en.json <scratchpad>/i18n-5b-t7a-en.json
+node <scratchpad>/add-i18n-obj.js src/messages/en.json <scratchpad>/i18n-5b-t7b-en.json
+```
+
+Conferir a paridade e a contagem (a Task 8 grava o número no `CLAUDE.md`):
+
+```bash
+node -e 'const c=o=>Object.values(o).reduce((n,v)=>n+(typeof v==="object"?c(v):1),0);console.log("pt",c(require("./src/messages/pt.json")),"en",c(require("./src/messages/en.json")))'
+```
+
+Esperado: os dois números iguais. Somando as Tasks 4 (1), 5 (1) e 7 (49 + 1 + 1 + 4 + 6 + 4 + 6 + 3 + 13 = 87), dá
+4199 + 89 = **4288**. Se der outro número, recontar as entradas antes de seguir.
+
+- [ ] **Passo 8: conferir e fazer o commit das telas**
+
+```bash
+bash <scratchpad>/cinco.sh && npm run check:obras && npm run check:page-guards
+```
+
+Esperado: tudo verde. O `check:page-guards` passa a listar as 4 páginas novas (2 de Obras e 2 de Suprimentos), cada
+uma com a guarda da área.
+
+```bash
+git add "src/app/[locale]/app/obras/[id]/page.tsx" "src/app/[locale]/app/obras/[id]/requests" \
+  "src/app/[locale]/app/supplies/requests" "src/app/[locale]/app/supplies/layout.tsx" \
+  src/components/obras/status-style.ts src/components/obras/obra-purchases.tsx \
+  src/components/obras/purchase-request-form.tsx src/components/obras/cancel-request-button.tsx \
+  src/components/supplies/request-summary.tsx src/components/supplies/request-supply-panel.tsx \
+  src/components/supplies/requests-list.tsx src/components/supplies/supplies-nav.tsx \
+  src/components/app/notification-bell.tsx src/messages/pt.json src/messages/en.json
+git commit -F <scratchpad>/commit-5b-telas.txt
+```
+
+`<scratchpad>/commit-5b-telas.txt`:
+
+```text
+[Obras] - Telas da solicitação de compra
+
+- Ficha da obra: aba Compras (só com Suprimentos), com as solicitações e
+  as compras da obra; o total da compra só para Suprimentos e OWNER/ADMIN.
+- Obras: nova solicitação, edição pelo autor ou OWNER/ADMIN enquanto nada
+  foi comprado, cancelar.
+- Suprimentos: lista com filtros e páginas (abre em "A comprar"), detalhe
+  com gerar compra, recusar e encerrar com motivo.
+- Subaba Solicitações só com o módulo Obras; quatro avisos novos no sino.
+- Textos em pt e en.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+---
+### Task 8: Ponta a ponta, mutações, documentação e PR
+
+**Arquivos:**
+- Criar (scratchpad, fora do repositório): `obras-5b-e2e.ts`, `mut-5b.js`, `mut-5b.sh`, `pr-5b-body.md`
+- Alterar:
+  - `docs/guia/03-multi-tenancy.md` (depois do item das mudanças da compra, linha 262);
+  - `docs/guia/04-modulos-e-permissoes.md` (parágrafo novo depois de "Aprovação de compra", antes do "Gating
+    cross-módulo", por volta da linha 394);
+  - `docs/guia/06-antes-de-commitar.md` (parágrafo do `check:obras`: a frase da aprovação, linha 381, e a lista do
+    "Rode sempre", linha 384);
+  - `README.md` (linhas 29 e 35 da tabela de módulos; §7, depois do item da aprovação de compra, linha 245; §8, o
+    bloco da migration depois do bloco do PR 5a);
+  - `src/config/modules.ts` (os `tagline` de Suprimentos e de Obras, linhas 109 e 121);
+  - `CLAUDE.md` (a contagem de chaves: 4199 → a da Task 7);
+  - este plano (o resultado da execução, no fim desta Task).
+
+- [ ] **Passo 1: o ponta a ponta**
+
+`obras-5b-e2e.ts`, na mesma estrutura do `obras-5a-e2e.ts`:
+- modos `criar` / `testar` / `limpar`, com os ids num `<scratchpad>/obras-5b-ids.json`;
+- grava só no Postgres local: o script para logo no começo se `DATABASE_URL` ou `DIRECT_URL` não tiver
+  `localhost:5433`;
+- actions chamadas pelo id do `.next/dev/server/server-reference-manifest.json`, com cookie de `sealSession`,
+  **postadas na página cujo bundle tem a action** (lição do 5a): as de Obras em
+  `/app/obras/[id]/requests/new`, as de Suprimentos em `/app/supplies/requests/[id]`, as da compra em
+  `/app/supplies/purchases/[id]/edit`, as do cronograma em `/app/obras/[id]?tab=planejamento`;
+- `html()` para ler páginas e `caso(n, nome, fn)`; no fim, "casos que caíram:" e "de N casos";
+- o ano esperado dos códigos vem de `brasiliaYear2()`, nunca escrito à mão.
+
+Dados no Postgres local (todos sintéticos):
+- **Empresa A** com `obras`, `supplies` e `finance`. Pessoas: dono (OWNER), admin (ADMIN), enc e enc2 (MEMBER com o
+  modelo "Obra" = `["obras"]`), comp e comp2 (MEMBER com o modelo "Compras" = `["supplies"]`).
+- **Obras da A:** A1 (aberta) com o grupo G e a atividade X dentro dele, as atividades Y e W (W com avanço num RDO
+  aprovado) e o item U sem datas; A2 (aberta) com a atividade Z; A3 (DONE).
+- Fornecedor S1 ativo na A.
+- **Empresa B** com `obras` e `supplies` (dono, uma obra B1 com uma atividade).
+- **Empresa C** só com `obras` (dono, uma obra C1).
+- **Empresa D** só com `supplies` (dono).
+
+| # | Caso | Esperado |
+|---|---|---|
+| 1 | O enc cria duas solicitações na A1 (a segunda ligada a X); o admin cria uma na A2. | Códigos `0001/<aa>`, `0002/<aa>` e `0003/<aa>`, por ordem. O aviso `PURCHASE_REQUEST_NEW` da primeira vai para dono, admin, comp e comp2 (4 pessoas), nunca para o enc nem o enc2. O da terceira vai para dono, comp e comp2, nunca para o admin, que agiu. |
+| 2 | Criar ligada a G (grupo), a U (sem datas), a Z (de outra obra), à atividade da B1 e a um id inventado; criar com `neededBy` de ontem, com 51 linhas e na A3. | `activity` nas cinco primeiras; `invalid` nas duas seguintes; `closed` na A3. Nenhuma solicitação nova. |
+| 3 | A ficha da A1 na aba Compras, depois que existe uma compra de R$ 1.234,56 ligada a ela: pelo enc e pelo admin. | O enc vê a compra sem `data-purchase-total`, sem "1.234,56" no HTML e sem link para `/app/supplies/purchases/`. O admin vê o total. |
+| 4 | O enc2 edita e cancela a solicitação do enc; o admin edita a mesma; o comp tenta criar e cancelar; o enc tenta gerar compra, recusar e encerrar. | enc2: `forbidden` nas duas. Admin: `ok`. comp: `unauthorized` nas duas (não tem a tela `obras`). enc: `unauthorized` nas três (não tem `supplies`). |
+| 5 | Editar com a versão velha; editar mantendo um `neededBy` que já passou (gravado direto no banco); editar trocando para uma data que já passou. | `conflict`; `ok` (a data não mudou); `invalid`. |
+| 6 | O comp gera uma compra com 2 das 3 linhas, com S1; tenta de novo com uma linha já comprada; gera a terceira; gera uma solicitação REFUSED. | Compra DRAFT com o `obraId` da solicitação, preço 0, `requestItemId` nas linhas e a descrição "desc (unid)". Situação `IN_PURCHASE` e depois `FULFILLED`. A segunda tentativa dá `conflict`; a REFUSED dá `state`. Aviso `PURCHASE_REQUEST_FULFILLED` só na terceira, só para o enc. |
+| 7 | comp e comp2 geram a mesma linha ao mesmo tempo (5 rodadas, solicitação nova a cada uma). | Por rodada, exatamente um `ok` e um `conflict`, e a linha numa compra só. |
+| 8 | O comp edita a compra do caso 6: mantém as linhas (com o `id`), tira uma linha, manda o `id` de uma linha de outra compra e manda um `requestItemId` forjado no corpo. | A linha mantida continua ligada; a tirada volta a ficar livre; o id de outra compra e o `requestItemId` forjado não criam vínculo nenhum. |
+| 9 | Cancelar uma compra gerada; apagar uma compra DRAFT gerada. | Nos dois casos as linhas voltam a ficar livres (`requestItemId` nulo ou a linha apagada) e a solicitação volta a `OPEN`. |
+| 10 | O enc cancela a solicitação enquanto o comp gera compra dela (5 rodadas); depois, cancelar uma solicitação com linha comprada. | Por rodada, um dos dois `ok`; nunca uma solicitação CANCELED com linha comprada. Com linha comprada: `state`. |
+| 11 | O comp recusa sem nada comprado (motivo "fora do orçamento"); recusa com motivo de 2 letras; recusa uma solicitação com linha comprada. | REFUSED, com o motivo no histórico e o aviso `PURCHASE_REQUEST_REFUSED` para o autor, com o motivo em `data.name`. Motivo curto: `invalid`. Com linha comprada: `state`. |
+| 12 | Encerrar com parte comprada; com nada comprado; com tudo comprado. | CLOSED com o motivo e o aviso `PURCHASE_REQUEST_CLOSED`; `state`; `state`. |
+| 13 | Cronograma da A1: apagar X, criar um filho de X, mover Y para dentro de X; importar planilha na A2; apagar W (com avanço e com solicitação); cancelar a solicitação de X e apagar X de novo. | `has_requests` nas três primeiras e no import; `has_progress` em W (o avanço é conferido antes); `has_requests` com a solicitação cancelada. |
+| 14 | 55 solicitações na A2; a lista pelo comp e pelo admin, em cada filtro, `?pagina=2`, `?pagina=99` e `?obra=<A2>`. | "A comprar" abre por padrão; página 1 com 50 linhas e página 2 com 5; `pagina=99` mostra a última. O admin filtra pela A2. O comp não tem `data-obra` nem o seletor de obra, e o `?obra=` dele é ignorado. |
+| 15 | O comp abre o detalhe de uma solicitação ligada a X. | Sem `data-fact="obra"`, sem `data-fact="activity"` e sem o código ou o nome da obra no HTML. |
+| 16 | O dono da B tenta gerar, recusar e editar uma solicitação da A e abre o detalhe dela; a lista da B. | `not_found` nas actions; 404 na página; a lista da B sem nada da A. |
+| 17 | Empresa C (só Obras): a ficha da C1, `/app/obras/<C1>/requests/new` e `createPurchaseRequest`. | A ficha sem a aba Compras; a página dá 404; a action dá `unauthorized`. |
+| 18 | O detalhe de uma compra gerada. | `data-section="requests"` com "SC 0001/<aa>" e o link para `/app/supplies/requests/<id>`. |
+| 19 | Código da compra: o comp cria três compras, apaga a do meio (DRAFT) e cria outra; depois 5 criações ao mesmo tempo. | A nova pega o maior do ano + 1, nunca o número apagado. As 5 dão `ok`, com 5 códigos diferentes. |
+| 20 | Empresa D (só Suprimentos): `/app/supplies/purchases` e `/app/supplies/requests`. | A primeira sem o link da subaba Solicitações; a segunda abre (lista vazia). |
+
+O `limpar` apaga, nesta ordem e só nas empresas de teste:
+- `notifications` e `status_transitions`;
+- as compras (as linhas vão em cascata) e depois as solicitações (as linhas vão em cascata);
+- `rdo_progress`, os RDOs, as atividades e as obras;
+- fornecedores, modelos e membros;
+- as empresas e os usuários.
+
+Rodar (servidor local já de pé com `npm run dev`):
+`npx --no-install tsx --tsconfig scripts/tsconfig.server.json --env-file=.env <scratchpad>/obras-5b-e2e.ts criar
+<scratchpad>/obras-5b-ids.json`, depois `… testar …` e `… limpar …`.
+Esperado: "20 de 20 casos", nenhum caído.
+
+- [ ] **Passo 2: as mutações**
+
+`mut-5b.js` (list / apply n / restore) e `mut-5b.sh` (como o `mut-5a.sh`, com rodada inválida quando o e2e não
+termina, e `ONLY=` para rodar uma só):
+
+| # | Arquivo | Mutação | Deve cair |
+|---|---|---|---|
+| 1 | `purchase-request.ts` | `requestSituation`: qualquer linha comprada vira `FULFILLED` | `check:obras`, e2e 6 |
+| 2 | `purchase-request.ts` | `close` aceita nada comprado | `check:obras`, e2e 12 |
+| 3 | `purchase-request.ts` | `edit`, `cancel` e `refuse` ignoram o comprado | `check:obras`, e2e 10 e 11 |
+| 4 | `purchase-request.ts` | `carryRequestLinks` sem o `used` | `check:obras` |
+| 5 | `purchase-request.ts` | `carryRequestLinks` pela posição, não pelo `id` | `check:obras`, e2e 8 |
+| 6 | `validations/purchase-request.ts` | quantidade com 4 casas aceita | `check:obras` |
+| 7 | `code.ts` | `nextYearCode` vira contagem + 1 | `check:obras`, e2e 19 |
+| 8 | `actions/purchases.ts` | `createPurchaseOrder` sem o laço de 3 tentativas | e2e 19 |
+| 9 | `actions/purchase-requests.ts` | gerar com `obraId: null` | e2e 6 |
+| 10 | `actions/purchase-requests.ts` | gerar sem o filtro das linhas livres | — (o `@unique` de `requestItemId` segura e o laço devolve `conflict`: esperado NÃO CAIR, prova da segunda rede) |
+| 11 | `actions/purchase-requests.ts` | gerar sem o `requestAllows` | e2e 6 (a REFUSED) |
+| 12 | `actions/purchase-requests.ts` | gerar sem a trava da solicitação | e2e 7 ou 10 (janela estreita: registrar como saiu) |
+| 13 | `actions/purchase-requests.ts` | editar sem a conferência do autor | e2e 4 |
+| 14 | `actions/purchase-requests.ts` | cancelar sem a conferência do autor | e2e 4 |
+| 15 | `actions/purchase-requests.ts` | a atividade aceita grupo | e2e 2 |
+| 16 | `actions/purchase-requests.ts` | sem a conferência da atividade | e2e 2 |
+| 17 | `actions/purchase-requests.ts` | o aviso sem tirar quem agiu | e2e 1 |
+| 18 | `actions/purchases.ts` | cancelar a compra sem zerar o `requestItemId` | e2e 9 |
+| 19 | `actions/purchases.ts` | editar a compra sem o `carryRequestLinks` | e2e 8 |
+| 20 | `actions/obra-activities.ts` | apagar sem o `hasRequests` | e2e 13 (a FK segura, mas a resposta vira `unknown`) |
+| 21 | `actions/obra-activities.ts` | importar sem a contagem de solicitações | e2e 13 |
+| 22 | `actions/obra-activities.ts` | `hasRequests` antes do `has_progress` | e2e 13 (W) |
+| 23 | `queries/purchase-requests.ts` | `obraPurchases` ignora o `withTotal` | e2e 3 |
+| 24 | `queries/purchase-requests.ts` | `getPurchaseRequest` ignora o `withObra` | e2e 15 |
+| 25 | `queries/purchase-requests.ts` | PENDING com `none` no lugar de `some` | e2e 14 |
+| 26 | `queries/purchase-requests.ts` | o filtro de obra sem o `withObra` | e2e 14 |
+| 27 | `obras/[id]/page.tsx` | a aba Compras sem o `hasModule` | e2e 17 |
+
+Esperado: todas caem onde a tabela diz, menos a 10 (não deve cair). A 12 fica registrada como sair.
+
+- [ ] **Passo 3: documentação**
+
+**Guia 03**, depois do item "As mudanças da compra rodam numa transação…" (linha 262):
+
+> - A solicitação de compra (`PurchaseRequest`, com as linhas em `PurchaseRequestItem`) tem FK para a obra e para a
+>   atividade (RESTRICT): a atividade com solicitação não se apaga, nem cancelada. Toda mudança toma a trava da
+>   solicitação (`lockPurchaseRequest`, `pg_advisory_xact_lock`) antes de ler; quem também mexe na atividade toma
+>   antes a trava da obra (`lockObraSchedule`), sempre nessa ordem.
+> - O vínculo entre a linha pedida e a linha comprada fica em `PurchaseOrderItem.requestItemId` (`@unique`, FK
+>   RESTRICT): uma linha pedida vai para uma compra só, e o banco segura mesmo se a conferência falhar. A linha
+>   comprada é lida por `purchaseOrderItem.findMany` com `requestItemId in` (`boughtLineIds`), pelo `tenantDb`, e
+>   nunca por `include` aninhado, que não leva o filtro da empresa.
+> - O código da compra (`purchase_orders.code`) e o da solicitação são `@@unique([organizationId, code])`, com o
+>   maior número do ano de Brasília + 1 (`nextYearCode`). Duas criações ao mesmo tempo esbarram no índice, e a
+>   action tenta de novo, até 3 vezes, **fora** da transação (o P2002 aborta a transação inteira).
+
+**Guia 04**, parágrafo novo depois de "Aprovação de compra" (antes do "Gating cross-módulo"):
+
+> **Solicitação de compra** ([src/app/actions/purchase-requests.ts](../../src/app/actions/purchase-requests.ts)). O
+> pedido de material nasce na ficha da obra (aba Compras, que só aparece com o módulo `supplies`), por quem tem a
+> tela `obras`, com a obra aberta. Não tem preço.
+>
+> - **Ligada a uma atividade** com datas, da mesma obra, ou a nenhuma (`activity` no resto).
+> - **Editar e cancelar** são do autor ou de OWNER/ADMIN, enquanto nada foi comprado. Editar troca as linhas inteiras.
+> - **Suprimentos** (tela `supplies`) vê a lista em `/app/supplies/requests` (abre em "A comprar"), gera compra das
+>   linhas livres (DRAFT com preço 0 e o `obraId` da solicitação), recusa (nada comprado) ou encerra (parte
+>   comprada), os dois com motivo. A subaba aparece só com o módulo `obras`.
+> - **Situação** é calculada na leitura (`requestSituation`): aberta, em compra, atendida, recusada, encerrada ou
+>   cancelada. Só as quatro de `PurchaseRequestStatus` são gravadas.
+> - **O vínculo** da linha pedida com a comprada sobrevive à edição da compra (`carryRequestLinks`, pelo `id` da
+>   linha) e volta a ficar livre quando a compra é cancelada ou apagada.
+> - **A obra e a atividade** só aparecem para quem tem a tela `obras`; **o total da compra** na ficha, só para
+>   `supplies` ou OWNER/ADMIN. A consulta tira o campo antes de devolver.
+> - **Avisos:** nova → quem tem `supplies`; atendida, recusada ou encerrada → o autor, se ele tem a tela `obras`.
+>   Nunca para quem agiu.
+> - **Cronograma:** atividade com solicitação não se apaga, não vira grupo, e a obra com solicitação ligada a
+>   atividade não importa planilha (`has_requests`).
+
+**Guia 06**, no parágrafo do `check:obras`, trocar "e que a lista de status bate com o enum do banco." por:
+
+> e que a lista de status bate com o enum do banco. Da solicitação de compra
+> ([src/lib/supplies/purchase-request.ts](../../src/lib/supplies/purchase-request.ts)): a situação pelas linhas
+> compradas, o que cada situação permite (editar, cancelar, recusar, encerrar, gerar), o vínculo que a compra editada
+> carrega (pelo `id` da linha, nunca pela posição, e uma linha pedida numa compra só), o texto da linha de compra com a
+> unidade, a validação (quantidade com vírgula e até 3 casas, de 1 a 50 linhas, o motivo de 3 a 1000) e o código pelo
+> maior do ano + 1 (o número apagado não volta), que vale para obra, solicitação e compra.
+
+E na lista do "Rode sempre que mexer em", acrescentar `src/lib/supplies/purchase-request.ts` e
+`src/lib/validations/purchase-request.ts`.
+
+**README**:
+- linha 29: "Estoque, solicitações e compras com aprovação, patrimônio, manutenção, equip. de clientes";
+- linha 35: depois de "ocorrências", acrescentar ", solicitações de compra";
+- §7, depois do item da aprovação de compra:
+
+> - **Solicitação de compra (Obras → Suprimentos, etapa 3):** plano
+>   `docs/superpowers/plans/2026-12-04-obras-pr5b-solicitacao.md`.
+>   - A obra pede material (aba Compras, sem preço); Suprimentos gera compra das linhas, recusa ou encerra.
+>   - Tabelas `purchase_requests` e `purchase_request_items`; o vínculo em `purchase_order_items.requestItemId`.
+>   - Códigos "SC 0001/26" e, desde este PR, o código da compra é único por empresa (o maior do ano de Brasília + 1).
+
+- §8, depois do bloco do PR 5a:
+
+> **Antes do merge da branch `feature/obras-etapa-3-pr5b` (módulo Obras, PR 5b: solicitação de compra):**
+> - **Primeiro**, num editor separado, só as contagens:
+>   `SELECT count(*) FROM (SELECT 1 FROM purchase_orders WHERE code IS NOT NULL GROUP BY "organizationId", code HAVING count(*) > 1) d;`
+>   e `SELECT count(*) FROM purchase_orders WHERE code IS NULL;`. Se a primeira der mais que 0, a migration falha no
+>   índice único: rodar antes a renumeração do plano (Task 1, passo 6), no mesmo `BEGIN`.
+> - Aplicar `prisma/migrations/<data>_obras_purchase_requests/migration.sql` num editor vazio: `BEGIN;`, o arquivo
+>   inteiro e `COMMIT;` (guia 07).
+> - Ela **cria** o enum `PurchaseRequestStatus`, as tabelas `purchase_requests` e `purchase_request_items`, a coluna
+>   `requestItemId` em `purchase_order_items` (com índice único e FK) e o índice único
+>   `purchase_orders_organizationId_code_key`. Não apaga nada. Conferir num editor separado:
+>   `SELECT count(*) FROM purchase_requests;` (0) e
+>   `SELECT indexname FROM pg_indexes WHERE indexname IN ('purchase_orders_organizationId_code_key', 'purchase_order_items_requestItemId_key');`
+>   (2 linhas). Depois, o label `migration-aplicada` no PR.
+> - **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+> - **Sem ela, Suprimentos inteiro quebra** para todas as empresas: a lista, o detalhe e a edição de compra leem a
+>   coluna nova. A migration vai **antes** do merge, e o merge logo depois dela. Com ela aplicada e o código antigo
+>   ainda no ar, só uma coisa muda: o código antigo conta as compras do ano + 1, então, depois de alguém apagar um
+>   rascunho do ano, a próxima compra repetiria um número e agora falha no índice (a pessoa vê erro e tenta de novo,
+>   com o mesmo resultado, até o deploy). A coluna nova é opcional e não afeta o resto.
+
+O nome do índice e o `<data>` saem do `migration.sql` gerado na Task 1: conferir e trocar antes do commit.
+
+**`src/config/modules.ts`**:
+- Suprimentos (linha 109): `"Estoque, solicitações e compras com aprovação por valor, patrimônio, manutenção e equipamentos de clientes."`;
+- Obras (linha 121): `"Obras com cronograma, documentos, diário de obra (RDO), ocorrências, solicitações de compra e ligação com tarefas, financeiro e compras."`.
+
+**`CLAUDE.md`**: "(4199 hoje)" vira o número conferido no passo 7 da Task 7.
+
+- [ ] **Passo 4: conferir, fazer o commit e abrir o PR em rascunho**
+
+```bash
+bash <scratchpad>/cinco.sh && npm run check:obras && npm run check:page-guards
+git add docs/guia/03-multi-tenancy.md docs/guia/04-modulos-e-permissoes.md docs/guia/06-antes-de-commitar.md \
+  README.md src/config/modules.ts CLAUDE.md docs/superpowers/plans/2026-12-04-obras-pr5b-solicitacao.md
+git commit -F <scratchpad>/commit-5b-docs.txt
+git push
+gh pr create --draft --base main --title "[Obras] - Solicitação de compra (etapa 3, PR 5b)" --body-file <scratchpad>/pr-5b-body.md
+```
+
+`<scratchpad>/commit-5b-docs.txt`:
+
+```text
+[Obras] - Documenta a solicitação de compra
+
+- Guias 03, 04 e 06, README (§7 e o bloco da migration no §8, com a
+  conferência de códigos repetidos antes do índice único) e as
+  descrições dos módulos.
+- Resultado do ponta a ponta e das mutações no plano.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+```
+
+O `pr-5b-body.md` segue o do 5a: o que muda, a migration (com a conferência de repetidos e o "sem ela, Suprimentos
+quebra"), o resultado do e2e e das mutações, as decisões fora da spec. Sem id de empresa, telefone ou nome de terceiro.
+
+Depois, mandar o PR ao auditor `metodo-ai-new-1c`. O `gh pr ready` só com o APROVADO, nada pendente, o validate
+verde, o print da migration do Eduardo e o label `migration-aplicada`. O merge é do Eduardo.
+
+---
+## Decisões fora da spec, para o auditor
+
+1. **Rotas em inglês:** `/app/obras/[id]/requests/new` e `/app/obras/[id]/requests/[requestId]`, no lugar do
+   `solicitacoes/nova` da spec, como as outras rotas do app (`/app/supplies/purchases`, `/app/obras/[id]/rdo`).
+2. **Obra fechada:** criar e editar só com a obra aberta; cancelar pode com a obra fechada (para limpar a fila). O
+   lado Suprimentos não olha a situação da obra: o que foi pedido ainda pode ser comprado, recusado ou encerrado.
+3. **Cancelar só pelo lado Obras** (o autor ou OWNER/ADMIN). Suprimentos recusa, com motivo.
+4. **Erro próprio `activity`** para atividade de grupo, sem datas, de outra obra ou inexistente, para a tela dizer o
+   que corrigir.
+5. **A unidade vai para a descrição da linha de compra** ("Cimento (sc)"): a compra não tem coluna de unidade, e
+   sem ela a quantidade perde o sentido.
+6. **"Gerar compra" não muda a versão da solicitação.** A geração não muda nada que a tela de edição mostre, e a
+   trava da solicitação mais o `@unique` seguram a corrida. Assim, quem está editando do lado Obras não recebe
+   `conflict` por causa de uma compra; se a compra sair primeiro, a edição dá `state` (não pode mais editar).
+7. **Código da compra, como o auditor pediu:**
+   - `nextYearCode`: o maior número do ano + 1, no padrão do `nextObraCode`, com o ano de Brasília
+     (`brasiliaYear2`). Antes era contagem + 1, que repetia o número depois de apagar um rascunho, e o ano era o do
+     UTC.
+   - `@@unique([organizationId, code])` e laço de 3 tentativas no P2002, ao criar e ao gerar a compra.
+   - Em produção, antes do índice, só as contagens de repetidos e de nulos; renumeração no mesmo `BEGIN` só se houver
+     repetido (Task 1, passo 6).
+   - Caso no `check:obras` (Task 2: o número apagado não volta, outro ano não conta) e no e2e (caso 19).
+8. **O `locked` do cronograma não muda.** Ele esconde o "subitem" e a lixeira da linha com avanço; a linha com
+   solicitação não ganha essa marca. Os botões continuam, e a action recusa com `has_requests`, que diz o motivo.
+   Marcar também pela solicitação obrigaria a ler as solicitações a cada abertura do cronograma.
+9. **`FULFILLED` é avisado só na geração** que fecha a última linha. Cancelar uma compra depois não "desavisa".
+10. **Aviso ao autor só se ele tem a tela `obras` e a empresa tem o módulo**: sem isso, o link do aviso daria 404.
+11. **A lista abre em "A comprar"** (PENDING: aberta e com linha livre), que é a fila de trabalho de Suprimentos.
+12. **Prefixo "SC"** para a solicitação, ao lado do "OC" da compra.
+13. **`membersWithScreen(org, screen)`** generaliza o `supplyMembers` do 5a (que vira atalho), para os avisos de
+    Obras usarem a mesma regra do modelo de acesso.
+14. **As linhas da solicitação são trocadas inteiras na edição.** Só se edita com nada comprado, então não há
+    vínculo a preservar.
+15. **A aba Compras da ficha mostra até 200** solicitações e 200 compras, sem paginação, como as outras abas. A
+    lista de Suprimentos tem páginas de 50.
+16. **A quantidade aceita vírgula** ("2,5"), com até 3 casas, como o resto do app em pt.
+17. **A subaba Solicitações só aparece com o módulo Obras** (o layout de Suprimentos resolve `hasModule` e passa ao
+    menu). As páginas de `/app/supplies/requests` não exigem o módulo: sem ele não nasce solicitação, e as que já
+    existiam antes de desligar o módulo continuam tratáveis.
+18. **O fornecedor é opcional ao gerar a compra** ("Escolher depois"): a compra nasce DRAFT, e a tela de edição, que
+    abre em seguida para os preços, também tem o fornecedor.
