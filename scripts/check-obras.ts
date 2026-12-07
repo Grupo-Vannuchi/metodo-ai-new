@@ -1501,7 +1501,8 @@ check("close with what arrived: received × price rounded half up to cents, in i
   assert.equal(one(0.333, 10.01), 3.33); // 3.33333
   assert.equal(one(0.005, 1), 0.01); // half up
   assert.equal(one(1.5, 0.03), 0.05); // 0.045
-  assert.equal(one(2.675, 1), 2.68); // 2.675 * 100 in floats is 267.4999…: integers avoid it
+  assert.equal(one(1.005, 1), 1.01); // 1.005 * 100 in floats is 100.4999…: integers avoid it
+  assert.equal(one(4.35, 0.5), 2.18); // 4.35 * 0.5 * 100 in floats is 217.4999…
   assert.equal(one(3, 0), 0); // a line at 0 stays at 0
   const sum = closePartialPlan([
     { id: "p", quantity: 3, receivedQty: 3, unitPrice: 0.1, total: 0.3 },

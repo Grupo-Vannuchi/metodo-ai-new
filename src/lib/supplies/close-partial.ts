@@ -13,7 +13,7 @@ export type ClosePlan = { drop: string[]; shrink: { id: string; quantity: number
 /** Quantities have 3 decimals: below half a thousandth is nothing. */
 const EPS = 0.0005;
 
-/** receivedQty (3 decimals) × unitPrice (2 decimals) in cents, half up, in integers (2.675 × 1 → 268, never 267). */
+/** receivedQty (3 decimals) × unitPrice (2 decimals) in cents, half up, in integers (1.005 × 1 → 101, never 100). */
 function lineCents(qty: number, price: number): number {
   return Math.round((Math.round(qty * 1000) * Math.round(price * 100)) / 1000);
 }
