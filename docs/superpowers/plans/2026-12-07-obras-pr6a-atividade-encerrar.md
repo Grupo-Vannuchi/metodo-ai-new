@@ -171,7 +171,8 @@ check("close with what arrived: received × price rounded half up to cents, in i
   assert.equal(one(0.333, 10.01), 3.33); // 3.33333
   assert.equal(one(0.005, 1), 0.01); // half up
   assert.equal(one(1.5, 0.03), 0.05); // 0.045
-  assert.equal(one(2.675, 1), 2.68); // 2.675 * 100 in floats is 267.4999…: integers avoid it
+  assert.equal(one(1.005, 1), 1.01); // 1.005 * 100 in floats is 100.4999…: integers avoid it
+  assert.equal(one(4.35, 0.5), 2.18); // 4.35 * 0.5 * 100 in floats is 217.4999…
   assert.equal(one(3, 0), 0); // a line at 0 stays at 0
   const sum = closePartialPlan([
     { id: "p", quantity: 3, receivedQty: 3, unitPrice: 0.1, total: 0.3 },
@@ -238,7 +239,7 @@ export type ClosePlan = { drop: string[]; shrink: { id: string; quantity: number
 /** Quantities have 3 decimals: below half a thousandth is nothing. */
 const EPS = 0.0005;
 
-/** receivedQty (3 decimals) × unitPrice (2 decimals) in cents, half up, in integers (2.675 × 1 → 268, never 267). */
+/** receivedQty (3 decimals) × unitPrice (2 decimals) in cents, half up, in integers (1.005 × 1 → 101, never 100). */
 function lineCents(qty: number, price: number): number {
   return Math.round((Math.round(qty * 1000) * Math.round(price * 100)) / 1000);
 }
@@ -1828,6 +1829,55 @@ Mandar o PR ao auditor. O `gh pr ready` só com as quatro condições: o APROVAD
 verde e, como há migration, o print do Eduardo com as colunas aplicadas em produção (os números da conferência) e o
 label `migration-aplicada`. O merge é do Eduardo.
 
+**Resultado (07/12, depois da execução).** O e2e fechou 14 de 14, e o caso 12 também com `E2E_ONLY=12
+E2E_REPEAT=10` (10 de 10; quem perdeu deu sempre `conflict`, e o encerrar venceu o receber 8 vezes). As 24 mutações
+rodaram, cada uma com o `check:obras`, o `check:page-guards` e o e2e inteiro, e no fim o diff de `src`, `scripts` e
+`prisma` ficou vazio. Nenhuma oscilou. Depois das correções abaixo, o e2e rodou de novo com o código final: 14 de 14.
+
+| # | Mutação | Caiu em |
+|---|---|---|
+| 1 | `activityStep` sem o "clear" | check:obras; casos 4, 6, 7 e 8 |
+| 2 | `activityStep` com "none" no lugar de "refuse" | check:obras; casos 2, 3, 4, 6, 7, 8 e 14 |
+| 3 | `isDatedActivity` aceita grupo | casos 2, 3, 4, 6, 7 e 8 |
+| 4 | `resolveCostActivity` sem a conferência | casos 2, 3, 4, 6, 7 e 8 (não no 14, ver abaixo) |
+| 5 | `createPurchaseOrder` sem o `canObras` na atividade | caso 3 |
+| 6 | `updatePurchaseOrder` sem a troca de atividade na recusa | casos 5, 9 e 13 |
+| 7 | `generatePurchaseOrder` sem herdar a atividade | casos 5, 9 e 13 |
+| 8 | `postPurchaseToFinance` sem copiar a atividade | casos 5 e 9 |
+| 9 | `updateEntry` lê sempre o campo | caso 6 |
+| 10 | `deleteActivity` sem o `hasCosts` | caso 8 |
+| 11 | `hasCosts` só com as compras | caso 8 |
+| 12 | a importação pelo `obraId` | caso 8 |
+| 13 | `has_costs` antes de `has_requests` | caso 8 |
+| 14 | `deleteEntry` sem limpar o `financeEntryId` | caso 9 |
+| 15 | o encerrar sem o `amount: head.total` | caso 10 |
+| 16 | o encerrar sem o `status: "PENDING"` | caso 10 |
+| 17 | `closePartialPlan` com a linha sem recebimento em `shrink` | check:obras; caso 10 |
+| 18 | `lineCents` sem os inteiros | check:obras (depois da correção do caso, ver abaixo) |
+| 19 | `PURCHASE_CANCELABLE_STATUSES = PURCHASE_OPEN_STATUSES` | check:obras; casos 11, 13 e 14 |
+| 20 | o cancelar sem o aviso | caso 11 |
+| 21 | `obraActivityOptions` sem o `canUseScreen` | caso 7 |
+| 22 | o detalhe com a atividade sem o `canObras` | caso 13 |
+| 23 | o preenchimento das compras sem o `src.n = 1` | caso 1 |
+| 24 | o preenchimento das despesas sem a obra da compra | caso 1 |
+
+Os casos a mais, fora do alvo, vêm de os casos dependerem dos anteriores numa rodada (a PD, a PG e as atividades da
+A1 passam de um caso para o outro). O que ficou registrado:
+- **M18 não caiu na primeira rodada: o caso do `check:obras` não provava o que dizia.** Em ponto flutuante,
+  `2.675 * 100` dá exatamente `267.5` (o 2,675 clássico aparece no `toFixed`, não na multiplicação), então a conta
+  sem inteiros também chegava a 2,68. O caso passou a usar `1,005 × 1 → 1,01` (100,4999… em ponto flutuante) e
+  `4,35 × 0,50 → 2,18` (217,4999…), e o comentário de `lineCents` cita o 1,005. Com isso, a M18 cai no
+  `check:obras`. Os trechos da Task 1 e a decisão 11 deste plano foram corrigidos para o mesmo exemplo.
+- **M4 não cai no caso 14, e não tem como cair.** No caso 14, a obra da A vista pela B conta como ausente (`ownRef`
+  devolve nulo), e o `activityStep` já decide "refuse" antes do `resolveCostActivity`: a linha que a mutação tira
+  nem roda. O alvo do plano estava errado. Quem guarda o caso 14 é o "refuse" (a M2 cai nele).
+- **M19 cai também no caso 14:** com a `PARTIAL` cancelável, o caso 11 cancela a PC8, e o 14 espera achá-la
+  `PARTIAL`.
+- **O passo 6 da Task 4 (olhar a tela no navegador) não foi feito:** o navegador de automação só abre com a
+  autorização do Eduardo. O caso 13 confere o HTML do detalhe (a atividade e os botões).
+- **O caso 12 aceita `conflict` ou `state` para quem perde** (nas rodadas, deu sempre `conflict`), e o `testar`
+  apaga os dados no fim mesmo quando um caso cai.
+
 ---
 
 ## Decisões fora da spec, para o auditor
@@ -1862,7 +1912,8 @@ label `migration-aplicada`. O merge é do Eduardo.
 10. **A linha sem recebimento é só apagada:** o vínculo com a solicitação mora na linha da compra, então apagar já
     devolve a linha pedida (sem o `updateMany` do `requestItemId` antes).
 11. **A linha recebida por inteiro fica intacta** (o total gravado, não recalculado). A recebida em parte tem o total
-    recalculado em inteiros, meio para cima (2,675 × 1 → 2,68).
+    recalculado em inteiros, meio para cima (1,005 × 1 → 1,01; o exemplo era 2,675 × 1, trocado na execução: ver o
+    Resultado da Task 5).
 12. **Total novo 0** (só chegaram linhas a 0): a despesa não muda, e a resposta avisa, para nunca virar despesa de 0.
 13. **Sem aviso no sino:** a spec diz "o mesmo do cancelar", e o cancelar não avisa ninguém hoje
     (`notifyPurchaseMove` não tem ramo para `cancel`).

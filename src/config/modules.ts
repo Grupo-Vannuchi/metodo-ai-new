@@ -106,7 +106,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: "supplies",
     name: "Suprimentos",
-    tagline: "Estoque, solicitações e compras com aprovação por valor e histórico de preços, patrimônio, manutenção e equipamentos de clientes.",
+    tagline: "Estoque, solicitações e compras com aprovação por valor, atividade da obra e histórico de preços, patrimônio, manutenção e equipamentos de clientes.",
     icon: "Package",
     priceMonthly: 89,
     category: "operacao",
@@ -118,7 +118,7 @@ export const MODULES: ModuleDef[] = [
   {
     id: "obras",
     name: "Obras",
-    tagline: "Obras com cronograma, documentos, diário de obra (RDO), ocorrências, solicitações de compra e ligação com tarefas, financeiro e compras.",
+    tagline: "Obras com cronograma, documentos, diário de obra (RDO), ocorrências, solicitações de compra e ligação com tarefas, financeiro e compras por atividade.",
     icon: "HardHat",
     priceMonthly: 149,
     category: "operacao",
