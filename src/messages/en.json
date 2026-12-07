@@ -3914,7 +3914,8 @@
       "suppliers": "Suppliers",
       "orders": "Purchase orders",
       "approvals": "Approval",
-      "requests": "Requests"
+      "requests": "Requests",
+      "prices": "Prices"
     },
     "clientEquipment": {
       "title": "Client equipment",
@@ -4472,6 +4473,33 @@
         "reasonInvalid": "The reason must have 3 to 1000 characters.",
         "generateInvalid": "Mark 1 to 50 free items and check the supplier."
       }
+    },
+    "prices": {
+      "title": "Price history",
+      "subtitle": "What was paid per item, in purchases from approval on.",
+      "item": "Item",
+      "pickItem": "Choose an item to see the prices paid.",
+      "noItems": "No catalog item has a price paid yet. Prices show up once a purchase with the item is approved.",
+      "from": "From",
+      "to": "To",
+      "supplier": "Supplier",
+      "allSuppliers": "All",
+      "apply": "Show prices",
+      "clear": "Clear filters",
+      "itemNotFound": "Item not found.",
+      "empty": "No price paid in the period.",
+      "last": "Last",
+      "min": "Lowest",
+      "max": "Highest",
+      "count": "Prices in the period",
+      "truncated": "Showing the {shown} most recent of {total}. Last, lowest and highest consider them all.",
+      "colDate": "Approval",
+      "colPurchase": "Purchase",
+      "colSupplier": "Supplier",
+      "colObra": "Project",
+      "colQty": "Quantity",
+      "colPrice": "Unit price",
+      "noSupplier": "No supplier"
     }
   },
   "assistant": {
