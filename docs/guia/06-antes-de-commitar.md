@@ -323,6 +323,21 @@ para a chamada inteira, corpo incluído (um corpo que pinga devagar estoura), e,
 Baixador), só até os cabeçalhos; corpo com limite de tamanho, também depois de descompactar. Rode sempre que mexer em `src/lib/net/` ou em `src/lib/email-broadcast/smtp/address.ts`, cuja lista de
 faixas proibidas ela reaproveita.
 
+`npm run check:stale-deploy` cobre o "O sistema foi atualizado" das telas de erro
+([src/lib/stale-deploy.ts](../../src/lib/stale-deploy.ts)), sem banco, rede nem `.env`
+([scripts/check-stale-deploy.ts](../../scripts/check-stale-deploy.ts)). A aba aberta durante um deploy chama uma Server
+Action que não existe mais ou pede um arquivo de JavaScript ou CSS que sumiu; o script confere que:
+- a ação não reconhecida, com a classe real do Next, conta como aba antiga;
+- o arquivo que sumiu conta, pelo nome `ChunkLoadError` ou pelo texto (o do webpack, que é o build de produção, e o do
+  Turbopack, que é o `next dev`);
+- um erro comum, o de rede, um objeto parecido, um texto e o vazio não contam;
+- o código (`digest`) mostrado na tela é só texto não vazio;
+- os textos das telas existem nos dois catálogos.
+
+Cada ramo foi conferido com uma mutação que o quebra (sem a ação, sem o nome, sem o texto, sem a conferência de `Error`,
+o código vazio aceito, o código de qualquer tipo). Rode sempre que mexer em `src/lib/stale-deploy.ts`, nas telas de
+erro ou num `catch` que o use.
+
 `npm run check:upload-guards` cobre as travas em volta de arquivo e corpo recebidos, todas funções puras, sem
 banco, rede nem `.env`
 ([scripts/check-upload-guards.ts](../../scripts/check-upload-guards.ts)): o tipo com que um arquivo gravado é

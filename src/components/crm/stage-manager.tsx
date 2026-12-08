@@ -9,6 +9,7 @@ import { useRouter } from "@/i18n/navigation";
 import { useConfirm } from "@/components/ui/confirm";
 import { useNotify } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { isStaleDeployError } from "@/lib/stale-deploy";
 import {
   createStage,
   updateStage,
@@ -28,7 +29,7 @@ const STAGE_NAME_MAX = 60;
 
 type ActionResult = { ok: boolean; error?: string };
 
-const ERROR_KEYS = ["unauthorized", "invalid", "last_pipeline", "stage_in_use", "unknown"] as const;
+const ERROR_KEYS = ["unauthorized", "invalid", "last_pipeline", "stage_in_use", "stale", "unknown"] as const;
 type ErrorKey = (typeof ERROR_KEYS)[number];
 
 function errorKey(r: ActionResult): ErrorKey {
@@ -43,15 +44,16 @@ function stageErrorKey(r: ActionResult): `error.${ErrorKey | "invalidStage"}` {
 
 /**
  * Run a stage action and keep its result. Until 08/12/2026 the result was dropped, so a save the server refused looked
- * like a click that did nothing. A call that throws (a tab left open across a deploy, the network) counts as "unknown"
- * and goes to the console, so the cause is never hidden.
+ * like a click that did nothing. A call that throws goes to the console, so the cause is never hidden: a tab left open
+ * across a deploy (the action id no longer exists) counts as "stale" and asks for a reload; anything else (the
+ * network) counts as "unknown".
  */
 async function runAction(fn: () => Promise<ActionResult>): Promise<ActionResult> {
   try {
     return await fn();
   } catch (error) {
     console.error("Stage action failed", error);
-    return { ok: false, error: "unknown" };
+    return { ok: false, error: isStaleDeployError(error) ? "stale" : "unknown" };
   }
 }
 

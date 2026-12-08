@@ -523,6 +523,15 @@
     "required": "Campo obrigatório.",
     "phone": "Telefone inválido. Use DDD + número."
   },
+  "errors": {
+    "staleTitle": "O sistema foi atualizado",
+    "staleBody": "Recarregue a página para continuar.",
+    "genericTitle": "Algo deu errado ao abrir esta tela.",
+    "genericBody": "Tente de novo. Se o erro continuar, recarregue a página.",
+    "retry": "Tentar de novo",
+    "reload": "Recarregar",
+    "code": "Código: {digest}"
+  },
   "theme": {
     "toggle": "Alternar tema claro/escuro"
   },
@@ -2143,6 +2152,7 @@
         "invalidStage": "O nome do estágio precisa ter de 1 a 60 caracteres, e o %, ser um número inteiro de 0 a 100.",
         "last_pipeline": "Você precisa de ao menos um funil.",
         "stage_in_use": "Mova as oportunidades antes de excluir este estágio.",
+        "stale": "O sistema foi atualizado. Recarregue a página.",
         "unknown": "Algo deu errado."
       }
     },
