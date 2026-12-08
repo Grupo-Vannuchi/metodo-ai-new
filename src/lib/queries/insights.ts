@@ -1,5 +1,6 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
+import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
 
 export type StageInsight = {
   id: string;
@@ -34,8 +35,8 @@ type Db = ReturnType<typeof tenantDb>;
 /** The default funnel (else the first one). */
 async function defaultPipeline(db: Db) {
   return (
-    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: { order: "asc" }, select: { id: true } })) ??
-    (await db.pipeline.findFirst({ orderBy: { order: "asc" }, select: { id: true } }))
+    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: PIPELINE_ORDER, select: { id: true } })) ??
+    (await db.pipeline.findFirst({ orderBy: PIPELINE_ORDER, select: { id: true } }))
   );
 }
 
@@ -44,7 +45,7 @@ async function stageInsights(db: Db, pipelineId: string): Promise<StageInsight[]
   const [stages, grouped] = await Promise.all([
     db.stage.findMany({
       where: { pipelineId },
-      orderBy: { order: "asc" },
+      orderBy: STAGE_ORDER,
       select: { id: true, name: true, probability: true },
     }),
     db.opportunity.groupBy({
@@ -77,7 +78,7 @@ export type FunnelChart = {
  */
 export async function getFunnelChart(organizationId: string, pipelineId?: string): Promise<FunnelChart> {
   const db = tenantDb(organizationId);
-  const pipelines = await db.pipeline.findMany({ orderBy: { order: "asc" }, select: { id: true, name: true } });
+  const pipelines = await db.pipeline.findMany({ orderBy: PIPELINE_ORDER, select: { id: true, name: true } });
   const chosen =
     (pipelineId ? pipelines.find((p) => p.id === pipelineId) : undefined) ?? (await defaultPipeline(db)) ?? null;
   return {

@@ -2,6 +2,7 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
+import { STAGE_ORDER } from "@/lib/crm/stages";
 import { hasModule } from "@/config/modules";
 import { formatBRL } from "@/lib/money";
 import { listSupplyItems } from "@/lib/queries/supply-items";
@@ -199,10 +200,10 @@ export async function insertBotOpportunity(
   const stage =
     (await db.stage.findFirst({
       where: { pipeline: { isDefault: true } },
-      orderBy: { order: "asc" },
+      orderBy: STAGE_ORDER,
       select: { id: true, pipelineId: true },
     })) ??
-    (await db.stage.findFirst({ orderBy: { order: "asc" }, select: { id: true, pipelineId: true } }));
+    (await db.stage.findFirst({ orderBy: STAGE_ORDER, select: { id: true, pipelineId: true } }));
   if (!stage) return null;
 
   const year = new Date().getFullYear();

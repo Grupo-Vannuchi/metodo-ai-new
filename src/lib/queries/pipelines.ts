@@ -1,10 +1,11 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
+import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
 
 export async function listPipelines(organizationId: string) {
   const db = tenantDb(organizationId);
   return db.pipeline.findMany({
-    orderBy: { order: "asc" },
+    orderBy: PIPELINE_ORDER,
     select: {
       id: true,
       name: true,
@@ -18,7 +19,7 @@ export async function listPipelines(organizationId: string) {
 export async function pipelineOptions(organizationId: string) {
   const db = tenantDb(organizationId);
   return db.pipeline.findMany({
-    orderBy: { order: "asc" },
+    orderBy: PIPELINE_ORDER,
     select: { id: true, name: true, isDefault: true },
   });
 }
@@ -34,7 +35,7 @@ export async function getPipeline(organizationId: string, id: string) {
 
   const stages = await db.stage.findMany({
     where: { pipelineId: id },
-    orderBy: { order: "asc" },
+    orderBy: STAGE_ORDER,
     select: { id: true, name: true, probability: true, order: true },
   });
 
@@ -55,13 +56,13 @@ export async function getPipeline(organizationId: string, id: string) {
 export async function listPipelinesWithStages(organizationId: string) {
   const db = tenantDb(organizationId);
   return db.pipeline.findMany({
-    orderBy: { order: "asc" },
+    orderBy: PIPELINE_ORDER,
     select: {
       id: true,
       name: true,
       isDefault: true,
       stages: {
-        orderBy: { order: "asc" },
+        orderBy: STAGE_ORDER,
         select: { id: true, name: true },
       },
     },

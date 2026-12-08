@@ -2,6 +2,7 @@ import "server-only";
 import type { OpportunityStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
+import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
 
 export type BoardCard = {
   id: string;
@@ -35,8 +36,8 @@ async function defaultPipeline(organizationId: string) {
   return (
     (await db.pipeline.findFirst({
       where: { isDefault: true },
-      orderBy: { order: "asc" },
-    })) ?? (await db.pipeline.findFirst({ orderBy: { order: "asc" } }))
+      orderBy: PIPELINE_ORDER,
+    })) ?? (await db.pipeline.findFirst({ orderBy: PIPELINE_ORDER }))
   );
 }
 
@@ -129,7 +130,7 @@ export async function getBoard(
   const [stages, opportunities] = await Promise.all([
     db.stage.findMany({
       where: { pipelineId: pipeline.id },
-      orderBy: { order: "asc" },
+      orderBy: STAGE_ORDER,
       select: { id: true, name: true, probability: true },
     }),
     db.opportunity.findMany({
@@ -356,7 +357,7 @@ export async function stageOptions(organizationId: string, pipelineId?: string) 
   if (!pipeline) return { pipelineId: null as string | null, stages: [] };
   const stages = await db.stage.findMany({
     where: { pipelineId: pipeline.id },
-    orderBy: { order: "asc" },
+    orderBy: STAGE_ORDER,
     select: { id: true, name: true },
   });
   return { pipelineId: pipeline.id, stages };

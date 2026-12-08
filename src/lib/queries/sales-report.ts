@@ -1,5 +1,6 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
+import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
 
 export type SalesPeriod = "30D" | "MONTH" | "YEAR" | "ALL";
 
@@ -45,8 +46,8 @@ export async function getSalesReport(
 
   const pipeline =
     (pipelineId ? await db.pipeline.findFirst({ where: { id: pipelineId }, select: { id: true } }) : null) ??
-    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: { order: "asc" }, select: { id: true } })) ??
-    (await db.pipeline.findFirst({ orderBy: { order: "asc" }, select: { id: true } }));
+    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: PIPELINE_ORDER, select: { id: true } })) ??
+    (await db.pipeline.findFirst({ orderBy: PIPELINE_ORDER, select: { id: true } }));
 
   const [wonOpps, lost, canceled, declined, lossGroups, stages, openGroups] = await Promise.all([
     db.opportunity.findMany({
@@ -62,7 +63,7 @@ export async function getSalesReport(
       _count: { _all: true },
     }),
     pipeline
-      ? db.stage.findMany({ where: { pipelineId: pipeline.id }, orderBy: { order: "asc" }, select: { id: true, name: true } })
+      ? db.stage.findMany({ where: { pipelineId: pipeline.id }, orderBy: STAGE_ORDER, select: { id: true, name: true } })
       : [],
     pipeline
       ? db.opportunity.groupBy({

@@ -3,6 +3,7 @@ import type { OpportunityStatus, Prisma, ProposalStatus } from "@prisma/client";
 import { money, type Period } from "@/lib/mcp/core";
 import { userNames } from "@/lib/queries/mcp/shared";
 import { tenantDb } from "@/lib/tenant-db";
+import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
 
 /**
  * CRM reads of the MCP server — explicit `select`s only, through
@@ -267,8 +268,8 @@ export async function salesSummary(organizationId: string, period: Period, pipel
   const pipelineSelect = { id: true, name: true } as const;
   const pipeline =
     (pipelineId ? await db.pipeline.findFirst({ where: { id: pipelineId }, select: pipelineSelect }) : null) ??
-    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: { order: "asc" }, select: pipelineSelect })) ??
-    (await db.pipeline.findFirst({ orderBy: { order: "asc" }, select: pipelineSelect }));
+    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: PIPELINE_ORDER, select: pipelineSelect })) ??
+    (await db.pipeline.findFirst({ orderBy: PIPELINE_ORDER, select: pipelineSelect }));
 
   const [created, won, lost, canceled, declined, lossGroups, stages, openGroups, goals, proposalGroups] = await Promise.all([
     db.opportunity.aggregate({ where: { createdAt: inPeriod }, _count: { _all: true }, _sum: { value: true } }),
@@ -290,7 +291,7 @@ export async function salesSummary(organizationId: string, period: Period, pipel
       _count: { _all: true },
     }),
     pipeline
-      ? db.stage.findMany({ where: { pipelineId: pipeline.id }, orderBy: { order: "asc" }, select: { id: true, name: true } })
+      ? db.stage.findMany({ where: { pipelineId: pipeline.id }, orderBy: STAGE_ORDER, select: { id: true, name: true } })
       : Promise.resolve([]),
     pipeline
       ? db.opportunity.groupBy({
