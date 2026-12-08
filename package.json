@@ -28,6 +28,8 @@
     "check:folders": "tsx scripts/check-contact-folders.ts",
     "check:folders:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-contact-folders-db.ts",
     "check:merge:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-merge-db.ts",
+    "check:opp-code": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-opportunity-code.ts",
+    "check:opp-code:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-opportunity-code-db.ts",
     "check:oauth:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-oauth-db.ts",
     "check:limits:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-limits-db.ts",
     "check:tasks": "tsx scripts/check-task-board.ts",

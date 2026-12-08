@@ -589,6 +589,26 @@ começa com `limits-db-`. Leva uns 25 s. Precisa do Postgres do Docker e de um `
 `src/lib/email/tenant-send.ts`, `src/lib/signup-limits.ts`, nos limites de e-mail de `src/config/limits.ts` ou nas ações
 "Enviar e-mail" e "Enviar WhatsApp" das automações.
 
+`npm run check:opp-code` e `npm run check:opp-code:db` cobrem o número da oportunidade por funil
+([src/lib/crm/opportunity-code.ts](../../src/lib/crm/opportunity-code.ts), guia 03). O primeiro
+([scripts/check-opportunity-code.ts](../../scripts/check-opportunity-code.ts)) não usa banco: o formato "0007/26" e o ano de
+Brasília na virada (às 21:00 de 31/12 o UTC já está no ano seguinte). O segundo
+([scripts/check-opportunity-code-db.ts](../../scripts/check-opportunity-code-db.ts)) roda no Postgres local dois dos três
+caminhos reais (o robô do WhatsApp e o "Enviar ao funil"; a "Nova oportunidade" é uma action que pede sessão e chama o
+mesmo helper) e cobre:
+- cada funil segue do próprio maior, não do da empresa; um funil novo começa em 1; um número do ano anterior não conta;
+- o ano é o de Brasília na virada (o script roda com `TZ=UTC`, como o servidor, então um `getFullYear()` no lugar
+  aparece aqui);
+- 10 criações ao mesmo tempo no mesmo funil saem com 10 números seguidos, sem repetir (a trava do funil);
+- um lote de 3 sai com 3 números seguidos enquanto uma criação simples roda ao mesmo tempo, sem repetir;
+- a oportunidade movida para outro funil fica com o código, e o destino passa a contar o número dela.
+
+Cada caso foi conferido com uma mutação que o quebra: sem o funil no `where`, sem a trava, com o `getFullYear()`, sem o
+ano no `where` e o lote sem o `first + i`. Cria a empresa `OPP-CODE-<carimbo>` e a apaga com tudo o que ela tem, mesmo
+quando falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `opp-code-` (antes, as
+oportunidades, os contatos, as etapas e os funis dela). Leva uns 5 s. **Os dois rodam só na sua máquina**, não no CI: rode
+os dois sempre que mexer na numeração ou num caminho que cria oportunidade.
+
 **Os programas que gravam dados de teste ou de demonstração no banco só rodam contra um Postgres local.** São eles o
 `check:isolation`, o `check:crm-matches`, os `check:*:db`, o `check:mcp:e2e`, o `check:automation:e2e`, o simulador
 `scripts/wa-cloud-webhook.ts` e o seed (`npm run db:seed`, `prisma/seed.ts`). Cada um chama `assertLocalDatabase`

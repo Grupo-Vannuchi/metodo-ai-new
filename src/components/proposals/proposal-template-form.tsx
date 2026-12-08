@@ -222,7 +222,7 @@ export function ProposalTemplateForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-6" noValidate>
       {/* Identity */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionIdentity")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionIdentity")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Label htmlFor="name">{t("form.name")}</Label>
@@ -255,7 +255,7 @@ export function ProposalTemplateForm({
 
       {/* Cover */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionCover")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionCover")}</legend>
         <div className="mt-2 grid items-start gap-4 sm:grid-cols-2">
           <TemplateImageField label={t("form.coverImage")} url={coverImageUrl} onChange={setCoverImageUrl} />
           <div>
@@ -272,7 +272,7 @@ export function ProposalTemplateForm({
 
       {/* Document sections */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionSections")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionSections")}</legend>
         <p className="mt-1 text-xs text-muted-foreground">{t("form.variablesHint")}</p>
 
         {sections.length === 0 ? (
@@ -366,7 +366,7 @@ export function ProposalTemplateForm({
 
       {/* Header / footer */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionLayout")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionLayout")}</legend>
         <div className="mt-2 grid gap-5 sm:grid-cols-2">
           <div className="flex flex-col gap-3">
             <TemplateImageField label={t("form.headerImage")} url={headerImageUrl} onChange={setHeaderImageUrl} />
@@ -387,7 +387,7 @@ export function ProposalTemplateForm({
 
       {/* Signature & client logos */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionSignature")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionSignature")}</legend>
         <div className="mt-2 grid items-start gap-4 sm:grid-cols-2">
           <TemplateImageField label={t("form.signatureImage")} url={signatureImageUrl} onChange={setSignatureImageUrl} />
           <div>
@@ -443,7 +443,7 @@ export function ProposalTemplateForm({
 
       {/* Commercial defaults */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionItems")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionItems")}</legend>
 
         {items.length === 0 ? (
           <p className="mt-2 rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">

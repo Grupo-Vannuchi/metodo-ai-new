@@ -139,7 +139,7 @@ export function EmployeeForm({
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
       {/* Personal */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionPersonal")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionPersonal")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="sm:col-span-2 lg:col-span-3">
             <Label htmlFor="name">{t("form.name")}</Label>
@@ -224,7 +224,7 @@ export function EmployeeForm({
 
       {/* Address */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionAddress")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionAddress")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-6">
           <div className="sm:col-span-2">
             <Label htmlFor="addressZip">{t("form.zip")}</Label>
@@ -281,7 +281,7 @@ export function EmployeeForm({
 
       {/* Contract */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionContract")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionContract")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <Label htmlFor="jobRoleId">{t("form.jobRole")}</Label>
@@ -367,7 +367,7 @@ export function EmployeeForm({
 
       {/* Payment */}
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionPayment")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionPayment")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <Label htmlFor="bankName">{t("form.bankName")}</Label>

@@ -277,6 +277,15 @@ Postgres faz o que se espera dele.
   vem sempre por **último** (obra, depois solicitação, depois código), para nunca haver espera cruzada. O índice e
   o laço de 3 tentativas no P2002, **fora** da transação (o P2002 aborta a transação inteira), ficam como segunda
   rede.
+- O número da oportunidade (`opportunities.code`, "0007/26") é **por funil** e por ano de Brasília (pedido de
+  08/12/2026; antes era um só por empresa, no ano do UTC): o maior do funil no ano + 1, tirado por
+  `takeOpportunityNumbers` ([src/lib/crm/opportunity-code.ts](../../src/lib/crm/opportunity-code.ts)) dentro da
+  transação que cria, depois da trava do funil (`opp_code:<org>:<funil>`). Os três caminhos que criam usam esse
+  helper: a "Nova oportunidade" (`createOpportunity`), o "Enviar ao funil" (`sendContactsToFunnel`, que numera o lote
+  `first + i` sob a mesma trava) e o robô do WhatsApp (`insertBotOpportunity`). **Sem índice único, de propósito:** o
+  mesmo código existe em dois funis (a busca devolve os dois), e trocar de funil não renumera. O código vai junto, e o
+  funil de destino segue do maior, contando o número que chegou: o destino estava em 0629, recebe a 0635, e a próxima
+  dele é 0636. A cada ano, cada funil começa em 0001. Prova: `check:opp-code` e `check:opp-code:db` (guia 06).
 - O histórico de preços ([src/lib/queries/purchase-prices.ts](../../src/lib/queries/purchase-prices.ts)) lê
   `purchaseOrderItem` pelo `tenantDb`, com o filtro montado em `priceLinesWhere`
   ([src/lib/supplies/price-history.ts](../../src/lib/supplies/price-history.ts)): a empresa vai na linha **e** no

@@ -64,7 +64,7 @@ export function RdoProgress({
 
   return (
     <fieldset className="rounded-xl border border-border bg-card p-4" disabled={!editable}>
-      <legend className="px-1 text-sm font-medium">{t("section.progress")}</legend>
+      <legend className="text-sm font-medium">{t("section.progress")}</legend>
       <p className="mb-3 mt-1 text-xs text-muted-foreground">{t("progress.hint")}</p>
       <div className="flex flex-col gap-3">
         {lines.length === 0 ? <p className="text-sm text-muted-foreground">{t("progress.empty")}</p> : null}

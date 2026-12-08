@@ -54,7 +54,7 @@ export function TemplateForm() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-semibold">{t("template")}</legend>
+        <legend className="text-sm font-semibold">{t("template")}</legend>
         <div className="grid gap-4">
           <div>
             <Label htmlFor="channel">{t("channel")}</Label>

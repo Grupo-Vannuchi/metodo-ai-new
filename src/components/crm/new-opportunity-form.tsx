@@ -440,7 +440,7 @@ export function NewOpportunityForm({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{tf("details")}</legend>
+        <legend className="text-sm font-medium">{tf("details")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="ownerId">{tf("owner")}</Label>
