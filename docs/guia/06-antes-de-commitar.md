@@ -624,6 +624,36 @@ quando falha; se você matar o script no meio, apague à mão a organização cu
 oportunidades, os contatos, as etapas e os funis dela). Leva uns 5 s. **Os dois rodam só na sua máquina**, não no CI: rode
 os dois sempre que mexer na numeração ou num caminho que cria oportunidade.
 
+`npm run check:assistant-opp` e `npm run check:assistant-opp:db` cobrem a criação de oportunidade pelo Copiloto
+(`create_opportunity`, guias 03 e 04). O primeiro ([scripts/check-assistant-opp.ts](../../scripts/check-assistant-opp.ts))
+não usa banco. Ele lê os argumentos do modelo com os limites da tela:
+- título e etapa obrigatórios;
+- o valor em reais como número, sem "1.500" virar 1,5;
+- a data AAAA-MM-DD de verdade.
+
+O segundo ([scripts/check-assistant-opp-db.ts](../../scripts/check-assistant-opp-db.ts)) roda no Postgres local o
+executor que o clique em Confirmar alcança, o cartão e as leituras. Ele cobre:
+- o funil escolhido (não o padrão), com empresa, contato, valor, o número do funil e o audit;
+- o MEMBER sempre responsável;
+- empresa, contato, responsável e etapa de outra empresa recusados, sem criar nada;
+- o responsável escolhido por um ADMIN, com a notificação;
+- `list_pipeline_stages` com todos os funis, e `list_members` sem e-mail;
+- a tela, que continua descartando em silêncio;
+- o cartão com funil › etapa, o valor em R$ e o "(não encontrado nesta empresa)";
+- sem a tela ou o módulo `crm`, nada é oferecido nem criado.
+
+Cada caso foi conferido com uma mutação que o quebra:
+- o Copiloto sem o modo estrito;
+- a lista só com o funil padrão;
+- o MEMBER aceitando outro responsável;
+- o responsável sem a conferência de membro;
+- o executor sem o `canUseScreen`.
+
+Cria duas empresas `ASSISTANT-OPP-A/B-<carimbo>` e três usuários `assistant-opp-<carimbo>-*@example.test`, e apaga
+tudo, mesmo quando falha. Se você matar o script no meio, apague à mão as organizações cujo `slug` começa com
+`assistant-opp-` e os usuários cujo e-mail começa com `assistant-opp-`. Roda só na sua máquina, não no CI. Rode
+sempre que mexer no Copiloto ou na criação de oportunidade.
+
 **Os programas que gravam dados de teste ou de demonstração no banco só rodam contra um Postgres local.** São eles o
 `check:isolation`, o `check:crm-matches`, os `check:*:db`, o `check:mcp:e2e`, o `check:automation:e2e`, o simulador
 `scripts/wa-cloud-webhook.ts` e o seed (`npm run db:seed`, `prisma/seed.ts`). Cada um chama `assertLocalDatabase`

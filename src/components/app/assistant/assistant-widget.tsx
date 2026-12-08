@@ -513,7 +513,7 @@ export function AssistantWidget({ userName }: { userName: string }) {
                   {pl.steps.map((s, i) => (
                     <li key={i} className="flex gap-1.5 text-sm text-muted-foreground">
                       <span className="text-brand">{i + 1}.</span>
-                      <span>{s.summary}</span>
+                      <span className="whitespace-pre-wrap">{s.summary}</span>
                     </li>
                   ))}
                 </ul>

@@ -143,3 +143,29 @@ export async function listMembers(
     profile: m.user.profile ?? null,
   }));
 }
+
+export type RosterMember = { id: string; name: string; role: SessionRole };
+
+/**
+ * The members of this company for the copilot (list_members): the user id, the name and the role, sorted by name.
+ * Never the e-mail, the phone or the document. Tenant-scoped by `organizationId`.
+ */
+export async function memberRoster(organizationId: string): Promise<RosterMember[]> {
+  const rows = await prisma.membership.findMany({
+    where: { organizationId },
+    select: { role: true, user: { select: { id: true, name: true } } },
+  });
+  return rows
+    .map((r) => ({ id: r.user.id, name: r.user.name, role: r.role as SessionRole }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id));
+}
+
+/** The name of a member of this company, or null when the user is not one. */
+export async function memberName(organizationId: string, userId: string): Promise<string | null> {
+  if (!userId) return null;
+  const m = await prisma.membership.findFirst({
+    where: { organizationId, userId },
+    select: { user: { select: { name: true } } },
+  });
+  return m?.user.name ?? null;
+}

@@ -233,6 +233,14 @@ só o módulo). Desde a etapa 3 de Obras (PR 5a), a compra passa por aprovação
 (`access.ts`, modelos de acesso, e `organizations.ts`, convites e membros: ADMIN ou OWNER) e ficam em
 `/app/settings`, sempre liberada.
 
+**No Copiloto, quem barra é o executor de cada ação.** A rota `/api/assistant/execute` aceita qualquer ação de
+escrita, com os argumentos que o navegador mandar (só confere `isWriteTool`). Então a ferramenta é oferecida pela
+guarda (`writeToolsFor`), e o executor repete a mesma guarda antes de gravar. Por exemplo, o `create_opportunity`
+pede `canUseScreen(ctx, "crm")`, isto é, a tela e o módulo: sem ela, a ferramenta nem aparece, e o
+`createOpportunityFromAssistant` ([src/lib/assistant/create-opportunity.ts](../../src/lib/assistant/create-opportunity.ts))
+recusa sem criar nada. As ferramentas de leitura (`list_members`, `list_pipeline_stages`) aparecem sempre e
+recusam na hora de rodar, como as outras. Prova: caso 10 do `check:assistant-opp:db` (guia 06).
+
 **Ação usada em mais de uma tela aceita qualquer uma delas, e diz por quê ao lado da guarda.** Criar contato
 aceita `contacts` ou `crm` (o formulário de nova oportunidade cria o contato ali mesmo); criar empresa,
 `companies` ou `crm`; a consulta de CNPJ, `companies`, `crm` ou `supplies` (o cadastro de fornecedor também a

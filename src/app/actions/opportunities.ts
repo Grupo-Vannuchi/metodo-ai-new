@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import { getOrgContext } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
-import { prisma } from "@/lib/prisma";
 import { deleteMedia } from "@/lib/storage/blob";
 import { runAutomations } from "@/lib/automation/engine";
-import { opportunityCode, takeOpportunityNumbers } from "@/lib/crm/opportunity-code";
+import { createOpportunityFor, dateOrNull, existsInOrg, resolveOwner } from "@/lib/crm/create-opportunity";
 import { OPPORTUNITY_STATUSES, isClosedStatus, needsOutcomeReason, type OpportunityStatusValue } from "@/lib/crm/opportunity-status";
 import {
   opportunitySchema,
@@ -22,39 +21,6 @@ export type OpportunityActionResult =
   | { ok: true; id: string }
   | { ok: false; error: "unauthorized" | "invalid" | "unknown" };
 
-/** Verify an id exists in this org for the given model; returns it or null. */
-async function existsInOrg(
-  organizationId: string,
-  model: "company" | "contact" | "productService",
-  id: string | undefined,
-): Promise<string | null> {
-  if (!id) return null;
-  const db = tenantDb(organizationId);
-  const found =
-    model === "company"
-      ? await db.company.findFirst({ where: { id }, select: { id: true } })
-      : model === "contact"
-        ? await db.contact.findFirst({ where: { id }, select: { id: true } })
-        : await db.productService.findFirst({ where: { id }, select: { id: true } });
-  return found?.id ?? null;
-}
-
-/** Resolve the responsible member (must belong to the org); else the fallback. */
-async function resolveOwner(
-  organizationId: string,
-  ownerId: string | null | undefined,
-  fallback: string | null,
-): Promise<string | null> {
-  if (!ownerId) return fallback;
-  const m = await prisma.membership.findFirst({
-    where: { organizationId, userId: ownerId },
-    select: { userId: true },
-  });
-  return m?.userId ?? fallback;
-}
-
-const dateOrNull = (s?: string) => (s && s.trim() ? new Date(s) : null);
-
 export async function createOpportunity(
   input: OpportunityInput,
 ): Promise<OpportunityActionResult> {
@@ -65,68 +31,12 @@ export async function createOpportunity(
   if (!parsed.success) return { ok: false, error: "invalid" };
 
   try {
-    const org = ctx.organizationId;
-    const db = tenantDb(org);
-    const stage = await db.stage.findFirst({
-      where: { id: parsed.data.stageId },
-      select: { id: true, pipelineId: true },
-    });
-    if (!stage) return { ok: false, error: "invalid" };
-
-    const finalOwnerId = ctx.role === "MEMBER" ? ctx.userId : parsed.data.ownerId;
-
-    const [companyId, contactId, productServiceId, ownerId] = await Promise.all([
-      existsInOrg(org, "company", parsed.data.companyId),
-      existsInOrg(org, "contact", parsed.data.contactId),
-      existsInOrg(org, "productService", parsed.data.productServiceId),
-      resolveOwner(org, finalOwnerId, ctx.userId),
-    ]);
-
-    // Code generation must be atomic with the insert (per funnel and Brasília year, under the funnel's lock).
-    const opp = await prisma.$transaction(async (tx) => {
-      const { seqYear, first: seqNumber } = await takeOpportunityNumbers(tx, org, stage.pipelineId);
-      const order = await tx.opportunity.count({
-        where: { organizationId: org, stageId: stage.id },
-      });
-      return tx.opportunity.create({
-        data: {
-          organizationId: org,
-          pipelineId: stage.pipelineId,
-          stageId: stage.id,
-          title: parsed.data.title,
-          value: parsed.data.value,
-          companyId,
-          contactId,
-          productServiceId,
-          ownerId,
-          createdById: ctx.userId,
-          expectedCloseDate: dateOrNull(parsed.data.expectedCloseDate),
-          notes: parsed.data.notes || null,
-          order,
-          seqYear,
-          seqNumber,
-          code: opportunityCode(seqNumber, seqYear),
-        },
-        select: { id: true, title: true },
-      });
-    });
-
-    if (ownerId && ownerId !== ctx.userId) {
-      await tenantDb(org).notification.create({
-        data: {
-          organizationId: org,
-          userId: ownerId,
-          type: "OPP_ASSIGNED",
-          data: { actor: ctx.user.name, title: opp.title },
-          link: `/app/crm/${opp.id}`,
-        },
-      });
-    }
-
-    await runAutomations(org, { type: "opportunity_created", opportunityId: opp.id }, ctx.user.name);
+    // The screen's creation: what is not in this company is dropped (strict: false), as before the copilot shared it.
+    const created = await createOpportunityFor(ctx, parsed.data, { strict: false });
+    if (!created.ok) return { ok: false, error: "invalid" };
 
     revalidatePath("/app/crm");
-    return { ok: true, id: opp.id };
+    return { ok: true, id: created.id };
   } catch (error) {
     console.error("Failed to create opportunity", error);
     return { ok: false, error: "unknown" };
