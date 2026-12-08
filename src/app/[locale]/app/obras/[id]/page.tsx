@@ -13,6 +13,7 @@ import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences"
 import { listObraTimeline } from "@/lib/queries/obra-timeline";
 import { listObraSchedule, obraPlanNumbers } from "@/lib/queries/obra-activities";
 import { countOpenObraRequests, listObraRequests, obraPurchases } from "@/lib/queries/purchase-requests";
+import { obraCostTotal, obraCostView } from "@/lib/queries/obra-cost";
 import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
 import { defaultRdoPeriod } from "@/lib/obras/rdo-period";
 import { ObraDocuments } from "@/components/obras/obra-documents";
@@ -24,6 +25,7 @@ import { ScheduleView } from "@/components/obras/schedule-view";
 import { ObraCurves } from "@/components/obras/obra-curves";
 import { ObraPlanSummary } from "@/components/obras/obra-plan-summary";
 import { ObraPurchases } from "@/components/obras/obra-purchases";
+import { ObraCosts } from "@/components/obras/obra-costs";
 import { ObraTabs } from "@/components/obras/obra-tabs";
 import { ObraMap } from "@/components/obras/obra-map";
 import { RdoPeriodPdf } from "@/components/obras/rdo-period-pdf";
@@ -37,7 +39,7 @@ import { resolveLocale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["geral", "planejamento", "rdo", "ocorrencias", "compras", "tarefas", "documentos", "linha"] as const;
+const TABS = ["geral", "planejamento", "custos", "rdo", "ocorrencias", "compras", "tarefas", "documentos", "linha"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ObraPage({
@@ -60,7 +62,10 @@ export default async function ObraPage({
   const canSupplies = canUseScreen(ctx, "supplies");
   // The Compras tab only when the company has Suprimentos (etapa 3 §1): resolved here, never in the client.
   const hasSupplies = hasModule(ctx.modules, "supplies");
-  const tabs = TABS.filter((k) => (k !== "tarefas" || canTasks) && (k !== "compras" || hasSupplies));
+  // The Custos tab only with the finance screen (etapa 4 §4), even for OWNER/ADMIN: the spent lives in Finance.
+  const tabs = TABS.filter(
+    (k) => (k !== "tarefas" || canTasks) && (k !== "compras" || hasSupplies) && (k !== "custos" || canFinance),
+  );
   const tab: Tab = (tabs as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "geral";
 
   const obra = await getObra(ctx.organizationId, id);
@@ -84,6 +89,9 @@ export default async function ObraPage({
       ? await listObraSchedule(ctx.organizationId, id, { withBudget: showValue, withPaid: canFinance, closed: !open })
       : null;
   const plan = tab === "geral" ? await obraPlanNumbers(ctx.organizationId, id, !open) : null;
+  // The obra's cost (etapa 4 §3/§4) only with the finance screen: without it the query does not even run.
+  const cost = tab === "custos" && canFinance ? await obraCostView(ctx.organizationId, id) : null;
+  const costTotal = tab === "geral" && canFinance ? await obraCostTotal(ctx.organizationId, id) : null;
   const documents = tab === "documentos" ? await listObraDocuments(ctx.organizationId, id) : [];
   const rdos = tab === "rdo" ? await listRdos(ctx.organizationId, id) : [];
   const stats = tab === "geral" ? await obraRdoStats(ctx.organizationId, id) : null;
@@ -183,9 +191,36 @@ export default async function ObraPage({
             ))}
           </div>
           {plan ? <ObraPlanSummary obraId={obra.id} plan={plan} /> : null}
-          {links?.finance || links?.purchases || links?.openTasks != null || openRequests != null ? (
+          {costTotal || links?.finance || links?.purchases || links?.openTasks != null || openRequests != null ? (
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                {costTotal ? (
+                  <Link
+                    href={`/app/obras/${obra.id}?tab=custos`}
+                    data-card="cost"
+                    className="flex flex-col rounded-xl border border-border bg-card p-4 hover:bg-muted/40"
+                  >
+                    <span className="text-xs text-muted-foreground">{t("general.cost")}</span>
+                    <span className="text-xl font-semibold tabular-nums">
+                      {formatBRL((costTotal.committed + costTotal.spent) / 100)}
+                    </span>
+                    {costTotal.usedPercent !== null ? (
+                      <span
+                        className={cn(
+                          "text-xs tabular-nums",
+                          costTotal.usedPercent > 100
+                            ? "font-semibold text-red-600 dark:text-red-400"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {t("general.costOf", {
+                          planned: formatBRL(costTotal.planned / 100),
+                          percent: costTotal.usedPercent,
+                        })}
+                      </span>
+                    ) : null}
+                  </Link>
+                ) : null}
                 {(
                   [
                     ...(links?.finance
@@ -261,6 +296,8 @@ export default async function ObraPage({
             closed={!open}
           />
         </div>
+      ) : tab === "custos" ? (
+        cost ? <ObraCosts cost={cost} canOpenPurchases={canSupplies} /> : null
       ) : tab === "rdo" ? (
         <div className="flex flex-col gap-4">
           <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />
