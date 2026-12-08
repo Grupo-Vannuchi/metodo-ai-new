@@ -1076,6 +1076,51 @@ que mudou em relação ao plano.
 Mandar o PR ao auditor. O `gh pr ready` só com o APROVADO do auditor, nada pendente e o validate verde (sem
 migration, não há print nem label). O merge é do Eduardo.
 
+**Resultado (08/12, depois da execução).** O código das Tasks 1 e 2 saiu igual aos blocos do plano (`f2f4518` e
+`d92bd33`, conferidos pelo auditor commit a commit). O e2e fechou 9 de 9. As 19 mutações rodaram, cada uma com o
+`check:obras`, o `check:page-guards` e o e2e inteiro, e no fim o diff de `src` e `scripts` ficou vazio. Nenhuma
+oscilou, e todas caíram onde a tabela pedia.
+
+| # | Mutação | Caiu em |
+|---|---|---|
+| 1 | `PURCHASE_COMMITTED_STATUSES` com `DRAFT` | check:obras; casos 1, 2, 3, 4 e 9 |
+| 2 | `PURCHASE_COMMITTED_STATUSES` sem `RECEIVED` | check:obras; casos 1, 2, 3, 4 e 9 |
+| 3 | `obraCost` sem o `\|\| p.financeEntryId !== null` | check:obras (a consulta já filtra: o e2e não cai) |
+| 4 | `obraCost` sem o `if (e.type !== "EXPENSE") continue` | check:obras (idem) |
+| 5 | o grupo recebe valores | check:obras; casos 1, 2, 3, 4 e 9 |
+| 6 | a folha sem datas fora | check:obras; casos 1 e 2 |
+| 7 | `toCents` sem o `Math.round` | check:obras |
+| 8 | `costNumbers` sem a guarda do previsto | check:obras; casos 1, 6 e 7 |
+| 9 | o grupo sem somar os itens abaixo | check:obras; caso 1 |
+| 10 | o total sem "Sem atividade" | check:obras; casos 1, 3, 4, 6 e 9 |
+| 11 | a despesa a pagar como gasto | check:obras; casos 1, 4 e 9 |
+| 12 | a aba sem o `canFinance` no filtro das abas | casos 5 e 8 |
+| 13 | a aba com OWNER/ADMIN | caso 8 |
+| 14 | o card sem o `canFinance` | casos 5 e 8 |
+| 15 | o card só com o comprometido | casos 3, 4 e 6 |
+| 16 | o link da compra sem o `canOpenPurchases` | caso 4 |
+| 17 | as despesas pelo Prisma cru | casos 1, 2, 3, 4, 7 e 9 |
+| 18 | as despesas sem o filtro de `obraId` | casos 1, 2, 3, 4, 6, 7 e 9 |
+| 19 | as compras sem o filtro de `obraId` | casos 1, 2, 3, 4, 6, 7 e 9 |
+
+Os casos a mais, fora do alvo, vêm de os casos 3, 4 e 9 conferirem os mesmos números da A1 que o 1. O que ficou
+registrado:
+- **O HTML da aba chega em pedaços.** O Next manda o conteúdo dos `Link` (componente de cliente) em blocos escondidos
+  no fim da página (`<div hidden id="S:a">`, com ids em hexadecimal, e `$RS("S:a","P:a")`), e o navegador os encaixa
+  nos `<template id="P:a">`. A primeira rodada do e2e lia o HTML cru e não achava as despesas dentro das linhas. O
+  e2e passou a montar o HTML como o navegador antes de comparar. O código não mudou.
+- **O 404 de outra empresa chega com status 200.** A ficha da obra faz streaming (`loading.tsx`), então o
+  `notFound()` vem dentro do stream (`NEXT_HTTP_ERROR_FALLBACK;404`). O caso 7 aceita os dois e confere que nada do
+  custo vaza (nem os números, nem o nome da atividade).
+- **O link da aba é conferido pelo `href`.** O URL da própria página (`?tab=custos`) viaja no payload do RSC, então
+  os casos 5 e 8 procuram o `href` da aba, não o texto.
+- **A leitura do `data-used` ficou rígida antes das mutações.** Com a regex só de dígitos, um `Infinity` ou `NaN`
+  passava como vazio, e a M8 não cairia no e2e. Agora qualquer texto é lido, e a M8 cai nos casos 1, 6 e 7.
+- **O passo 5 da Task 2 (olhar a página no navegador) não foi feito:** o navegador de automação só abre com a
+  autorização do Eduardo. Os casos 1 a 8 conferem o HTML da aba e do card.
+- **O `check:isolation` não roda por mutação** (é a validação do commit). A M17 cai pelos casos 1 e 7: o Prisma cru
+  traz a despesa forjada da B para a A1 e a da A para a B1.
+
 ---
 
 ## Decisões fora da spec, para o auditor

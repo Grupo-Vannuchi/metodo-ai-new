@@ -392,7 +392,10 @@ fornecedor), a ordem (a aprovação mais recente primeiro), o período da tela e
 as compras que se cancelam (as abertas menos `PARTIAL`), o encerrar com o recebido
 ([src/lib/supplies/close-partial.ts](../../src/lib/supplies/close-partial.ts)): as linhas que saem, as que ficam e o
 total em centavos, e o que a gravação faz com a atividade da compra e do lançamento (`activityStep`, em
-[src/lib/obras/cost-activity.ts](../../src/lib/obras/cost-activity.ts)).
+[src/lib/obras/cost-activity.ts](../../src/lib/obras/cost-activity.ts)). E as contas do custo
+([src/lib/obras/cost.ts](../../src/lib/obras/cost.ts)): os status que comprometem, cada real uma vez (antes e depois
+de lançar), "Sem atividade" (o id que não é do cronograma inclusive), a soma dos grupos, os centavos, o saldo negativo
+e o % sem previsto.
 Rode sempre que mexer em `src/lib/obras/`, `src/lib/supplies/approval.ts`, `src/lib/supplies/purchase-status.ts`,
 `src/lib/supplies/purchase-request.ts`, `src/lib/supplies/price-history.ts`, `src/lib/supplies/close-partial.ts`,
 `src/lib/validations/purchase-approval.ts`,

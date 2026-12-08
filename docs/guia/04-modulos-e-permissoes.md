@@ -367,6 +367,10 @@ chave é resolvida no servidor e passada por prop:
 - na ficha da obra, a aba **Tarefas** pede a tela `tasks`; no Geral, recebido, a receber, pago e a pagar pedem
   `finance`, as compras em aberto ainda fora do Financeiro pedem `supplies` (a compra lançada já está em "a pagar") e
   as tarefas abertas pedem `tasks` (`obraLinkNumbers` em [src/lib/queries/obras.ts](../../src/lib/queries/obras.ts));
+- na ficha da obra, a aba **Custos** e o card **Custo** do Geral pedem a tela `finance` (que exige o Financeiro
+  instalado), mesmo para OWNER/ADMIN, como o pago da curva S: sem ela, a aba some e a página nem lê as contas
+  (`obraCostView` e `obraCostTotal`, em [src/lib/queries/obra-cost.ts](../../src/lib/queries/obra-cost.ts)). Nas
+  listas da aba, a compra tem link só com a tela `supplies`;
 - **"Criar obra"** aparece na oportunidade ganha para OWNER/ADMIN com a tela `obras`, e vira **"Abrir obra
   <código>"** quando a oportunidade já tem obra. A obra nova lê o `?opp=` só com a tela `crm`.
 
@@ -452,6 +456,21 @@ Cancelar uma compra lançada avisa que a despesa continua no Financeiro.
 `financeEntryId` na mesma transação), e ela pode ser lançada de novo. **Todo caminho novo que apagar lançamento tem
 de limpar esse vínculo também.** Uma despesa feita à mão para uma compra ainda não lançada conta duas vezes no custo
 da obra (a compra e a despesa): a compra se lança pelo botão "Lançar no Financeiro".
+
+**O custo da obra** (etapa 4; aba **Custos**, depois de Planejamento, e o card **Custo** do Geral). As contas são
+puras, em centavos ([src/lib/obras/cost.ts](../../src/lib/obras/cost.ts)):
+
+- **previsto:** o valor orçado da atividade; o grupo soma os itens abaixo dele;
+- **comprometido:** as compras da obra em `PURCHASE_COMMITTED_STATUSES` (aprovada em diante, recebida inclusive)
+  ainda não lançadas no Financeiro, mais as despesas da obra a pagar;
+- **gasto:** as despesas da obra pagas;
+- **saldo** = previsto − comprometido − gasto; **% usado** = (comprometido + gasto) ÷ previsto, e "—" sem previsto.
+
+Cada real conta uma vez: lançada, a compra sai da conta e vale a despesa. Sem atividade, ou com um id que não é de
+item sem filhos do cronograma da obra, o valor vai para "Sem atividade", e o total é a soma de tudo. Receitas ficam
+de fora (etapa 5). O card "Compras em aberto" do Geral continua, com a outra pergunta (as abertas ainda não
+lançadas, pendentes inclusive). Clicar numa linha da aba abre as despesas (com link para o lançamento) e as compras
+não lançadas.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
