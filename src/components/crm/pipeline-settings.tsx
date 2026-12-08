@@ -44,6 +44,8 @@ export function PipelineSettings({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Input
           value={value}
+          maxLength={120}
+          aria-label={t("name")}
           onChange={(e) => setValue(e.target.value)}
           className="sm:max-w-xs"
         />
@@ -53,7 +55,7 @@ export function PipelineSettings({
           disabled={pending || !value.trim()}
           onClick={() => run(() => renamePipeline(id, { name: value }))}
         >
-          {t("save")}
+          {t("saveName")}
         </Button>
         <div className="flex gap-2 sm:ml-auto">
           {!isDefault ? (

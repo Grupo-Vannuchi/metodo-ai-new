@@ -2115,6 +2115,7 @@
       "makeDefault": "Make default",
       "stageCount": "{n} stages",
       "save": "Save",
+      "saveName": "Save funnel name",
       "deletePipeline": "Delete funnel",
       "confirmDeletePipeline": "Deleting this funnel removes its stages and opportunities. Continue?",
       "stagesTitle": "Stages",
@@ -2126,6 +2127,7 @@
       "deleteStage": "Delete stage",
       "confirmDeleteStage": "Delete this stage?",
       "stageInUse": "{n} opportunity(ies) in this stage",
+      "unsavedChanges": "Unsaved changes: click Save on this row.",
       "error": {
         "unauthorized": "Session expired.",
         "invalid": "Invalid data.",
