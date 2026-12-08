@@ -3637,6 +3637,7 @@
       },
       "assistant": {
         "task_created": "Copilot created a task",
+        "opportunity_created": "Copilot created an opportunity",
         "opportunity_moved": "Copilot moved an opportunity",
         "opportunity_updated": "Copilot updated an opportunity",
         "finance_created": "Copilot created a finance entry",

@@ -280,8 +280,8 @@ Postgres faz o que se espera dele.
 - O número da oportunidade (`opportunities.code`, "0007/26") é **por funil** e por ano de Brasília (pedido de
   08/12/2026; antes era um só por empresa, no ano do UTC): o maior do funil no ano + 1, tirado por
   `takeOpportunityNumbers` ([src/lib/crm/opportunity-code.ts](../../src/lib/crm/opportunity-code.ts)) dentro da
-  transação que cria, depois da trava do funil (`opp_code:<org>:<funil>`). Os três caminhos que criam usam esse
-  helper: a "Nova oportunidade" (`createOpportunity`), o "Enviar ao funil" (`sendContactsToFunnel`, que numera o lote
+  transação que cria, depois da trava do funil (`opp_code:<org>:<funil>`). Todos os caminhos que criam usam esse
+  helper: a "Nova oportunidade" e o Copiloto (os dois por `createOpportunityFor`), o "Enviar ao funil" (`sendContactsToFunnel`, que numera o lote
   `first + i` sob a mesma trava) e o robô do WhatsApp (`insertBotOpportunity`). **Sem índice único, de propósito:** o
   mesmo código existe em dois funis (a busca devolve os dois), e trocar de funil não renumera. O código vai junto, e o
   funil de destino segue do maior, contando o número que chegou: o destino estava em 0629, recebe a 0635, e a próxima
@@ -303,6 +303,18 @@ Postgres faz o que se espera dele.
     quadro, os relatórios e o robô mostrarem a mesma ordem.
 
   Prova: `check:stages:db` (guia 06).
+- A criação de uma oportunidade fica em `createOpportunityFor`
+  ([src/lib/crm/create-opportunity.ts](../../src/lib/crm/create-opportunity.ts)), que serve a "Nova oportunidade" e o
+  Copiloto (`create_opportunity`). A etapa, a empresa, o contato e o produto são conferidos pelo `tenantDb`
+  (`existsInOrg`). O responsável é conferido entre os membros desta empresa (`resolveOwner`, com `prisma` cru e o
+  `organizationId` explícito, porque `Membership` não está em `TENANT_MODELS`), e um MEMBER é sempre o responsável.
+  O que não é desta empresa tem dois destinos:
+  - a tela (`strict: false`) descarta em silêncio, como sempre fez;
+  - o Copiloto (`strict: true`) recusa sem criar nada, para gravar exatamente o que o usuário confirmou no cartão.
+
+  A lista de membros do Copiloto (`memberRoster`, em
+  [src/lib/queries/organizations.ts](../../src/lib/queries/organizations.ts)) devolve só o id, o nome e o papel, nunca
+  o e-mail, o telefone ou o documento. Prova: `check:assistant-opp:db` (guia 06).
 - A atividade da compra e do lançamento (`purchase_orders.activityId` e `finance_entries.activityId`, etapa 4) é só
   o id, sem FK, como o `obraId` desses dois modelos. A guarda é a gravação: uma atividade nova é conferida dentro da
   transação que grava, **depois** da trava da obra (`resolveCostActivity`, em
