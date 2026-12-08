@@ -2,6 +2,7 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
+import { opportunityCode, takeOpportunityNumbers } from "@/lib/crm/opportunity-code";
 import { hasModule } from "@/config/modules";
 import { formatBRL } from "@/lib/money";
 import { listSupplyItems } from "@/lib/queries/supply-items";
@@ -190,7 +191,7 @@ async function createOpportunityTool(ctx: BotContext, input: Record<string, unkn
 }
 
 /** Create an opportunity on the first stage of the default pipeline (any
- *  pipeline as fallback), with its per-org/year code. Null without a pipeline. */
+ *  pipeline as fallback), with its code per funnel and year. Null without a pipeline. */
 export async function insertBotOpportunity(
   organizationId: string,
   data: { title: string; value: number; notes: string | null; contactId: string; ownerId: string | null },
@@ -205,18 +206,10 @@ export async function insertBotOpportunity(
     (await db.stage.findFirst({ orderBy: { order: "asc" }, select: { id: true, pipelineId: true } }));
   if (!stage) return null;
 
-  const year = new Date().getFullYear();
-  const yy = String(year).slice(-2);
-  // Code generation must be atomic with the insert (per org/year sequence).
+  // Code generation must be atomic with the insert (per funnel and Brasília year, under the funnel's lock).
   return prisma.$transaction(async (tx) => {
+    const { seqYear, first: seqNumber } = await takeOpportunityNumbers(tx, organizationId, stage.pipelineId);
     const order = await tx.opportunity.count({ where: { organizationId, stageId: stage.id } });
-    const last = await tx.opportunity.findFirst({
-      where: { organizationId, seqYear: year },
-      orderBy: { seqNumber: "desc" },
-      select: { seqNumber: true },
-    });
-    const seqNumber = (last?.seqNumber ?? 0) + 1;
-    const code = `${String(seqNumber).padStart(4, "0")}/${yy}`;
     return tx.opportunity.create({
       data: {
         organizationId,
@@ -229,9 +222,9 @@ export async function insertBotOpportunity(
         createdById: data.ownerId,
         notes: data.notes,
         order,
-        seqYear: year,
+        seqYear,
         seqNumber,
-        code,
+        code: opportunityCode(seqNumber, seqYear),
       },
       select: { id: true, code: true },
     });

@@ -21,9 +21,14 @@ export function brasiliaDay(now: Date = new Date()): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
+/** The year of `now` in Brasília (2026): the opportunity code uses it (src/lib/crm/opportunity-code.ts). */
+export function brasiliaYear(now: Date = new Date()): number {
+  return Number(brasiliaDay(now).slice(0, 4));
+}
+
 /** Two-digit year of `now` in Brasília ("26"), for the obra code. */
 export function brasiliaYear2(now: Date = new Date()): string {
-  return brasiliaDay(now).slice(2, 4);
+  return String(brasiliaYear(now)).slice(-2);
 }
 
 /** True only for a real calendar day "AAAA-MM-DD" (2026-02-29 is false). */

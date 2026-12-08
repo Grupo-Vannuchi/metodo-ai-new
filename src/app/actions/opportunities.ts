@@ -7,6 +7,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { prisma } from "@/lib/prisma";
 import { deleteMedia } from "@/lib/storage/blob";
 import { runAutomations } from "@/lib/automation/engine";
+import { opportunityCode, takeOpportunityNumbers } from "@/lib/crm/opportunity-code";
 import { OPPORTUNITY_STATUSES, isClosedStatus, needsOutcomeReason, type OpportunityStatusValue } from "@/lib/crm/opportunity-status";
 import {
   opportunitySchema,
@@ -81,21 +82,12 @@ export async function createOpportunity(
       resolveOwner(org, finalOwnerId, ctx.userId),
     ]);
 
-    const year = new Date().getFullYear();
-    const yy = String(year).slice(-2);
-
-    // Code generation must be atomic with the insert (per org/year sequence).
+    // Code generation must be atomic with the insert (per funnel and Brasília year, under the funnel's lock).
     const opp = await prisma.$transaction(async (tx) => {
+      const { seqYear, first: seqNumber } = await takeOpportunityNumbers(tx, org, stage.pipelineId);
       const order = await tx.opportunity.count({
         where: { organizationId: org, stageId: stage.id },
       });
-      const last = await tx.opportunity.findFirst({
-        where: { organizationId: org, seqYear: year },
-        orderBy: { seqNumber: "desc" },
-        select: { seqNumber: true },
-      });
-      const seqNumber = (last?.seqNumber ?? 0) + 1;
-      const code = `${String(seqNumber).padStart(4, "0")}/${yy}`;
       return tx.opportunity.create({
         data: {
           organizationId: org,
@@ -111,9 +103,9 @@ export async function createOpportunity(
           expectedCloseDate: dateOrNull(parsed.data.expectedCloseDate),
           notes: parsed.data.notes || null,
           order,
-          seqYear: year,
+          seqYear,
           seqNumber,
-          code,
+          code: opportunityCode(seqNumber, seqYear),
         },
         select: { id: true, title: true },
       });
