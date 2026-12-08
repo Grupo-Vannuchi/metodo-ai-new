@@ -2,6 +2,7 @@ import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
 import { closedIn } from "@/lib/crm/closed-in";
+import { brasiliaMonthStart, brasiliaYearStart } from "@/lib/obras/dates";
 
 export type SalesPeriod = "30D" | "MONTH" | "YEAR" | "ALL";
 
@@ -24,12 +25,14 @@ export type SalesReport = {
   funnel: { id: string; name: string; count: number; value: number }[];
 };
 
-/** Inclusive lower bound for the period, or null for "all time". */
-export function rangeStart(period: SalesPeriod): Date | null {
-  const now = new Date();
+/**
+ * Inclusive lower bound for the period, or null for "all time". The month and the year are Brasília's: the server runs
+ * in UTC, and from 21:00 on the last day it would already count the next month.
+ */
+export function rangeStart(period: SalesPeriod, now: Date = new Date()): Date | null {
   if (period === "30D") return new Date(now.getTime() - 30 * 86_400_000);
-  if (period === "MONTH") return new Date(now.getFullYear(), now.getMonth(), 1);
-  if (period === "YEAR") return new Date(now.getFullYear(), 0, 1);
+  if (period === "MONTH") return brasiliaMonthStart(now);
+  if (period === "YEAR") return brasiliaYearStart(now);
   return null;
 }
 

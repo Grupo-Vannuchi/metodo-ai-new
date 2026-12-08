@@ -34,6 +34,11 @@ import {
   daysSince,
   isFutureDay,
   brasiliaMonthStart,
+  brasiliaMonth,
+  isMonth,
+  shiftMonth,
+  monthStartInstant,
+  brasiliaYearStart,
   brasiliaDayStart,
   paymentDay,
 } from "../src/lib/obras/dates";
@@ -326,6 +331,25 @@ check("the Brasília month starts at 03:00 UTC of day 1 (23:30 on 30/11 in Bras�
   assert.equal(brasiliaMonthStart(new Date("2026-12-01T02:30:00Z")).toISOString(), "2026-11-01T03:00:00.000Z");
   assert.equal(brasiliaMonthStart(new Date("2026-12-01T03:00:00Z")).toISOString(), "2026-12-01T03:00:00.000Z");
   assert.equal(brasiliaMonthStart(new Date("2027-01-15T12:00:00Z")).toISOString(), "2027-01-01T03:00:00.000Z");
+});
+
+check("the Brasília month (Painel and goals): 21:30 on 31/12 and 02:59Z on 01/01 are still December; shiftMonth crosses years", () => {
+  assert.equal(brasiliaMonth(new Date("2027-01-01T00:30:00Z")), "2026-12");
+  assert.equal(brasiliaMonth(new Date("2027-01-01T02:59:00Z")), "2026-12");
+  assert.equal(brasiliaMonth(new Date("2027-01-01T03:00:00Z")), "2027-01");
+  assert.equal(shiftMonth(brasiliaMonth(new Date("2027-01-01T02:59:00Z")), -5), "2026-07");
+  assert.equal(shiftMonth("2026-12", 1), "2027-01");
+  assert.equal(shiftMonth("2027-01", -1), "2026-12");
+  assert.equal(shiftMonth("2026-03", -15), "2024-12");
+  assert.equal(shiftMonth("2026-12", 0), "2026-12");
+  assert.equal(monthStartInstant("2026-12").toISOString(), "2026-12-01T03:00:00.000Z");
+  assert.equal(brasiliaYearStart(new Date("2027-01-01T02:59:00Z")).toISOString(), "2026-01-01T03:00:00.000Z");
+  assert.equal(brasiliaYearStart(new Date("2027-01-01T03:00:00Z")).toISOString(), "2027-01-01T03:00:00.000Z");
+  assert.equal(isMonth("2026-12"), true);
+  for (const bad of ["2026-13", "2026-00", "2026-1", "26-12", "2026-12-01", ""]) {
+    assert.equal(isMonth(bad), false, bad);
+    assert.throws(() => monthStartInstant(bad), bad);
+  }
 });
 
 check("occurrence validation: kind, text, and each impact only with its switch", () => {

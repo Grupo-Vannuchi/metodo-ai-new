@@ -256,7 +256,7 @@ async function runAction(
     if (!opp.contactId) return;
     const c = await db.contact.findFirst({ where: { id: opp.contactId }, select: { tags: true } });
     if (!c || c.tags.includes(action.tag)) return;
-    await db.contact.update({ where: { id: opp.contactId }, data: { tags: [...c.tags, action.tag] } });
+    await db.contact.updateMany({ where: { id: opp.contactId }, data: { tags: [...c.tags, action.tag] } });
     return;
   }
 

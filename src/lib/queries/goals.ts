@@ -2,6 +2,7 @@ import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
 import { closedIn } from "@/lib/crm/closed-in";
+import { brasiliaMonth, monthStartInstant, shiftMonth } from "@/lib/obras/dates";
 
 export type GoalRow = {
   userId: string;
@@ -11,15 +12,14 @@ export type GoalRow = {
   achieved: number;
 };
 
-/** Current month as "YYYY-MM". */
-export function currentMonth(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+/** Current month as "YYYY-MM", in Brasília (the server runs in UTC). */
+export function currentMonth(now: Date = new Date()): string {
+  return brasiliaMonth(now);
 }
 
+/** The month's instants in Brasília: from 00:00 of day 1 to 00:00 of day 1 of the next. `month` must be real (isMonth). */
 function monthRange(month: string): { start: Date; end: Date } {
-  const [y, m] = month.split("-").map(Number);
-  return { start: new Date(y, m - 1, 1), end: new Date(y, m, 1) };
+  return { start: monthStartInstant(month), end: monthStartInstant(shiftMonth(month, 1)) };
 }
 
 /**

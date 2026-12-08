@@ -121,7 +121,7 @@ export function PieCard({ models, defaultModel, funnel }: { models: string[]; de
           aria-label={t("title")}
           value={model}
           onChange={(e) => setModel(e.target.value)}
-          className="h-9 max-w-52 rounded-lg border border-border bg-card px-2.5 text-sm focus-visible:border-brand focus-visible:outline-none max-md:max-w-full"
+          className="h-9 max-w-full rounded-lg border border-border bg-card px-2.5 text-sm focus-visible:border-brand focus-visible:outline-none"
         >
           {models.map((m) => (
             <option key={m} value={m}>

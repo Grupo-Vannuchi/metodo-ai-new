@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getOrgContext, hasRole } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
+import { isMonth } from "@/lib/obras/dates";
 
 export type GoalResult = { ok: true } | { ok: false; error: "unauthorized" | "forbidden" | "invalid" | "unknown" };
 
@@ -21,7 +22,7 @@ export async function setGoal(input: {
   const userId = (input.userId ?? "").trim();
   const month = (input.month ?? "").trim();
   const target = Number(input.targetValue);
-  if (!userId || !/^\d{4}-\d{2}$/.test(month) || !Number.isFinite(target) || target < 0) {
+  if (!userId || !isMonth(month) || !Number.isFinite(target) || target < 0) {
     return { ok: false, error: "invalid" };
   }
 

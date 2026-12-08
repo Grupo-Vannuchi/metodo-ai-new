@@ -41,27 +41,29 @@ export function PipelineSettings({
 
   return (
     <div className="rounded-xl border border-border bg-card p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Input
           value={value}
           maxLength={120}
           aria-label={t("name")}
           onChange={(e) => setValue(e.target.value)}
-          className="sm:max-w-xs"
+          className="sm:min-w-48 sm:max-w-xs sm:flex-1"
         />
         <Button
           type="button"
           variant="outline"
+          className="whitespace-nowrap"
           disabled={pending || !value.trim()}
           onClick={() => run(() => renamePipeline(id, { name: value }))}
         >
           {t("saveName")}
         </Button>
-        <div className="flex gap-2 sm:ml-auto">
+        <div className="flex flex-wrap gap-2 sm:ml-auto">
           {!isDefault ? (
             <Button
               type="button"
               variant="outline"
+              className="whitespace-nowrap"
               disabled={pending}
               onClick={() => run(() => setDefaultPipeline(id))}
             >
@@ -77,6 +79,7 @@ export function PipelineSettings({
           <Button
             type="button"
             variant="danger"
+            className="whitespace-nowrap"
             disabled={pending}
             onClick={async () => {
               if (!(await confirm({ description: t("confirmDeletePipeline"), confirmLabel: t("deletePipeline"), variant: "danger" }))) return;

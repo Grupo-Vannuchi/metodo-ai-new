@@ -588,14 +588,19 @@ delas). Roda só na sua máquina, não no CI. Rode sempre que mexer na ordem dos
 - o funil só é aceito entre os da empresa: id de outra empresa, "all" e lixo viram "Geral";
 - o relatório, os produtos e as cidades seguem o funil, e o relatório nunca filtra por um id que não achou;
 - as metas contam pelo `closedIn`, somando todos os funis;
-- todas as etapas com abertas em 0% marcam a previsão como "não configurada".
+- todas as etapas com abertas em 0% marcam a previsão como "não configurada";
+- o mês é o de Brasília: uma venda às 23:30 do último dia (já o mês seguinte em UTC) conta no mês dela na tendência,
+  nas metas e no período ("Este mês" e "Este ano").
 
-Cada caso foi conferido com uma mutação que o quebra: os cartões sem o funil, a volta para o `updatedAt`, o resolve
-aceitando o id cru, a pizza juntando pelo nome, o relatório filtrando pelo id sem conferir, sem o "Outros", a previsão
-nunca "não configurada" e os produtos sem o funil. Cria duas empresas `DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários
-`dashboard-funnel-<carimbo>-*@example.test` e apaga tudo, mesmo quando falha; se você matar o script no meio, apague à
-mão as organizações cujo `slug` começa com `dashboard-funnel-` (antes, os dados delas) e esses usuários. Roda só na
-sua máquina, não no CI. Rode sempre que mexer no Painel, no `closedIn` ou no relatório de vendas.
+O script roda com `TZ=UTC`, como o servidor de produção: numa máquina no horário de Brasília, um `new Date(ano, mês, 1)`
+no lugar do mês de Brasília passaria despercebido. Cada caso foi conferido com uma mutação que o quebra: os cartões sem
+o funil, a volta para o `updatedAt`, o resolve aceitando o id cru, a pizza juntando pelo nome, o relatório filtrando
+pelo id sem conferir, sem o "Outros", a previsão nunca "não configurada", os produtos sem o funil e, no mês, as metas, a
+tendência, o "Este mês", o "Este ano" e o mês atual de volta ao fuso do servidor. Cria duas empresas
+`DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários `dashboard-funnel-<carimbo>-*@example.test` e apaga tudo, mesmo
+quando falha; se você matar o script no meio, apague à mão as organizações cujo `slug` começa com `dashboard-funnel-`
+(antes, os dados delas) e esses usuários. Roda só na sua máquina, não no CI. Rode sempre que mexer no Painel, no
+`closedIn` ou no relatório de vendas.
 
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em

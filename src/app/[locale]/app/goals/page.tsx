@@ -6,6 +6,7 @@ import { getGoals, currentMonth } from "@/lib/queries/goals";
 import { GoalsClient } from "@/components/crm/goals-client";
 import { GoalsMonthNav } from "@/components/crm/goals-month-nav";
 import { resolveLocale } from "@/i18n/routing";
+import { isMonth } from "@/lib/obras/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export default async function GoalsPage({
   const t = await getTranslations("crm.goals");
 
   const raw = (await searchParams)?.month;
-  const month = raw && /^\d{4}-\d{2}$/.test(raw) ? raw : currentMonth();
+  const month = raw && isMonth(raw) ? raw : currentMonth();
   const rows = await getGoals(ctx.organizationId, month);
   const canEdit = hasRole(ctx.role, "ADMIN");
 
