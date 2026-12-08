@@ -165,7 +165,7 @@ export function CampaignForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-semibold">{t("campaign")}</legend>
+        <legend className="text-sm font-semibold">{t("campaign")}</legend>
         <div className="grid gap-4">
           <div>
             <Label htmlFor="name">{t("campaignName")}</Label>
@@ -208,8 +208,8 @@ export function CampaignForm({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-semibold">{t("audience")}</legend>
-        <p className="px-1 text-xs text-muted-foreground">{t("audienceHint")}</p>
+        <legend className="text-sm font-semibold">{t("audience")}</legend>
+        <p className="text-xs text-muted-foreground">{t("audienceHint")}</p>
         <div className="mt-4 grid gap-4">
           {facets.tags.length > 0 ? (
             <div>

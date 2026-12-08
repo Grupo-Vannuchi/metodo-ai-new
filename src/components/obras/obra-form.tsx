@@ -99,7 +99,7 @@ export function ObraForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionMain")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionMain")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Label htmlFor="name">{t("form.name")}</Label>
@@ -151,7 +151,7 @@ export function ObraForm({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionAddress")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionAddress")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-6">
           <div className="sm:col-span-2">
             <Label htmlFor="zip">{t("form.zip")}</Label>
@@ -215,7 +215,7 @@ export function ObraForm({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionSchedule")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionSchedule")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-4">
           <div>
             <Label htmlFor="startDate">{t("form.startDate")}</Label>
@@ -237,7 +237,7 @@ export function ObraForm({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("form.sectionNotes")}</legend>
+        <legend className="text-sm font-medium">{t("form.sectionNotes")}</legend>
         <Textarea id="notes" rows={4} className="mt-2" aria-label={t("form.notes")} {...register("notes")} />
       </fieldset>
 

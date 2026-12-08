@@ -230,6 +230,18 @@
     outline-offset: 2px;
   }
 
+  /* A form section's title sits INSIDE its box, never on the border (the browser default). A floated legend is
+     laid out as content of the fieldset, not in its border; the next block clears it. A utility on the legend
+     (the mb-1 of the borderless ones) still wins: utilities come after this layer. */
+  fieldset > legend {
+    float: left;
+    width: 100%;
+    margin-bottom: 0.75rem;
+  }
+  fieldset > legend + * {
+    clear: both;
+  }
+
   /* Finger cursor on every interactive control (browsers default buttons to the
      arrow). Disabled controls keep the default. */
   button:not(:disabled),

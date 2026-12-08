@@ -462,7 +462,7 @@ export function RdoEditor({
       ) : null}
 
       <fieldset className="rounded-xl border border-border bg-card p-4" disabled={!editable}>
-        <legend className="px-1 text-sm font-medium">{t("section.day")}</legend>
+        <legend className="text-sm font-medium">{t("section.day")}</legend>
         <div className="mt-2 grid gap-3 sm:grid-cols-4">
           <div>
             <label htmlFor="rdo-date" className="mb-1 block text-xs text-muted-foreground">
@@ -508,7 +508,7 @@ export function RdoEditor({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-4" disabled={!editable}>
-        <legend className="px-1 text-sm font-medium">{t("section.weather")}</legend>
+        <legend className="text-sm font-medium">{t("section.weather")}</legend>
         <div className="mt-2 grid gap-3 sm:grid-cols-3">
           {PERIODS.map((p) => (
             <div key={p.label} className="flex flex-col gap-2">
@@ -544,7 +544,7 @@ export function RdoEditor({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-4" disabled={!editable}>
-        <legend className="px-1 text-sm font-medium">
+        <legend className="text-sm font-medium">
           {t("section.labor")} · {t("laborCount", { count: laborTotal })}
         </legend>
         <p className="mb-3 mt-1 text-xs text-muted-foreground">{t("labor.hint")}</p>
@@ -624,7 +624,7 @@ export function RdoEditor({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-4" disabled={!editable}>
-        <legend className="px-1 text-sm font-medium">{t("section.equipment")}</legend>
+        <legend className="text-sm font-medium">{t("section.equipment")}</legend>
         <div className="mt-2 flex flex-col gap-3">
           {values.equipment.map((eq, i) => (
             <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[2fr_6rem_6rem_auto] sm:border-0 sm:p-0">
@@ -717,7 +717,7 @@ export function RdoEditor({
       ) : null}
 
       <fieldset className="rounded-xl border border-border bg-card p-4" disabled={!editable}>
-        <legend className="px-1 text-sm font-medium">{t("section.notes")}</legend>
+        <legend className="text-sm font-medium">{t("section.notes")}</legend>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           {TEXTS.map((f) => (
             <div key={f}>
