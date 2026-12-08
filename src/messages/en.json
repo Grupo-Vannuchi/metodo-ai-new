@@ -523,6 +523,15 @@
     "required": "This field is required.",
     "phone": "Invalid phone. Use area code + number."
   },
+  "errors": {
+    "staleTitle": "The system was updated",
+    "staleBody": "Reload the page to continue.",
+    "genericTitle": "Something went wrong opening this screen.",
+    "genericBody": "Try again. If the error persists, reload the page.",
+    "retry": "Try again",
+    "reload": "Reload",
+    "code": "Code: {digest}"
+  },
   "theme": {
     "toggle": "Toggle light/dark theme"
   },
@@ -2143,6 +2152,7 @@
         "invalidStage": "The stage name must have 1 to 60 characters, and the % must be a whole number from 0 to 100.",
         "last_pipeline": "You need at least one funnel.",
         "stage_in_use": "Move the opportunities before deleting this stage.",
+        "stale": "The system was updated. Reload the page.",
         "unknown": "Something went wrong."
       }
     },

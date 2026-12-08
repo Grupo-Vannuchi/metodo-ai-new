@@ -49,6 +49,7 @@
     "check:inbox-media": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-inbox-media-send.ts",
     "check:ratelimit": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-ratelimit.ts",
     "check:safe-fetch": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-safe-fetch.ts",
+    "check:stale-deploy": "tsx scripts/check-stale-deploy.ts",
     "check:upload-guards": "tsx scripts/check-upload-guards.ts",
     "check:private-files": "tsx scripts/check-private-files.ts",
     "check:obras": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-obras.ts",

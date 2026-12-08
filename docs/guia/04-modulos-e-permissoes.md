@@ -542,6 +542,11 @@ de privacidade, `contact.privacyEmail` — que não é o e-mail de contato do ro
 `{placeholders}` preenchidos a partir de [src/config/site.ts](../../src/config/site.ts)
 — mudou a empresa, muda só lá. Mudou o texto, atualize `UPDATED_AT` na página.
 
+**O [src/app/global-error.tsx](../../src/app/global-error.tsx) tem textos próprios pt/en**, fora dos catálogos,
+porque roda fora do `NextIntlClientProvider` (ele substitui o layout raiz quando o próprio layout quebra). Mexeu num
+idioma, mexa no outro. As outras telas de erro (`[locale]/error.tsx` e `[locale]/app/error.tsx`) usam o namespace
+`errors` dos catálogos.
+
 ## Resumo
 
 - **Conta** = usuário dono (`Organization.ownerId`). **Empresa** = uma `Organization` daquela
