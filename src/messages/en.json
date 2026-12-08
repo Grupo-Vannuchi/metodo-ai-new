@@ -4601,6 +4601,7 @@
       "linha": "Timeline",
       "tarefas": "Tasks",
       "planejamento": "Planning",
+      "custos": "Costs",
       "compras": "Purchases"
     },
     "general": {
@@ -4638,7 +4639,26 @@
       "weekPlan": "This week's plan ({from} to {to})",
       "weekEmpty": "No activity this week.",
       "weekMore": "And {n} more in the Planning tab.",
-      "requestsOpen": "Open purchase requests"
+      "requestsOpen": "Open purchase requests",
+      "cost": "Cost",
+      "costOf": "of {planned} planned ({percent}%)"
+    },
+    "costs": {
+      "label": "Cost by activity",
+      "hint": "Committed: approved purchases not yet posted to Finance, plus expenses to pay. Spent: expenses paid. Open a line to see what makes it up.",
+      "noSchedule": "This site has no schedule yet. The planned amount comes from each activity's budget, on the Planning tab.",
+      "activity": "Activity",
+      "planned": "Planned",
+      "committed": "Committed",
+      "spent": "Spent",
+      "balance": "Balance",
+      "used": "% used",
+      "none": "No activity",
+      "total": "Site total",
+      "expenses": "Expenses",
+      "purchases": "Purchases not yet posted",
+      "due": "Due {day}",
+      "more": "And {n} more."
     },
     "form": {
       "newTitle": "New construction site",

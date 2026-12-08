@@ -48,3 +48,9 @@ export const PURCHASE_CANCELABLE_STATUSES: PurchaseStatusKey[] = [
  * rule may change alone).
  */
 export const PURCHASE_PRICED_STATUSES: PurchaseStatusKey[] = ["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"];
+/**
+ * Committing the obra's money (etapa 4 §2): approved onward, received included, while not posted to Finance (once
+ * posted, its expense counts instead). A draft, a pending or a canceled purchase never counts: it was not decided.
+ * The same list as posting and prices, kept apart on purpose (each rule may change alone).
+ */
+export const PURCHASE_COMMITTED_STATUSES: PurchaseStatusKey[] = ["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"];

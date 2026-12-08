@@ -32,7 +32,7 @@ O MétodoAI **deixou de ser um SaaS de planos fixos** e virou uma **plataforma m
 | `ia` | Inteligência Artificial | — | Copiloto no sistema + agente que responde no WhatsApp |
 | `tasks` | Tarefas | tasks | To-do da equipe (grátis) |
 | `downloader` | Baixador | downloader | Baixa vídeos IG/X/YouTube por link (MVP, ver §7) |
-| `obras` | Obras | obras | Obras, cronograma (em até 4 níveis, na tela ou por planilha), documentos, o diário de obra (RDO) com fotos e PDF, ocorrências, solicitações de compra, linha do tempo e a obra em tarefas, lançamentos e compras. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
+| `obras` | Obras | obras | Obras, cronograma (em até 4 níveis, na tela ou por planilha), documentos, o diário de obra (RDO) com fotos e PDF, ocorrências, solicitações de compra, o custo por atividade, linha do tempo e a obra em tarefas, lançamentos e compras. **Em prévia:** só para as empresas de `PREVIEW_MODULES_ORG_IDS` (ver §7) |
 
 ---
 
@@ -261,6 +261,11 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
     conferida sob a trava da obra. O cronograma segura a atividade com compra ou lançamento (`has_costs`).
   - A compra `PARTIAL` não se cancela: encerra com o recebido (`RECEIVED`; as linhas sem recebimento saem).
   - Apagar a despesa de uma compra devolve a compra a "não lançada".
+- **Custo da obra (Obras, etapa 4, parte 1, PR 6b):** plano
+  `docs/superpowers/plans/2026-12-07-obras-pr6b-custo-comparativo.md`.
+  - Aba Custos (depois de Planejamento): previsto, comprometido, gasto, saldo e % usado por atividade do cronograma,
+    com "Sem atividade" e o total; clicar numa linha abre as despesas e as compras não lançadas.
+  - No Geral, o card Custo ("R$ X de R$ Y previstos (Z%)"). Os dois só com a tela `finance`.
 
 ---
 

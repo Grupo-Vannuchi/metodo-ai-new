@@ -4601,6 +4601,7 @@
       "linha": "Linha do tempo",
       "tarefas": "Tarefas",
       "planejamento": "Planejamento",
+      "custos": "Custos",
       "compras": "Compras"
     },
     "general": {
@@ -4638,7 +4639,26 @@
       "weekPlan": "Programação da semana ({from} a {to})",
       "weekEmpty": "Nenhuma atividade nesta semana.",
       "weekMore": "E mais {n} na aba Planejamento.",
-      "requestsOpen": "Solicitações de compra abertas"
+      "requestsOpen": "Solicitações de compra abertas",
+      "cost": "Custo",
+      "costOf": "de {planned} previstos ({percent}%)"
+    },
+    "costs": {
+      "label": "Custo por atividade",
+      "hint": "Comprometido: compras aprovadas ainda não lançadas no Financeiro e despesas a pagar. Gasto: despesas pagas. Abra uma linha para ver o que a compõe.",
+      "noSchedule": "Esta obra ainda não tem cronograma. O previsto vem do valor orçado de cada atividade, na aba Planejamento.",
+      "activity": "Atividade",
+      "planned": "Previsto",
+      "committed": "Comprometido",
+      "spent": "Gasto",
+      "balance": "Saldo",
+      "used": "% usado",
+      "none": "Sem atividade",
+      "total": "Total da obra",
+      "expenses": "Despesas",
+      "purchases": "Compras ainda não lançadas",
+      "due": "Vence {day}",
+      "more": "E mais {n}."
     },
     "form": {
       "newTitle": "Nova obra",

@@ -291,6 +291,11 @@ Postgres faz o que se espera dele.
   [src/lib/obras/cost-activity.ts](../../src/lib/obras/cost-activity.ts)). O cronograma não apaga nem vira grupo a
   atividade com compra ou lançamento (`has_costs`), e a importação conta por `activityId in` (os ids das atividades
   da obra), nunca pelo `obraId` da compra ou da despesa. Índice `(organizationId, activityId)` nas duas tabelas.
+- O custo da obra ([src/lib/queries/obra-cost.ts](../../src/lib/queries/obra-cost.ts)) lê o cronograma, as compras e
+  as despesas da obra pelo `tenantDb`, cada modelo à parte (o fornecedor por `id in`), sem `take` no dinheiro. A conta
+  é pura ([src/lib/obras/cost.ts](../../src/lib/obras/cost.ts)) e manda para "Sem atividade" o valor cujo
+  `activityId` não é de um item sem filhos do cronograma desta obra: o id de outra obra, de outra empresa ou de um
+  grupo nunca soma numa linha.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

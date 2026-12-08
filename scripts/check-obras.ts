@@ -17,7 +17,9 @@
  * the obra, the request and the purchase (the highest + 1: deleting one never repeats a number).
  * Of the obra's cost (etapa 4): the purchases that may be canceled (the open ones minus PARTIAL), closing a partial
  * purchase with what arrived (the lines that leave, the ones that shrink, the totals in cents) and what a save does
- * with the activity of a purchase or an entry.
+ * with the activity of a purchase or an entry. And the cost itself: the purchases that commit, each real once (before
+ * and after posting), "Sem atividade" (an id that is not of the schedule included), the groups, the cents, the balance
+ * and the % used.
  *
  * Run: npm run check:obras
  */
@@ -114,7 +116,17 @@ import {
   PURCHASE_POSTABLE_STATUSES,
   PURCHASE_CANCELABLE_STATUSES,
   PURCHASE_PRICED_STATUSES,
+  PURCHASE_COMMITTED_STATUSES,
+  type PurchaseStatusKey,
 } from "../src/lib/supplies/purchase-status";
+import {
+  costNumbers,
+  obraCost,
+  toCents,
+  type CostNumbers,
+  type CostScheduleRow,
+  type ObraCost,
+} from "../src/lib/obras/cost";
 import {
   PRICE_HINTS,
   PRICE_ORDER,
@@ -1526,6 +1538,109 @@ check("cost activity: none without one; a new one is checked with an obra and re
   assert.equal(activityStep({ obraId: null, activityId: "a2" }, cur), "refuse");
   // Nothing stored yet (a new purchase or entry): the same id is a new activity, checked.
   assert.equal(activityStep({ obraId: "o1", activityId: "a1" }, null), "check");
+});
+
+// Written here, never imported from the code under test (the mutations change it).
+const COMMITTED = ["APPROVED", "ORDERED", "PARTIAL", "RECEIVED"];
+const COST_ROWS: CostScheduleRow[] = [
+  { id: "g", code: "1", name: "Estrutura", depth: 1, kind: "group", budget: 1500 },
+  { id: "t11", code: "1.1", name: "Fundação", depth: 2, kind: "activity", budget: 1000 },
+  { id: "t12", code: "1.2", name: "Pilares", depth: 2, kind: "activity", budget: 500 },
+  { id: "t2", code: "2", name: "Alvenaria", depth: 1, kind: "activity", budget: 2000 },
+  { id: "u3", code: "3", name: "Sem datas", depth: 1, kind: "undated", budget: null },
+];
+type TP = { id: string; status: PurchaseStatusKey; financeEntryId: string | null; activityId: string | null; total: number };
+type TE = { id: string; type: "INCOME" | "EXPENSE"; status: "PENDING" | "SETTLED"; activityId: string | null; amount: number };
+const buy = (id: string, status: PurchaseStatusKey, activityId: string | null, total: number, financeEntryId: string | null = null): TP =>
+  ({ id, status, financeEntryId, activityId, total });
+const pay = (id: string, status: "PENDING" | "SETTLED", activityId: string | null, amount: number, type: "INCOME" | "EXPENSE" = "EXPENSE"): TE =>
+  ({ id, type, status, activityId, amount });
+/** [planned, committed, spent, balance, usedPercent] in cents, by line id, "none" and "total". */
+const nums = (n: CostNumbers) => [n.planned, n.committed, n.spent, n.balance, n.usedPercent];
+const costTable = (c: ObraCost<TP, TE>): Record<string, (number | null)[]> =>
+  Object.fromEntries([...c.lines.map((l) => [l.id, nums(l)]), ["none", nums(c.none)], ["total", nums(c.total)]]);
+const ZERO = [0, 0, 0, 0, null];
+
+check('cost: each line in cents; a group sums every item below it; an undated item takes values; the total closes with "Sem atividade"; the items keep their order', () => {
+  const c = obraCost(
+    COST_ROWS,
+    [buy("p1", "APPROVED", "t11", 200), buy("p2", "RECEIVED", "t11", 100), buy("p3", "ORDERED", "t12", 250), buy("p4", "PARTIAL", "t12", 200)],
+    [pay("e1", "SETTLED", "t11", 100), pay("e3", "PENDING", "t11", 200), pay("e4", "SETTLED", "t2", 2500), pay("e5", "SETTLED", "u3", 80)],
+  );
+  assert.deepEqual(costTable(c), {
+    g: [150000, 95000, 10000, 45000, 70],
+    t11: [100000, 50000, 10000, 40000, 60],
+    t12: [50000, 45000, 0, 5000, 90],
+    t2: [200000, 0, 250000, -50000, 125],
+    u3: [0, 0, 8000, -8000, null],
+    none: ZERO,
+    total: [350000, 95000, 268000, -13000, 104],
+  });
+  assert.deepEqual(c.lines.map((l) => l.id), ["g", "t11", "t12", "t2", "u3"]);
+  assert.deepEqual([c.lines[1].purchases.map((p) => p.id), c.lines[1].expenses.map((e) => e.id)], [["p1", "p2"], ["e1", "e3"]]);
+  assert.deepEqual([c.lines[0].purchases, c.lines[0].expenses], [[], []]); // a group lists nothing of its own
+});
+
+check("cost: purchases commit from approved on, received included (never draft, pending or canceled); a posted purchase leaves and its expense counts, once; income never counts", () => {
+  assert.deepEqual(sorted([...PURCHASE_COMMITTED_STATUSES]), sorted(COMMITTED));
+  const out = obraCost(
+    COST_ROWS,
+    [
+      buy("d", "DRAFT", "t11", 9999),
+      buy("m", "PENDING_MANAGER", "t11", 8888),
+      buy("x", "PENDING_DIRECTOR", "t11", 7),
+      buy("c", "CANCELED", "t2", 7777),
+      buy("posted", "APPROVED", "t11", 400, "e9"),
+    ],
+    [pay("i1", "SETTLED", "t11", 5000, "INCOME"), pay("i2", "PENDING", "t11", 1, "INCOME")],
+  );
+  assert.deepEqual(costTable(out).total, [350000, 0, 0, 350000, 0]);
+  assert.ok(out.lines.every((l) => l.purchases.length === 0 && l.expenses.length === 0));
+  // The same purchase before posting, posted (its expense to pay) and paid: 400 once, on the same activity.
+  const before = obraCost(COST_ROWS, [buy("p", "APPROVED", "t11", 400)], []);
+  const posted = obraCost(COST_ROWS, [buy("p", "APPROVED", "t11", 400, "e9")], [pay("e9", "PENDING", "t11", 400)]);
+  const paid = obraCost(COST_ROWS, [buy("p", "APPROVED", "t11", 400, "e9")], [pay("e9", "SETTLED", "t11", 400)]);
+  assert.deepEqual(costTable(before).t11, [100000, 40000, 0, 60000, 40]);
+  assert.deepEqual(costTable(posted).t11, [100000, 40000, 0, 60000, 40]);
+  assert.deepEqual(costTable(paid).t11, [100000, 0, 40000, 60000, 40]);
+  assert.deepEqual([posted.lines[1].purchases, posted.lines[1].expenses.map((e) => e.id)], [[], ["e9"]]);
+});
+
+check('cost: "Sem atividade" takes what has no activity, an id that is not of this schedule and a group\'s id; the total is the lines plus it', () => {
+  const c = obraCost(
+    COST_ROWS,
+    [buy("n1", "APPROVED", null, 100), buy("n2", "APPROVED", "g", 50)],
+    [pay("n3", "PENDING", null, 30.3), pay("n4", "SETTLED", "gone", 20)],
+  );
+  assert.deepEqual(costTable(c).none, [0, 18030, 2000, -20030, null]);
+  assert.deepEqual(costTable(c).total, [350000, 18030, 2000, 329970, 6]);
+  assert.deepEqual([c.none.purchases.map((p) => p.id), c.none.expenses.map((e) => e.id)], [["n1", "n2"], ["n3", "n4"]]);
+  assert.ok(c.lines.every((l) => l.committed === 0 && l.spent === 0));
+  // Without a schedule: only "Sem atividade" and the total.
+  const bare = obraCost([], [buy("n1", "APPROVED", "t11", 100)], [pay("n4", "SETTLED", null, 20)]);
+  assert.deepEqual([bare.lines, costTable(bare).total], [[], [0, 10000, 2000, -12000, null]]);
+});
+
+check("cost: each amount becomes cents once, as it comes in, and only integers are summed (0.29, 1.13 and 4.35 times 100 are 28.999…, 112.999… and 434.999… in floats)", () => {
+  assert.deepEqual([toCents(0.29), toCents(1.13), toCents(4.35), toCents(2500)], [29, 113, 435, 250000]);
+  const c = obraCost(
+    COST_ROWS,
+    [buy("p", "APPROVED", "t12", 1.13)],
+    [pay("a", "SETTLED", "t11", 0.29), pay("b", "SETTLED", "t11", 4.35), pay("c", "PENDING", "t11", 0.1), pay("d", "PENDING", "t11", 0.2)],
+  );
+  assert.deepEqual(costTable(c).t11.slice(0, 3), [100000, 30, 464]);
+  assert.deepEqual(costTable(c).t12.slice(0, 3), [50000, 113, 0]);
+  assert.ok(Object.values(costTable(c)).flat().every((v) => v === null || Number.isInteger(v)));
+});
+
+check('cost: the balance goes negative past the planned value; % used is whole, above 100 when it overruns, and "—" (null) without a planned value, never Infinity', () => {
+  assert.deepEqual(costNumbers(200000, 0, 250000), { planned: 200000, committed: 0, spent: 250000, balance: -50000, usedPercent: 125 });
+  assert.deepEqual(costNumbers(0, 100, 0), { planned: 0, committed: 100, spent: 0, balance: -100, usedPercent: null });
+  assert.equal(costNumbers(0, 0, 0).usedPercent, null);
+  assert.equal(costNumbers(300, 100, 0).usedPercent, 33);
+  assert.equal(costNumbers(300, 100, 100).usedPercent, 67);
+  assert.equal(costNumbers(100000, 0, 0).usedPercent, 0);
+  assert.equal(costNumbers(200, 1, 0).usedPercent, 1); // 0.5 rounds half up
 });
 
 async function checkAsync(name: string, fn: () => Promise<void>): Promise<void> {
