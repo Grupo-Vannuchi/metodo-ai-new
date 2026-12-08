@@ -35,6 +35,12 @@ function errorKey(r: ActionResult): ErrorKey {
   return (ERROR_KEYS as readonly string[]).includes(r.error ?? "") ? (r.error as ErrorKey) : "unknown";
 }
 
+/** The message key of a failed stage action: "invalid" says what a stage accepts. */
+function stageErrorKey(r: ActionResult): `error.${ErrorKey | "invalidStage"}` {
+  const key = errorKey(r);
+  return key === "invalid" ? "error.invalidStage" : `error.${key}`;
+}
+
 /**
  * Run a stage action and keep its result. Until 08/12/2026 the result was dropped, so a save the server refused looked
  * like a click that did nothing. A call that throws (a tab left open across a deploy, the network) counts as "unknown"
@@ -78,7 +84,7 @@ function StageRow({
     start(async () => {
       const r = await runAction(fn);
       if (!r.ok) {
-        setError(t(`error.${errorKey(r)}`));
+        setError(t(stageErrorKey(r)));
         return;
       }
       onOk?.();
@@ -204,7 +210,7 @@ export function StageManager({
     start(async () => {
       const r = await runAction(() => createStage(pipelineId, { name: name.trim(), probability: Number(prob || 0) }));
       if (!r.ok) {
-        setError(t(`error.${errorKey(r)}`));
+        setError(t(stageErrorKey(r)));
         return;
       }
       setName("");

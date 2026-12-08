@@ -2131,6 +2131,7 @@
       "error": {
         "unauthorized": "Sessão expirada.",
         "invalid": "Dados inválidos.",
+        "invalidStage": "O nome do estágio precisa ter de 1 a 60 caracteres, e o %, ser um número inteiro de 0 a 100.",
         "last_pipeline": "Você precisa de ao menos um funil.",
         "stage_in_use": "Mova as oportunidades antes de excluir este estágio.",
         "unknown": "Algo deu errado."
