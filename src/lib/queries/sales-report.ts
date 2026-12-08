@@ -1,6 +1,7 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
+import { closedIn } from "@/lib/crm/closed-in";
 
 export type SalesPeriod = "30D" | "MONTH" | "YEAR" | "ALL";
 
@@ -24,7 +25,7 @@ export type SalesReport = {
 };
 
 /** Inclusive lower bound for the period, or null for "all time". */
-function rangeStart(period: SalesPeriod): Date | null {
+export function rangeStart(period: SalesPeriod): Date | null {
   const now = new Date();
   if (period === "30D") return new Date(now.getTime() - 30 * 86_400_000);
   if (period === "MONTH") return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -34,18 +35,25 @@ function rangeStart(period: SalesPeriod): Date | null {
 
 const DAY = 86_400_000;
 
-/** Win/loss analytics over a period. Reads scoped to the org via `tenantDb`. */
+/**
+ * Win/loss analytics over a period. Reads scoped to the org via `tenantDb`. A deal counts in the period it closed
+ * (closedIn). With `pipelineId` of this company, the closed deals and the open snapshot are that funnel's; without it
+ * (or with an id that is not this company's), the closed deals are every funnel's and the snapshot is the default one.
+ */
 export async function getSalesReport(
   organizationId: string,
   period: SalesPeriod,
-  pipelineId?: string,
+  pipelineId?: string | null,
 ): Promise<SalesReport> {
   const db = tenantDb(organizationId);
   const start = rangeStart(period);
-  const closedWhere = start ? { updatedAt: { gte: start } } : {};
+
+  // The funnel only filters once found in this company: the raw id never becomes a filter.
+  const scope = pipelineId ? await db.pipeline.findFirst({ where: { id: pipelineId }, select: { id: true } }) : null;
+  const closedWhere = { ...(start ? closedIn({ gte: start }) : {}), ...(scope ? { pipelineId: scope.id } : {}) };
 
   const pipeline =
-    (pipelineId ? await db.pipeline.findFirst({ where: { id: pipelineId }, select: { id: true } }) : null) ??
+    scope ??
     (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: PIPELINE_ORDER, select: { id: true } })) ??
     (await db.pipeline.findFirst({ orderBy: PIPELINE_ORDER, select: { id: true } }));
 

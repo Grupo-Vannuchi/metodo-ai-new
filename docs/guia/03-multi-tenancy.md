@@ -315,6 +315,15 @@ Postgres faz o que se espera dele.
   A lista de membros do Copiloto (`memberRoster`, em
   [src/lib/queries/organizations.ts](../../src/lib/queries/organizations.ts)) devolve só o id, o nome e o papel, nunca
   o e-mail, o telefone ou o documento. Prova: `check:assistant-opp:db` (guia 06).
+- O funil do Painel (`/app`) chega pela URL (`?funnel=`) ou pelo cookie `dashboard_funnel`, e **nenhum dos dois
+  vira filtro cru**: `resolveDashboardFunnel` ([src/lib/queries/insights.ts](../../src/lib/queries/insights.ts)) lê os
+  funis da empresa pelo `tenantDb` e só devolve um id que esteja entre eles; o resto ("all", id de outra empresa,
+  lixo) é "Geral" (`null`). A página e a rota da pizza (`/api/dashboard/pie`) passam pela mesma função, e as
+  consultas (`getDashboardInsights`, `getFunnelChart`, `dashboardPie`, `getSalesLeaderboard`, `getMonthlyTrend`,
+  `getTopProducts`, `getTopLocations`) recebem só o id resolvido. O `getSalesReport`, que o Copiloto também chama,
+  confere o id ele mesmo (`findFirst` no `tenantDb`) antes de filtrar. "Fechou no período" é uma regra só,
+  `closedIn` ([src/lib/crm/closed-in.ts](../../src/lib/crm/closed-in.ts)): o Painel, o relatório, as metas e o
+  conector (`mcp/crm.ts`) a usam. Prova: `check:dashboard-funnel:db` (guia 06).
 - A atividade da compra e do lançamento (`purchase_orders.activityId` e `finance_entries.activityId`, etapa 4) é só
   o id, sem FK, como o `obraId` desses dois modelos. A guarda é a gravação: uma atividade nova é conferida dentro da
   transação que grava, **depois** da trava da obra (`resolveCostActivity`, em

@@ -1,6 +1,7 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
+import { closedIn } from "@/lib/crm/closed-in";
 
 export type GoalRow = {
   userId: string;
@@ -34,7 +35,8 @@ export async function getGoals(organizationId: string, month: string): Promise<G
     db.goal.findMany({ where: { month }, select: { userId: true, targetValue: true } }),
     db.opportunity.groupBy({
       by: ["ownerId"],
-      where: { status: "WON", ownerId: { not: null }, updatedAt: { gte: start, lt: end } },
+      // Closed in the month (closedAt; updatedAt only for deals closed before it existed), every funnel.
+      where: { status: "WON", ownerId: { not: null }, ...closedIn({ gte: start, lt: end }) },
       _sum: { value: true },
     }),
   ]);

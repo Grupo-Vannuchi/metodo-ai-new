@@ -5,11 +5,11 @@ import { useSearchParams } from "next/navigation";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
-const PERIODS = ["30D", "MONTH", "YEAR", "ALL"] as const;
+const PERIODS = ["MONTH", "30D", "YEAR", "ALL"] as const;
 
-/** Period toggle for the dashboard's sales widgets. Writes `?period=` so the
- * server component re-reads on navigation. */
-export function DashboardPeriod({ value }: { value: string }) {
+/** Period toggle for the dashboard (the won cards, the report and the rankings). Writes `?period=` (keeping the
+ * funnel) so the server component re-reads on navigation. `labelledBy` names the group (the bar's "Período"). */
+export function DashboardPeriod({ value, labelledBy }: { value: string; labelledBy?: string }) {
   const t = useTranslations("app.dashboard");
   const router = useRouter();
   const pathname = usePathname();
@@ -22,7 +22,7 @@ export function DashboardPeriod({ value }: { value: string }) {
   }
 
   return (
-    <div className="flex flex-wrap gap-1">
+    <div role="group" aria-labelledby={labelledBy} className="flex flex-wrap gap-1">
       {PERIODS.map((p) => (
         <button
           key={p}
