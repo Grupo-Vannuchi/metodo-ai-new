@@ -292,6 +292,17 @@ Postgres faz o que se espera dele.
   filtro de relação (`purchaseOrder: { is: { organizationId, … } }`). A compra, o fornecedor, a obra e o item são
   lidos à parte, com `id in`; o menor, o maior e a contagem saem de um `aggregate` com o mesmo `where`. Índice
   `purchase_order_items(organizationId, itemId)`.
+- A ordem dos estágios de um funil e a dos funis ficam em [src/lib/crm/stages.ts](../../src/lib/crm/stages.ts) (bug de
+  08/12/2026). Antes, o novo nascia com `order = count`: depois de apagar um do meio, o próximo repetia uma ordem, as
+  setas pulavam o gêmeo ou diziam "já está na ponta", e a lista podia trocar os dois de lugar a cada leitura. Agora:
+  - o novo nasce com o maior + 1 (`createStageInFunnel` e `nextPipelineOrder`);
+  - mover renumera o funil 0..n-1 na ordem exibida e troca os dois (`moveStageInFunnel`). Isso conserta no primeiro
+    clique um funil que já tinha gêmeos, sem migration;
+  - criar e mover tomam a trava do funil (`stage_order:<org>:<funil>`), com o `organizationId` à mão na transação;
+  - toda leitura ordenada desempata por criação e id (`STAGE_ORDER`, `PIPELINE_ORDER`), para a tela de funis, o
+    quadro, os relatórios e o robô mostrarem a mesma ordem.
+
+  Prova: `check:stages:db` (guia 06).
 - A atividade da compra e do lançamento (`purchase_orders.activityId` e `finance_entries.activityId`, etapa 4) é só
   o id, sem FK, como o `obraId` desses dois modelos. A guarda é a gravação: uma atividade nova é conferida dentro da
   transação que grava, **depois** da trava da obra (`resolveCostActivity`, em

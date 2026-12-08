@@ -547,6 +547,21 @@ você matar o script no meio, apague à mão as organizações cujo `slug` come�
 ou `companyId` entra no `merge-records.ts` e ganha um caso aqui**; senão, a mesclagem a deixa apontando para um registro apagado,
 porque nenhuma chave estrangeira impede a exclusão.
 
+`npm run check:stages:db` testa no Postgres local a ordem dos estágios de um funil
+([src/lib/crm/stages.ts](../../src/lib/crm/stages.ts), guia 03). O script
+[scripts/check-stages-db.ts](../../scripts/check-stages-db.ts) cobre:
+- o estágio criado depois de apagar um do meio nasce com o maior + 1, sem repetir a ordem;
+- mover num funil com ordens repetidas troca com o vizinho que aparece na tela e deixa 0..n-1, para baixo e para cima;
+- os gêmeos aparecem pela criação, seja qual for a ordem em que estão gravados;
+- na ponta, nada se move;
+- o funil criado depois de apagar um nasce com o maior + 1;
+- um estágio ou funil de outra empresa nunca é tocado.
+
+Cada caso foi conferido com uma mutação que o quebra: o `count` no lugar do maior + 1 (estágio e funil), sem a renumeração
+e sem o desempate. Cria duas empresas `STAGES-DB-A/B-<carimbo>` e as apaga com tudo o que têm, mesmo quando falha; se você
+matar o script no meio, apague à mão as organizações cujo `slug` começa com `stages-db-` (antes, os estágios e os funis
+delas). Roda só na sua máquina, não no CI. Rode sempre que mexer na ordem dos estágios ou dos funis.
+
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
 [src/lib/oauth/providers.ts](../../src/lib/oauth/providers.ts)). O script

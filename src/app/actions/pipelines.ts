@@ -5,6 +5,7 @@ import { getOrgContext } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant-db";
 import { DEFAULT_STAGES } from "@/lib/default-pipeline";
+import { createStageInFunnel, moveStageInFunnel, nextPipelineOrder, PIPELINE_ORDER } from "@/lib/crm/stages";
 import {
   pipelineSchema,
   stageSchema,
@@ -41,7 +42,8 @@ export async function createPipeline(input: PipelineInput): Promise<PipelineResu
       data: {
         organizationId: ctx.organizationId,
         name: parsed.data.name,
-        order: count,
+        // The highest + 1, never the count: after a funnel is deleted, the count repeats an order.
+        order: await nextPipelineOrder(ctx.organizationId),
         isDefault: count === 0,
       },
     });
@@ -85,7 +87,7 @@ export async function renamePipeline(
 
 export async function setDefaultPipeline(id: string): Promise<SimpleResult> {
   const ctx = await getOrgContext();
-  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   try {
     const db = tenantDb(ctx.organizationId);
     const exists = await db.pipeline.findFirst({ where: { id }, select: { id: true } });
@@ -115,7 +117,7 @@ export async function deletePipeline(id: string): Promise<PipelineResult> {
     await db.pipeline.deleteMany({ where: { id } });
 
     if (target.isDefault) {
-      const next = await db.pipeline.findFirst({ orderBy: { order: "asc" }, select: { id: true } });
+      const next = await db.pipeline.findFirst({ orderBy: PIPELINE_ORDER, select: { id: true } });
       if (next) await db.pipeline.updateMany({ where: { id: next.id }, data: { isDefault: true } });
     }
     revalidate();
@@ -138,22 +140,11 @@ export async function createStage(
   if (!parsed.success) return { ok: false, error: "invalid" };
 
   try {
-    const db = tenantDb(ctx.organizationId);
-    const pipeline = await db.pipeline.findFirst({ where: { id: pipelineId }, select: { id: true } });
-    if (!pipeline) return { ok: false, error: "invalid" };
-
-    const order = await db.stage.count({ where: { pipelineId } });
-    const stage = await db.stage.create({
-      data: {
-        organizationId: ctx.organizationId,
-        pipelineId,
-        name: parsed.data.name,
-        probability: parsed.data.probability,
-        order,
-      },
-    });
+    // At the end of the funnel: the highest order + 1, under the funnel's lock (src/lib/crm/stages.ts).
+    const id = await createStageInFunnel(ctx.organizationId, pipelineId, parsed.data);
+    if (!id) return { ok: false, error: "invalid" };
     revalidate();
-    return { ok: true, id: stage.id };
+    return { ok: true, id };
   } catch (error) {
     console.error("Failed to create stage", error);
     return { ok: false, error: "unknown" };
@@ -197,37 +188,23 @@ export async function deleteStage(id: string): Promise<PipelineResult> {
   }
 }
 
-/** Swap a stage's order with its neighbor (up = earlier, down = later). */
+/**
+ * Swap a stage with its neighbor in the order shown (up = earlier, down = later). Renumbers the funnel 0..n-1 first, so
+ * a funnel left with two stages on the same order is fixed by the first click (src/lib/crm/stages.ts).
+ */
 export async function moveStage(
   id: string,
   direction: "up" | "down",
 ): Promise<SimpleResult> {
   const ctx = await getOrgContext();
-  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false };
+  if (!ctx || !canUseScreen(ctx, "crm")) return { ok: false, error: "unauthorized" };
   try {
-    const db = tenantDb(ctx.organizationId);
-    const stage = await db.stage.findFirst({
-      where: { id },
-      select: { id: true, pipelineId: true, order: true },
-    });
-    if (!stage) return { ok: false };
-
-    const neighbor = await db.stage.findFirst({
-      where:
-        direction === "up"
-          ? { pipelineId: stage.pipelineId, order: { lt: stage.order } }
-          : { pipelineId: stage.pipelineId, order: { gt: stage.order } },
-      orderBy: { order: direction === "up" ? "desc" : "asc" },
-      select: { id: true, order: true },
-    });
-    if (!neighbor) return { ok: true }; // already at the edge
-
-    await db.stage.updateMany({ where: { id: stage.id }, data: { order: neighbor.order } });
-    await db.stage.updateMany({ where: { id: neighbor.id }, data: { order: stage.order } });
+    const result = await moveStageInFunnel(ctx.organizationId, id, direction);
+    if (result === "not_found") return { ok: false, error: "unknown" };
     revalidate();
     return { ok: true };
   } catch (error) {
     console.error("Failed to move stage", error);
-    return { ok: false };
+    return { ok: false, error: "unknown" };
   }
 }

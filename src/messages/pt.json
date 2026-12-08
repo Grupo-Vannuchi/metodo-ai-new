@@ -2115,6 +2115,7 @@
       "makeDefault": "Tornar padrão",
       "stageCount": "{n} estágios",
       "save": "Salvar",
+      "saveName": "Salvar nome do funil",
       "deletePipeline": "Excluir funil",
       "confirmDeletePipeline": "Excluir este funil apaga seus estágios e oportunidades. Continuar?",
       "stagesTitle": "Estágios",
@@ -2126,9 +2127,11 @@
       "deleteStage": "Excluir estágio",
       "confirmDeleteStage": "Excluir este estágio?",
       "stageInUse": "{n} oportunidade(s) neste estágio",
+      "unsavedChanges": "Alterações não salvas: clique em Salvar nesta linha.",
       "error": {
         "unauthorized": "Sessão expirada.",
         "invalid": "Dados inválidos.",
+        "invalidStage": "O nome do estágio precisa ter de 1 a 60 caracteres, e o %, ser um número inteiro de 0 a 100.",
         "last_pipeline": "Você precisa de ao menos um funil.",
         "stage_in_use": "Mova as oportunidades antes de excluir este estágio.",
         "unknown": "Algo deu errado."

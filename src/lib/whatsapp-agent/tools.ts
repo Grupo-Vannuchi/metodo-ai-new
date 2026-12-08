@@ -6,6 +6,7 @@ import { opportunityCode, takeOpportunityNumbers } from "@/lib/crm/opportunity-c
 import { hasModule } from "@/config/modules";
 import { formatBRL } from "@/lib/money";
 import { listSupplyItems } from "@/lib/queries/supply-items";
+import { STAGE_ORDER } from "@/lib/crm/stages";
 
 /**
  * Everything a bot tool needs. Unlike the copilot's OrgContext, the WhatsApp
@@ -200,10 +201,10 @@ export async function insertBotOpportunity(
   const stage =
     (await db.stage.findFirst({
       where: { pipeline: { isDefault: true } },
-      orderBy: { order: "asc" },
+      orderBy: STAGE_ORDER,
       select: { id: true, pipelineId: true },
     })) ??
-    (await db.stage.findFirst({ orderBy: { order: "asc" }, select: { id: true, pipelineId: true } }));
+    (await db.stage.findFirst({ orderBy: STAGE_ORDER, select: { id: true, pipelineId: true } }));
   if (!stage) return null;
 
   // Code generation must be atomic with the insert (per funnel and Brasília year, under the funnel's lock).
