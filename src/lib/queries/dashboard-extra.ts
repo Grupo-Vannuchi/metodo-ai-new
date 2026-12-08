@@ -3,6 +3,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
 import { rangeStart, type SalesPeriod } from "@/lib/queries/sales-report";
 import { closedDate, closedIn } from "@/lib/crm/closed-in";
+import { brasiliaMonth, monthStartInstant, shiftMonth } from "@/lib/obras/dates";
 
 /**
  * The dashboard's funnel filter: a funnel already resolved in this company (resolveDashboardFunnel), or null for
@@ -56,16 +57,17 @@ export async function getSalesLeaderboard(
 
 export type TrendPoint = { month: string; wonValue: number; wonCount: number };
 
-/** Won value per month (the month each deal closed) for the last `months` months (oldest first). Buckets in
+/** Won value per month (the Brasília month each deal closed) for the last `months` months (oldest first). Buckets in
  * JS so empty months still appear (a flat bar). */
 export async function getMonthlyTrend(
   organizationId: string,
   months = 6,
   pipelineId: string | null = null,
+  now: Date = new Date(),
 ): Promise<TrendPoint[]> {
   const db = tenantDb(organizationId);
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
+  const first = shiftMonth(brasiliaMonth(now), -(months - 1));
+  const start = monthStartInstant(first);
   const opps = await db.opportunity.findMany({
     where: { status: "WON", ...closedIn({ gte: start }), ...inFunnel(pipelineId) },
     select: { value: true, closedAt: true, updatedAt: true },
@@ -73,14 +75,11 @@ export async function getMonthlyTrend(
 
   const buckets: TrendPoint[] = [];
   for (let i = 0; i < months; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - (months - 1) + i, 1);
-    buckets.push({ month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, wonValue: 0, wonCount: 0 });
+    buckets.push({ month: shiftMonth(first, i), wonValue: 0, wonCount: 0 });
   }
   const idx = new Map(buckets.map((b, i) => [b.month, i]));
   for (const o of opps) {
-    const d = new Date(closedDate(o));
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const i = idx.get(key);
+    const i = idx.get(brasiliaMonth(new Date(closedDate(o))));
     if (i != null) {
       buckets[i].wonValue += Number(o.value);
       buckets[i].wonCount += 1;

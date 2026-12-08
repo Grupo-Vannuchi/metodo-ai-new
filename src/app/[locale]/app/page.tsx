@@ -229,11 +229,13 @@ export default async function DashboardPage({
       {goalsWithTarget.length > 0 ? (
         <section className="glass rounded-xl border border-border p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
-              <Target className="size-4 text-brand" />
-              {t("goalsTitle")}
-            </h2>
-            {pipelineId ? <p className="text-xs text-muted-foreground">{t("goalsAllFunnels")}</p> : null}
+            <div className="flex flex-col gap-0.5">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <Target className="size-4 text-brand" />
+                {t("goalsTitle")}
+              </h2>
+              {pipelineId ? <p className="text-xs text-muted-foreground">{t("goalsAllFunnels")}</p> : null}
+            </div>
             <Link href="/app/goals" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
               {t("manageGoals")}
               <ArrowRight className="size-4" />

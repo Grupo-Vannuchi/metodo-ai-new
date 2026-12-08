@@ -13,7 +13,10 @@
  * shows only its stages, each with the color of its place; (3b) 9 slices give the 7 largest plus "Outros" with the sum;
  * (4) the funnel resolves only among the company's funnels (another company's id, "all", garbage: "Geral"); (5) the
  * report, the products and the cities follow the funnel, and the report never filters by an id it did not find;
- * (6) the goals count by closedIn, every funnel; (7) every stage with open deals at 0% sets forecastUnset.
+ * (6) the goals count by closedIn, every funnel; (7) every stage with open deals at 0% sets forecastUnset; (8) the month
+ * is Brasília's: a sale at 23:30 on the last day (already the next month in UTC) counts in its month in the trend, the
+ * goals and the period. Runs with TZ=UTC, like the production server, so a `new Date(y, m, 1)` in place of the
+ * Brasília month shows up here too.
  *
  * Creates two companies (`DASHBOARD-FUNNEL-A/B-<stamp>`) and two users (`dashboard-funnel-<stamp>-*@example.test`) and
  * ALWAYS deletes them with all they hold, even when a check fails. A run that is killed leaves them behind: delete by
@@ -31,6 +34,11 @@ import { dashboardPie, finalizePie, PIE_OTHER } from "@/lib/queries/dashboard";
 import { getSalesReport } from "@/lib/queries/sales-report";
 import { getMonthlyTrend, getSalesLeaderboard, getTopLocations, getTopProducts } from "@/lib/queries/dashboard-extra";
 import { currentMonth, getGoals } from "@/lib/queries/goals";
+import { rangeStart } from "@/lib/queries/sales-report";
+import { brasiliaMonth, shiftMonth } from "@/lib/obras/dates";
+
+// The server runs in UTC (Node reads TZ again when it changes).
+process.env.TZ = "UTC";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:dashboard-funnel:db", connectionString);
@@ -39,8 +47,9 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) })
 
 const stamp = Date.now().toString(36);
 const now = new Date();
-const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 15, 12);
-const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+// Months as the dashboard counts them: in Brasília. Noon of the 15th of last month, well inside it.
+const lastMonth = new Date(`${shiftMonth(brasiliaMonth(now), -1)}-15T15:00:00Z`);
+const monthKey = (d: Date) => brasiliaMonth(d);
 
 const s = {
   orgA: "",
@@ -260,6 +269,33 @@ check("7. every stage with open deals at 0% sets forecastUnset (and a set-up fun
   near(b.pipeline.weightedValue, 0, "previsão sem %");
   assert.equal((await getDashboardInsights(s.orgA, { pipelineId: s.vendas, period: "MONTH" })).pipeline.forecastUnset, false);
   assert.equal((await getDashboardInsights(s.orgA, { pipelineId: null, period: "MONTH" })).pipeline.forecastUnset, false);
+});
+
+check("8. the month is Brasília's: a sale at 23:30 on 31/03 in Brasília (02:30Z on 01/04) counts in March", async () => {
+  const at = new Date("2025-04-01T02:30:00Z");
+  const fechamento = await prisma.stage.findFirstOrThrow({
+    where: { organizationId: s.orgA, pipelineId: s.obras, name: "Fechamento" },
+    select: { id: true },
+  });
+  const id = await opp(s.orgA, s.obras, fechamento.id, "Virada do mês", 777, { status: "WON", closedAt: at, ownerId: s.userA });
+  try {
+    const trend = await getMonthlyTrend(s.orgA, 6, s.obras, new Date("2025-04-15T12:00:00Z"));
+    assert.deepEqual(
+      trend.map((p) => p.month),
+      ["2024-11", "2024-12", "2025-01", "2025-02", "2025-03", "2025-04"],
+    );
+    near(trend.find((p) => p.month === "2025-03")?.wonValue ?? -1, 777, "tendência, março");
+    near(trend.find((p) => p.month === "2025-04")?.wonValue ?? -1, 0, "tendência, abril");
+    const achieved = async (month: string) =>
+      (await getGoals(s.orgA, month)).find((g) => g.name === "Ana Teste")?.achieved ?? -1;
+    near(await achieved("2025-03"), 777, "meta de março");
+    near(await achieved("2025-04"), 0, "meta de abril");
+    assert.equal(currentMonth(at), "2025-03");
+    assert.equal(rangeStart("MONTH", at)?.toISOString(), "2025-03-01T03:00:00.000Z");
+    assert.equal(rangeStart("YEAR", new Date("2025-01-01T02:59:00Z"))?.toISOString(), "2024-01-01T03:00:00.000Z");
+  } finally {
+    await prisma.opportunity.deleteMany({ where: { id } });
+  }
 });
 
 async function seed() {

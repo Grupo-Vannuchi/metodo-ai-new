@@ -4,6 +4,7 @@ import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
 import { closedIn } from "@/lib/crm/closed-in";
 import { ALL_FUNNELS } from "@/lib/dashboard-funnel";
 import { rangeStart, type SalesPeriod } from "@/lib/queries/sales-report";
+import { brasiliaMonthStart } from "@/lib/obras/dates";
 
 export type StageInsight = {
   id: string;
@@ -53,11 +54,6 @@ export async function resolveDashboardFunnel(
   });
   const chosen = requested && requested !== ALL_FUNNELS ? pipelines.find((p) => p.id === requested) : undefined;
   return { pipelineId: chosen?.id ?? null, pipelines };
-}
-
-function startOfMonth(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1);
 }
 
 type Db = ReturnType<typeof tenantDb>;
@@ -150,7 +146,7 @@ export async function getDashboardInsights(
     db.company.count(),
     db.contact.count(),
     db.campaignRecipient.count({
-      where: { status: { in: ["SENT", "DELIVERED", "READ"] }, sentAt: { gte: startOfMonth() } },
+      where: { status: { in: ["SENT", "DELIVERED", "READ"] }, sentAt: { gte: brasiliaMonthStart() } },
     }),
   ]);
 
