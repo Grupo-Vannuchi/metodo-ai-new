@@ -1,16 +1,14 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
-import type { SalesPeriod } from "@/lib/queries/sales-report";
+import { rangeStart, type SalesPeriod } from "@/lib/queries/sales-report";
+import { closedDate, closedIn } from "@/lib/crm/closed-in";
 
-/** Inclusive lower bound for a period, or null for "all time". */
-function rangeStart(period: SalesPeriod): Date | null {
-  const now = new Date();
-  if (period === "30D") return new Date(now.getTime() - 30 * 86_400_000);
-  if (period === "MONTH") return new Date(now.getFullYear(), now.getMonth(), 1);
-  if (period === "YEAR") return new Date(now.getFullYear(), 0, 1);
-  return null;
-}
+/**
+ * The dashboard's funnel filter: a funnel already resolved in this company (resolveDashboardFunnel), or null for
+ * "Geral" (every funnel). Never a raw id from the URL or a cookie.
+ */
+const inFunnel = (pipelineId: string | null) => (pipelineId ? { pipelineId } : {});
 
 export type LeaderRow = {
   userId: string;
@@ -19,11 +17,12 @@ export type LeaderRow = {
   wonCount: number;
 };
 
-/** Won value per owner in the period — the sales leaderboard. Members with no
+/** Won value per owner in the period (closed in it) — the sales leaderboard. Members with no
  * won deals in the window are dropped; sorted by value desc. */
 export async function getSalesLeaderboard(
   organizationId: string,
   period: SalesPeriod,
+  pipelineId: string | null = null,
 ): Promise<LeaderRow[]> {
   const db = tenantDb(organizationId);
   const start = rangeStart(period);
@@ -31,7 +30,12 @@ export async function getSalesLeaderboard(
     listTeamMembers(organizationId),
     db.opportunity.groupBy({
       by: ["ownerId"],
-      where: { status: "WON", ownerId: { not: null }, ...(start ? { updatedAt: { gte: start } } : {}) },
+      where: {
+        status: "WON",
+        ownerId: { not: null },
+        ...(start ? closedIn({ gte: start }) : {}),
+        ...inFunnel(pipelineId),
+      },
       _sum: { value: true },
       _count: { _all: true },
     }),
@@ -52,18 +56,19 @@ export async function getSalesLeaderboard(
 
 export type TrendPoint = { month: string; wonValue: number; wonCount: number };
 
-/** Won value per month for the last `months` months (oldest first). Buckets in
+/** Won value per month (the month each deal closed) for the last `months` months (oldest first). Buckets in
  * JS so empty months still appear (a flat bar). */
 export async function getMonthlyTrend(
   organizationId: string,
   months = 6,
+  pipelineId: string | null = null,
 ): Promise<TrendPoint[]> {
   const db = tenantDb(organizationId);
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
   const opps = await db.opportunity.findMany({
-    where: { status: "WON", updatedAt: { gte: start } },
-    select: { value: true, updatedAt: true },
+    where: { status: "WON", ...closedIn({ gte: start }), ...inFunnel(pipelineId) },
+    select: { value: true, closedAt: true, updatedAt: true },
   });
 
   const buckets: TrendPoint[] = [];
@@ -73,7 +78,7 @@ export async function getMonthlyTrend(
   }
   const idx = new Map(buckets.map((b, i) => [b.month, i]));
   for (const o of opps) {
-    const d = new Date(o.updatedAt);
+    const d = new Date(closedDate(o));
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     const i = idx.get(key);
     if (i != null) {
@@ -103,11 +108,21 @@ export type TopProductRow = {
  * their proposal lines, and in how many proposals they appear. A catalog item groups by product (shown
  * with its catalog name); a free-text line groups by its name. Top `limit` by value.
  */
-export async function getTopProducts(organizationId: string, period: SalesPeriod, limit = 8): Promise<TopProductRow[]> {
+export async function getTopProducts(
+  organizationId: string,
+  period: SalesPeriod,
+  pipelineId: string | null = null,
+  limit = 8,
+): Promise<TopProductRow[]> {
   const db = tenantDb(organizationId);
   const start = rangeStart(period);
+  // With a funnel, only proposals of that funnel's opportunities (a proposal without one is "Geral" only).
+  const proposal = {
+    ...(start ? { createdAt: { gte: start } } : {}),
+    ...(pipelineId ? { opportunity: { is: { pipelineId } } } : {}),
+  };
   const items = await db.proposalItem.findMany({
-    where: start ? { proposal: { createdAt: { gte: start } } } : {},
+    where: Object.keys(proposal).length ? { proposal } : {},
     select: { proposalId: true, productServiceId: true, name: true, quantity: true, total: true },
     orderBy: { createdAt: "desc" },
     take: RANKING_SCAN,
@@ -162,11 +177,16 @@ export type TopLocationRow = {
  * their client company (Company.address). Those without a company or a city fall into one "no city" row.
  * Top `limit` by count, then value.
  */
-export async function getTopLocations(organizationId: string, period: SalesPeriod, limit = 8): Promise<TopLocationRow[]> {
+export async function getTopLocations(
+  organizationId: string,
+  period: SalesPeriod,
+  pipelineId: string | null = null,
+  limit = 8,
+): Promise<TopLocationRow[]> {
   const db = tenantDb(organizationId);
   const start = rangeStart(period);
   const opps = await db.opportunity.findMany({
-    where: start ? { createdAt: { gte: start } } : {},
+    where: { ...(start ? { createdAt: { gte: start } } : {}), ...inFunnel(pipelineId) },
     select: { value: true, company: { select: { address: true } } },
     orderBy: { createdAt: "desc" },
     take: RANKING_SCAN,

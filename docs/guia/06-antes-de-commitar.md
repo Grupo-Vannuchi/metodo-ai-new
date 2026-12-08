@@ -562,6 +562,26 @@ e sem o desempate. Cria duas empresas `STAGES-DB-A/B-<carimbo>` e as apaga com t
 matar o script no meio, apague à mão as organizações cujo `slug` começa com `stages-db-` (antes, os estágios e os funis
 delas). Roda só na sua máquina, não no CI. Rode sempre que mexer na ordem dos estágios ou dos funis.
 
+`npm run check:dashboard-funnel:db` testa no Postgres local o Painel por funil (`/app`, guia 03). O script
+[scripts/check-dashboard-funnel-db.ts](../../scripts/check-dashboard-funnel-db.ts) cobre:
+- os cartões de cada funil e o "Geral" como a soma, com a previsão pelo % de cada estágio, e as barras (em "Geral",
+  uma por funil);
+- a venda ganha no mês passado e editada hoje fica fora dos ganhos do período, do ranking e deste mês da tendência,
+  e a sem `closedAt` conta pelo `updatedAt`;
+- a pizza em "Geral" separa o "Novo" de dois funis ("Funil · Novo") e, com um funil, mostra só os estágios dele, cada
+  um com a cor da sua ordem; com mais de 7 fatias, ficam as 7 maiores e "Outros" com a soma;
+- o funil só é aceito entre os da empresa: id de outra empresa, "all" e lixo viram "Geral";
+- o relatório, os produtos e as cidades seguem o funil, e o relatório nunca filtra por um id que não achou;
+- as metas contam pelo `closedIn`, somando todos os funis;
+- todas as etapas com abertas em 0% marcam a previsão como "não configurada".
+
+Cada caso foi conferido com uma mutação que o quebra: os cartões sem o funil, a volta para o `updatedAt`, o resolve
+aceitando o id cru, a pizza juntando pelo nome, o relatório filtrando pelo id sem conferir, sem o "Outros", a previsão
+nunca "não configurada" e os produtos sem o funil. Cria duas empresas `DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários
+`dashboard-funnel-<carimbo>-*@example.test` e apaga tudo, mesmo quando falha; se você matar o script no meio, apague à
+mão as organizações cujo `slug` começa com `dashboard-funnel-` (antes, os dados delas) e esses usuários. Roda só na
+sua máquina, não no CI. Rode sempre que mexer no Painel, no `closedIn` ou no relatório de vendas.
+
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
 [src/lib/oauth/providers.ts](../../src/lib/oauth/providers.ts)). O script

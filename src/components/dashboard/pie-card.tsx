@@ -7,14 +7,32 @@ import { formatBRL } from "@/lib/money";
 import { PieChart } from "@/components/dashboard/pie-chart";
 import { useRealtime } from "@/components/app/realtime-provider";
 
-type RawSlice = { key: string; value: number };
+type RawSlice = { key: string; value: number; slot: number | null };
 type Loaded = { model: string; slices: RawSlice[] };
 
-const COLORS = ["#18375d", "#2ecc71", "#5b8fc7", "#f39c12", "#9b59b6", "#e74c3c", "#1abc9c", "#7f8c8d"];
+/**
+ * The chart's categorical palette, light and dark (validated: lightness band, chroma, CVD separation, contrast). The
+ * server gives each slice its slot (finalizePie): the color follows the entity, never its rank. Literal class names so
+ * Tailwind generates them. "Outros" (slot null) is gray.
+ */
+const SLOTS = [
+  { stroke: "stroke-[#257de0] dark:stroke-[#338ced]", dot: "bg-[#257de0] dark:bg-[#338ced]" },
+  { stroke: "stroke-[#f47230] dark:stroke-[#e76624]", dot: "bg-[#f47230] dark:bg-[#e76624]" },
+  { stroke: "stroke-[#00b894] dark:stroke-[#00a888]", dot: "bg-[#00b894] dark:bg-[#00a888]" },
+  { stroke: "stroke-[#f2a600] dark:stroke-[#d28e05]", dot: "bg-[#f2a600] dark:bg-[#d28e05]" },
+  { stroke: "stroke-[#ee7fac] dark:stroke-[#e24d8b]", dot: "bg-[#ee7fac] dark:bg-[#e24d8b]" },
+  { stroke: "stroke-[#008a17] dark:stroke-[#0aac23]", dot: "bg-[#008a17] dark:bg-[#0aac23]" },
+  { stroke: "stroke-[#6a4ce2] dark:stroke-[#9887ef]", dot: "bg-[#6a4ce2] dark:bg-[#9887ef]" },
+];
+const OTHER = { stroke: "stroke-[#9c9c9c] dark:stroke-[#666666]", dot: "bg-[#9c9c9c] dark:bg-[#666666]" };
 const SOURCE_KEY: Record<string, string> = { manual: "manual", "extractor:google": "prospecting", import: "import" };
 const CURRENCY_MODELS = new Set(["value_by_stage", "finance_by_type"]);
 
-export function PieCard({ models, defaultModel }: { models: string[]; defaultModel: string }) {
+const pieUrl = (model: string, funnel: string) =>
+  `/api/dashboard/pie?model=${encodeURIComponent(model)}&funnel=${encodeURIComponent(funnel)}`;
+
+/** `funnel` is the dashboard's funnel (an id or "all"), resolved again by the route among this company's funnels. */
+export function PieCard({ models, defaultModel, funnel }: { models: string[]; defaultModel: string; funnel: string }) {
   const t = useTranslations("app.dashboard.pie");
   const [model, setModel] = useState(defaultModel);
   // Keep the loaded slices tied to the model they came from, so labels are never
@@ -22,13 +40,13 @@ export function PieCard({ models, defaultModel }: { models: string[]; defaultMod
   const [loaded, setLoaded] = useState<Loaded>({ model: defaultModel, slices: [] });
   const [loading, setLoading] = useState(true);
 
-  // Reload when the selected model changes.
+  // Reload when the selected model or the dashboard's funnel changes.
   useEffect(() => {
     let active = true;
     void (async () => {
       if (active) setLoading(true);
       try {
-        const r = await fetch(`/api/dashboard/pie?model=${model}`, { cache: "no-store" });
+        const r = await fetch(pieUrl(model, funnel), { cache: "no-store" });
         if (active && r.ok) setLoaded({ model, slices: await r.json() });
       } catch {
         /* ignore */
@@ -39,15 +57,15 @@ export function PieCard({ models, defaultModel }: { models: string[]; defaultMod
     return () => {
       active = false;
     };
-  }, [model]);
+  }, [model, funnel]);
 
   // Keep the chart fresh as the underlying data changes (no loading flicker).
   const refetch = useCallback(() => {
-    fetch(`/api/dashboard/pie?model=${model}`, { cache: "no-store" })
+    fetch(pieUrl(model, funnel), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => d && setLoaded({ model, slices: d }))
       .catch(() => {});
-  }, [model]);
+  }, [model, funnel]);
   useRealtime("crm", refetch);
   useRealtime("tasks", refetch);
 
@@ -69,6 +87,7 @@ export function PieCard({ models, defaultModel }: { models: string[]; defaultMod
 
   function labelFor(key: string): string {
     if (key === "__none__") return t("none");
+    if (key === "__other__") return t("other");
     switch (activeModel) {
       case "opps_by_status":
         return tr(`status.${key}`, key);
@@ -85,7 +104,10 @@ export function PieCard({ models, defaultModel }: { models: string[]; defaultMod
     }
   }
 
-  const data = loaded.slices.map((s, i) => ({ label: labelFor(s.key), value: s.value, color: COLORS[i % COLORS.length] }));
+  const data = loaded.slices.map((s) => {
+    const c = s.slot === null ? OTHER : (SLOTS[s.slot] ?? OTHER);
+    return { label: labelFor(s.key), value: s.value, className: c.stroke, dot: c.dot };
+  });
   const total = data.reduce((a, d) => a + d.value, 0);
 
   return (
@@ -127,7 +149,7 @@ export function PieCard({ models, defaultModel }: { models: string[]; defaultMod
           <ul className="flex w-full flex-1 flex-col gap-2">
             {data.map((d, i) => (
               <li key={`${d.label}-${i}`} className="flex items-center gap-2 text-sm">
-                <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: d.color }} />
+                <span className={`size-2.5 shrink-0 rounded-full ${d.dot}`} />
                 <span className="min-w-0 flex-1 truncate">{d.label}</span>
                 <span className="shrink-0 tabular-nums font-medium">{fmt(d.value)}</span>
                 <span className="w-10 shrink-0 text-right text-xs tabular-nums text-muted-foreground">

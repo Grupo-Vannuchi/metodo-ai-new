@@ -1,4 +1,5 @@
-type Slice = { label: string; value: number; color: string };
+/** `className` paints the segment (a stroke-* class, light and dark). */
+type Slice = { label: string; value: number; className: string };
 
 /** Lightweight donut chart (pure SVG, no dependency). Segments via
  * stroke-dasharray on stacked circles. */
@@ -24,7 +25,7 @@ export function PieChart({ data, size = 168, thickness = 28 }: { data: Slice[]; 
               cy={cy}
               r={r}
               fill="none"
-              stroke={d.color}
+              className={d.className}
               strokeWidth={thickness}
               strokeDasharray={`${dash} ${C - dash}`}
               strokeDashoffset={-offset}
