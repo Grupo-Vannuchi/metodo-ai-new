@@ -11,8 +11,15 @@ como módulo pois não é para toda empresa a e específico de civil".
 
 **Nome:** o módulo é **Orçamentos**. O ERP de referência não é citado em código, i18n, commit ou PR.
 
-**Auditor:** cada seção passou por ele durante o desenho (metodo-ai-new-1f), e os achados dele já estão no texto. O
-parecer sobre esta spec vem depois do commit.
+**Parecer do auditor (08/12, sobre `15742ee`): APROVADA COM 5 AJUSTES, já incorporados.** Os ajustes:
+- o código do orçamento (§3);
+- o teto de linhas, decidido pelo Eduardo: 5.000 (§3);
+- a memória e o tempo de cada fatia (§2);
+- os elos sem FK com o CRM (§3 e §6);
+- a trava ao apagar o mês (§2).
+Também entraram os nits: o regime obrigatório em cada orçamento, o registro das duas FKs entre módulos no guia 03 e a
+numeração da proposta anotada para a fila (§9). Os pontos da §10 foram aceitos. Cada seção já tinha passado por ele
+durante o desenho.
 
 ## Como é hoje
 
@@ -122,6 +129,11 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
     - a obra nova recebe o preço de venda como valor do contrato ("Sim, preço de venda");
     - a proposta ganha a aba "Orçamento" só de leitura ("Aba só de leitura").
 13. **O item livre entra** ("Entra"). A Seção 6, os testes e as 5 partes também foram aprovados ("Está certo").
+14. **Sem regime padrão:** o regime vem da tabela escolhida em cada orçamento, porque quem orça na empresa piloto usa
+    os dois.
+15. **O teto de linhas por versão:** "deixa 5.000". O limite conta linhas (etapas, subetapas e serviços), não
+    caracteres, e vale para qualquer obra. O Eduardo perguntou se o limite podia variar pelo porte da obra. Não
+    entrou, porque um limite menor não deixa nada mais rápido.
 
 ## 1. O módulo e quem usa
 
@@ -163,6 +175,13 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
    limitado e a tela mostra o progresso: enviado → lendo → pronta/erro.
    - A fatia lê o arquivo do armazenamento privado (`readPrivateBytes`) e grava em lotes.
    - Como a leitura em partes não pula linhas, cada fatia relê até a aba e a linha de retomada.
+   - **Uma fatia por vez no servidor inteiro.** Cada fatia tem pico de ~300 MB dentro do mesmo processo Node que
+     atende todas as empresas.
+     - A fatia toma `pg_try_advisory_xact_lock(hashtext('sinapi_slice'))`.
+     - Quem não pega a trava responde "aguarde", e o cliente tenta de novo em alguns segundos.
+     - Assim, duas empresas importando juntas não dobram o pico.
+   - **Tempo por fatia:** a fatia para com folga antes do limite de request do Passenger e grava onde parou.
+   - O plano do 7b mede o RSS do processo durante a fatia.
 4. **A validação, na 1ª fatia.** O arquivo é recusado, com o motivo, se:
    - faltar uma das abas ISD, ICD, CSD, CCD ou Analítico;
    - o cabeçalho da linha 10 não for o esperado;
@@ -179,6 +198,9 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
    - Uma importação do mesmo mês em andamento é recusada, com aviso.
    - Num mês já importado, só se marcam os pares estado + regime que faltam. Os que já existem aparecem marcados e
      travados, e o cadastro e a receita do mês não são regravados (§10, item 1).
+     - Na 1ª fatia, o sistema confere se o arquivo é do mesmo mês e se o Analítico tem o mesmo número de composições
+       do que já está gravado.
+     - Se divergir (a Caixa republicou o mês), a importação é recusada com aviso.
    - Para substituir um par, apaga-se o antigo antes, e só sem orçamento usando.
 9. **O arquivo vem de fora.**
    - A fórmula é lida como texto e nunca avaliada.
@@ -202,26 +224,42 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
 ### Regras
 
 - A tabela é única por empresa + mês + UF + regime.
-- Ela só pode ser apagada se nenhuma versão de orçamento a usa (FK `Restrict`). Apagar a última tabela de um mês apaga
-  também o cadastro e a receita desse mês.
+- Ela só pode ser apagada se nenhuma versão de orçamento a usa (FK `Restrict`).
+- Apagar a última tabela de um mês apaga também o cadastro e a receita desse mês.
+  - A exclusão toma a **mesma trava** da importação (empresa + mês), na mesma transação.
+  - Sem isso, uma importação que completa um par do mês correria com a exclusão e ficaria com preços sem cadastro.
 - O ISE/CSE e os outros três arquivos ficam fora.
 
 ## 3. O orçamento
 
 ### Cabeçalho
 
+- **O código:** "0001/26", sequencial por empresa e ano de Brasília, com o padrão do código da compra (5b):
+  - o maior do ano de Brasília + 1 (`nextYearCode` e `brasiliaYear2`), nunca uma contagem;
+  - sob `pg_advisory_xact_lock(hashtext('budget_code:<org>'))`;
+  - `@@unique([organizationId, code])` como segunda rede, com nova tentativa no P2002, fora da transação.
 - **O título.**
 - **O cliente:**
   - com o CRM, a oportunidade, de onde vêm a empresa e o contato, ou a empresa e o contato direto;
   - sem o CRM, o nome do cliente em texto.
-- **A tabela do orçamento:** estado + mês + regime, escolhida entre as tabelas prontas da empresa. É obrigatória.
+- **Os elos com o CRM** (`opportunityId`, `companyId`, `contactId`) são ids entre módulos, sem FK, pela convenção.
+  Como a oportunidade, a empresa e o contato podem ser excluídos:
+  - a leitura mostra "oportunidade removida" (ou "empresa removida", "contato removido"), sem quebrar;
+  - "Gerar proposta" com o elo órfão gera a proposta sem o vínculo e avisa;
+  - "Criar obra a partir do orçamento" grava `null` no `opportunityId` órfão;
+  - há um caso no ponta a ponta.
+- **A tabela do orçamento:** estado + mês + regime, escolhida entre as tabelas prontas da empresa. É obrigatória, e
+  não há regime padrão: cada orçamento escolhe o seu.
 - **BDI % e Impostos %:** vêm do padrão da empresa e podem ser editados. Os limites são 0 ≤ BDI ≤ 100% e
   0 ≤ Impostos ≤ 50%, validados no zod e testados no check. Com Impostos em 100%, a conta dividiria por zero.
 
 ### Estrutura
 
 - **Os grupos** (etapas e subetapas) vão até 4 níveis, como o cronograma. Os serviços ficam nas pontas e podem chegar
-  ao nível 5. O teto é de 2.000 linhas por versão (§10, item 2).
+  ao nível 5.
+- **O teto é de 5.000 linhas por versão**, entre etapas, subetapas e serviços (`BUDGET_MAX_NODES`, decisão 15).
+  - O plano do 7c mede o cálculo e a tela com 5.000 linhas.
+  - Se a tela ficar lenta, ela abre com as etapas recolhidas.
 - **Cada serviço** é de um destes três tipos:
   - uma **composição** SINAPI;
   - um **insumo** SINAPI;
@@ -411,7 +449,8 @@ model SinapiTable { organizationId, month, uf, regime, importId, ready Boolean, 
                     noCostCount, createdById  @@unique([organizationId, month, uf, regime]) }
 model SinapiPrice { organizationId, tableId (Cascade), kind, code, value Decimal(14,2)?  @@unique([tableId, kind, code]) }
 
-model Budget { organizationId, code, title, opportunityId?, companyId?, contactId?, clientName?, createdById }
+model Budget { organizationId, code, title, opportunityId?, companyId?, contactId?, clientName?, createdById
+                @@unique([organizationId, code]) }
 model BudgetVersion { organizationId, budgetId, number, status (DRAFT|APPROVED), sinapiTableId (Restrict),
                       bdi Decimal(5,2), tax Decimal(5,2), totalCost, totalPrice, version Int, approvedById?, approvedAt?
                       @@unique([budgetId, number]) }
@@ -427,7 +466,16 @@ model BudgetSettings { organizationId @unique, bdi, tax, lastUfs String[], lastR
 
 - Toda tabela nova carrega `organizationId`, entra em `TENANT_MODELS` e é lida pelo `tenantDb` (guia 03). O
   `check:isolation` passa a cobri-las.
-- A trava da importação (`pg_advisory_xact_lock`) leva a empresa na chave.
+- **As travas:**
+  - a da importação e a de apagar o mês (`pg_advisory_xact_lock`) levam a empresa e o mês na chave;
+  - a do código do orçamento leva a empresa;
+  - a da fatia é global (`pg_try_advisory_xact_lock`), só para limitar a memória.
+- **As duas FKs entre módulos** (`Proposal.budgetVersionId` e `Obra.budgetVersionId`, com `Restrict`) são exceção à
+  convenção sem FK, como o `requestItemId` do 5b, e ficam registradas no guia 03 com o motivo:
+  - na proposta, a FK sustenta a trava;
+  - na obra, ela guarda o elo informativo, que não pode ficar órfão.
+- **Os elos com o CRM** do orçamento (`opportunityId`, `companyId`, `contactId`) seguem a convenção sem FK, com a
+  leitura tolerante ao órfão (§3).
 - **O volume:** SP com os dois regimes dá cerca de 15,7 mil itens, 31,5 mil preços e 57 mil linhas de receita por mês,
   por empresa. Apagar uma tabela que nenhum orçamento usa libera o espaço.
 - **A rota nova** (§2) segue o guia 05.
@@ -461,9 +509,14 @@ model BudgetSettings { organizationId @unique, bdi, tax, lastUfs String[], lastR
     - duas importações do mesmo mês: uma só;
     - um par já importado aparece travado;
     - apagar uma tabela em uso é recusado;
+  - apagar o mês enquanto uma importação completa um par dele espera a trava e não deixa preço sem cadastro;
+  - um arquivo do mesmo mês com outro número de composições (republicado) é recusado;
   - **orçamento:**
     - aprovar com "sem custo", com "não encontrado" ou com item livre de custo 0 é recusado;
     - na edição simultânea, quem salva com a versão velha recebe `conflict`;
+  - dois orçamentos criados ao mesmo tempo recebem códigos diferentes;
+  - com a oportunidade excluída, a tela mostra "oportunidade removida", e a proposta e a obra saem sem o vínculo;
+  - a versão com 5.000 linhas abre, e a de 5.001 é recusada;
   - **proposta:**
     - a soma fecha ao centavo nos três níveis;
     - salvar a proposta gerada não muda os itens, e o desconto é ignorado;
@@ -495,7 +548,7 @@ Cada um segue: plano → auditor → código → ponta a ponta + mutações → 
 - **7e — virar o previsto da obra** (§5.2): `Obra.budgetVersionId`, a criação da obra e o corte. Com migration.
 
 **A documentação vai no mesmo PR de cada parte:**
-- guia 03: as tabelas novas e a trava da importação;
+- guia 03: as tabelas novas, as travas e as duas FKs entre módulos, com o motivo;
 - guia 04:
   - o módulo, as telas e quem faz o quê;
   - a regra nova do cronograma;
@@ -518,12 +571,18 @@ Cada um segue: plano → auditor → código → ponta a ponta + mutações → 
   sai com Un., Qtd., Valor unit. e Total.
 - Trazer os orçamentos do sistema atual: fica para a migração de dados no fim de Obras, como combinado na etapa 1.
 - O preço na Loja: na saída da prévia.
+- **A numeração da proposta** (`PROP-0001/26`) tem o mesmo defeito antigo da compra antes do 5b: usa o ano UTC
+  (`getFullYear`) e não tem trava, então duas criações ao mesmo tempo podem pegar o mesmo número. A proposta gerada
+  usa essa numeração como está. O defeito fica anotado para a fila, fora deste escopo.
 
 ## 10. Para o auditor
 
+Os 6 pontos foram aceitos no parecer de 08/12. O 1 entrou com a conferência do mês republicado (§2), o 2 foi
+decidido pelo Eduardo, e o 6 virou a trava global e o tempo por fatia (§2).
+
 1. **Mês já importado:** proponho completar só os pares que faltam, reaproveitando o cadastro e a receita do mês, em
    vez de recusar qualquer segunda importação do mesmo mês. A recusa fica para a importação em andamento.
-2. **Teto de 2.000 linhas por versão**, entre grupos e serviços, para limitar o cálculo e a tela.
+2. **Teto de linhas por versão:** o Eduardo decidiu 5.000 (decisão 15).
 3. **Quem gera a proposta:** quem tem as telas `orcamentos` e `proposals`, e não só OWNER/ADMIN, porque é um ato
    comercial sobre uma versão já aprovada.
 4. **O custo da linha** é arredondado: round(qtd × custo unitário, 2). Assim, o custo do grupo é a soma de valores em
