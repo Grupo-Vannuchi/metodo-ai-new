@@ -2,10 +2,10 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
-import { STAGE_ORDER } from "@/lib/crm/stages";
 import { hasModule } from "@/config/modules";
 import { formatBRL } from "@/lib/money";
 import { listSupplyItems } from "@/lib/queries/supply-items";
+import { STAGE_ORDER } from "@/lib/crm/stages";
 
 /**
  * Everything a bot tool needs. Unlike the copilot's OrgContext, the WhatsApp
