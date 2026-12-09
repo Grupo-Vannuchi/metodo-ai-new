@@ -30,6 +30,7 @@
     "check:merge:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-merge-db.ts",
     "check:opp-code": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-opportunity-code.ts",
     "check:opp-code:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-opportunity-code-db.ts",
+    "check:proposal-code:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-proposal-code-db.ts",
     "check:oauth:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-oauth-db.ts",
     "check:limits:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-limits-db.ts",
     "check:stages:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-stages-db.ts",

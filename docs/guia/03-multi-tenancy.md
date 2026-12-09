@@ -279,13 +279,22 @@ Postgres faz o que se espera dele.
   rede.
 - O número da oportunidade (`opportunities.code`, "0007/26") é **por funil** e por ano de Brasília (pedido de
   08/12/2026; antes era um só por empresa, no ano do UTC): o maior do funil no ano + 1, tirado por
-  `takeOpportunityNumbers` ([src/lib/crm/opportunity-code.ts](../../src/lib/crm/opportunity-code.ts)) dentro da
+  `takeOpportunityNumbers` ([src/lib/crm/opportunity-code.ts](../../src/lib/crm/opportunity-code.ts), sobre o helper
+  comum `takeYearlyNumber` de [src/lib/crm/yearly-number.ts](../../src/lib/crm/yearly-number.ts)) dentro da
   transação que cria, depois da trava do funil (`opp_code:<org>:<funil>`). Todos os caminhos que criam usam esse
   helper: a "Nova oportunidade" e o Copiloto (os dois por `createOpportunityFor`), o "Enviar ao funil" (`sendContactsToFunnel`, que numera o lote
   `first + i` sob a mesma trava) e o robô do WhatsApp (`insertBotOpportunity`). **Sem índice único, de propósito:** o
   mesmo código existe em dois funis (a busca devolve os dois), e trocar de funil não renumera. O código vai junto, e o
   funil de destino segue do maior, contando o número que chegou: o destino estava em 0629, recebe a 0635, e a próxima
   dele é 0636. A cada ano, cada funil começa em 0001. Prova: `check:opp-code` e `check:opp-code:db` (guia 06).
+- O número da proposta (`proposals.code`, "PROP-0007/26") é por empresa e por ano de Brasília: o maior da empresa no ano
+  + 1, tirado por `takeProposalNumber` ([src/lib/crm/proposal-code.ts](../../src/lib/crm/proposal-code.ts), sobre o
+  mesmo `takeYearlyNumber`) dentro da transação que cria, depois da trava da empresa (`prop_code:<org>`). Os dois
+  caminhos de hoje (a "Nova proposta" e a "a partir de um modelo", em `actions/proposals.ts`) usam esse helper, e o
+  "Gerar proposta" do Orçamentos tem de usar também. **Com índice único**, ao contrário da oportunidade:
+  `@@unique([organizationId, seqYear, seqNumber])` (desde 09/12/2026), porque a proposta nunca muda de sequência. Um
+  caminho futuro que esqueça a trava recebe P2002 em vez de repetir número. As propostas antigas sem `seqYear` (NULL)
+  não entram na conta nem colidem. Prova: `check:proposal-code:db` (guia 06).
 - O histórico de preços ([src/lib/queries/purchase-prices.ts](../../src/lib/queries/purchase-prices.ts)) lê
   `purchaseOrderItem` pelo `tenantDb`, com o filtro montado em `priceLinesWhere`
   ([src/lib/supplies/price-history.ts](../../src/lib/supplies/price-history.ts)): a empresa vai na linha **e** no
