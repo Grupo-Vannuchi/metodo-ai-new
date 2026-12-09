@@ -3,7 +3,7 @@ import type { OpportunityStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
 import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
-import { periodStart } from "@/lib/obras/dates";
+import { periodStart, type ListPeriod } from "@/lib/obras/dates";
 
 export type BoardCard = {
   id: string;
@@ -45,7 +45,7 @@ async function defaultPipeline(organizationId: string) {
 // ── Board filters (status + period) ─────────────────────────────────────────
 /** "ACTIVE" = the default board (open + on-hold); the rest narrow to one status. */
 export type BoardStatusFilter = "ACTIVE" | "OPEN" | "ON_HOLD" | "WON" | "LOST" | "CANCELED" | "DECLINED";
-export type BoardPeriodFilter = "ALL" | "TODAY" | "7D" | "30D" | "MONTH" | "YEAR";
+export type BoardPeriodFilter = ListPeriod;
 
 export const BOARD_STATUS_FILTERS: BoardStatusFilter[] = ["ACTIVE", "OPEN", "ON_HOLD", "WON", "LOST", "CANCELED", "DECLINED"];
 export const BOARD_PERIOD_FILTERS: BoardPeriodFilter[] = ["ALL", "TODAY", "7D", "30D", "MONTH", "YEAR"];
@@ -72,7 +72,6 @@ function boardSearchWhere(search?: string) {
   const c = { contains: term, mode: "insensitive" as const };
   return { OR: [{ title: c }, { code: c }, { company: { name: c } }, { contact: { name: c } }] };
 }
-
 
 /** The full Kanban board: ordered stages, each with its ordered cards. When
  * `pipelineId` is given (and belongs to the org) that pipeline is shown;

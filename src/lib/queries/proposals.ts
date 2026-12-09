@@ -3,10 +3,10 @@ import type { ProposalStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseDocument } from "@/lib/queries/proposal-templates";
-import { periodStart } from "@/lib/obras/dates";
+import { periodStart, type ListPeriod } from "@/lib/obras/dates";
 
 export type ProposalStatusFilter = "ALL" | ProposalStatus;
-export type ProposalPeriodFilter = "ALL" | "TODAY" | "7D" | "30D" | "MONTH" | "YEAR";
+export type ProposalPeriodFilter = ListPeriod;
 
 export const PROPOSAL_STATUS_FILTERS: ProposalStatusFilter[] = [
   "ALL",
@@ -17,7 +17,6 @@ export const PROPOSAL_STATUS_FILTERS: ProposalStatusFilter[] = [
   "EXPIRED",
 ];
 export const PROPOSAL_PERIOD_FILTERS: ProposalPeriodFilter[] = ["ALL", "TODAY", "7D", "30D", "MONTH", "YEAR"];
-
 
 export type ProposalRow = {
   id: string;
