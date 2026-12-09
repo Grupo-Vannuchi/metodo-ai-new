@@ -194,7 +194,7 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 | `CRON_SECRET` | p/ cron | autentica os endpoints `/api/cron/*` |
 | `MCP_API_KEY` | não | chave do servidor MCP de leitura (`/api/mcp`); sem ela o endpoint responde 404 |
 | `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD`, `SEED_ORG_NAME` | não | usadas pelo seed |
-| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | recomendada, só produção | chave fixa das server actions (base64 de 32 bytes). Deixa o id de cada action igual entre builds feitos na mesma pasta; na Hostinger, que alterna duas pastas de build, **não** evita o erro da aba aberta durante o deploy. Lida pelo Next no **build**, não pelo `env.ts`. §8, "Server actions: a chave fixa" |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | recomendada, só produção | chave fixa das server actions (base64 de 32 bytes). Deixa o id de cada action igual entre builds feitos na mesma pasta; na Hostinger, que parece alternar duas pastas de build, **não** evita o erro da aba aberta durante o deploy. Lida pelo Next no **build**, não pelo `env.ts`. §8, "Server actions: a chave fixa" |
 
 A `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` é a exceção à primeira linha desta seção: quem a lê é o próprio Next, durante o
 `next build`, e não o código da app. Por isso ela não está no `env.ts`, não falta no boot e não vai para o `.env` local
@@ -332,25 +332,33 @@ do PR que as traz. O passo a passo está no [guia 07](docs/guia/07-como-trabalha
   `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: sem as **duas** URLs do Supabase, o
   comando vai, em silêncio, para o `.env` local, o banco do seu computador (aconteceu em 02/12 e em 09/12/2026, sem
   dano na produção). Use o bloco abaixo inteiro, num PowerShell aberto na pasta do projeto, trocando só o `<pasta>`
-  pelo nome da pasta da migration. Ele pede as duas URLs com asteriscos na tela, só segue se as duas forem do Supabase
-  (`*.supabase.com` ou `*.supabase.co`), roda o registro e apaga as variáveis no fim, mesmo se der erro. Cole cada URL
-  só quando a pergunta aparecer, e mande print **só** da última linha ("marked as applied"), nunca da tela com a URL.
-  O `prisma.cmd` passa pela política de execução do Windows, que bloqueia o `npx.ps1`:
+  pelo nome da pasta da migration. Ele pede as duas URLs com asteriscos na tela, só segue se as duas forem URLs válidas
+  do Supabase (`*.supabase.com` ou `*.supabase.co`), roda o registro e apaga as variáveis no fim, mesmo se der erro.
+  Cole cada URL só quando a pergunta aparecer, e mande print **só** da última linha ("marked as applied"), nunca da tela
+  com a URL. **Se a senha do banco tiver `#`, `/`, `?` ou `@`, a URL fica inválida e o bloco recusa:** gere no Supabase
+  uma senha só com letras e números (ou codifique esses caracteres na URL: `%23`, `%2F`, `%3F`, `%40`). O `prisma.cmd`
+  passa pela política de execução do Windows, que bloqueia o `npx.ps1`:
   ```powershell
   & {
+    $ErrorActionPreference = 'Stop'
     if (-not (Test-Path .\node_modules\.bin\prisma.cmd)) { throw "Abra o terminal na pasta do projeto." }
     $db = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (pooler) e aperte Enter" -AsSecureString)).Password
     $direct = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (conexão direta, porta 5432) e aperte Enter" -AsSecureString)).Password
     foreach ($u in @($db, $direct)) {
-      if (-not $u -or ([uri]$u).Host -notmatch '\.supabase\.(com|co)$') { throw "URL vazia ou fora do Supabase: nada foi feito." }
+      $p = $null
+      if (-not $u -or -not [uri]::TryCreate($u, [UriKind]::Absolute, [ref]$p) -or $p.Host -notmatch '\.supabase\.(com|co)$') {
+        throw "URL vazia, inválida ou fora do Supabase: nada foi feito."
+      }
     }
     $env:DATABASE_URL = $db; $env:DIRECT_URL = $direct
     try { .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta> }
     finally { Remove-Item Env:DATABASE_URL, Env:DIRECT_URL -ErrorAction SilentlyContinue }
   }
   ```
-  O `& { … }` faz o bloco parar inteiro no primeiro erro: colado linha a linha, como o de antes, a conferência só
-  imprimia o host e a linha seguinte rodava mesmo assim. Se a URL apareceu num print, troque a senha do banco.
+  O `& { … }` com `$ErrorActionPreference = 'Stop'` faz o bloco parar inteiro no primeiro erro: colado linha a linha,
+  como o de antes, a conferência só imprimia o host e a linha seguinte rodava mesmo assim; e um `[uri]` que estoura, sem
+  o `Stop`, mostrava a URL inteira na tela e seguia adiante (o `TryCreate` não estoura). Se a URL apareceu num print,
+  troque a senha do banco.
 - O `migrate resolve --applied` é **opcional**: só registra na `_prisma_migrations`, que a produção não usa (ela nunca
   roda `migrate deploy`).
 
@@ -847,7 +855,7 @@ passou de `60af3d27…` a `60af0d78…` sem o arquivo dela mudar.
 09/12/2026), os ids se revezaram entre dois valores a cada deploy (X, Y, X, Y no mesmo dia), o que indica duas pastas de
 build que se alternam. Por isso a chave **não** evita o erro da aba aberta durante o deploy: a rede continua sendo a tela
 de "Recarregar" (#349). A chave fica no hPanel: não faz mal, deixa cada pasta determinística e passa a valer sozinha se o
-caminho um dia ficar fixo (a pergunta foi levada ao suporte da Hostinger em 09/12/2026). Pelo código não há saída: o Next
+caminho um dia ficar fixo (a pergunta ao suporte da Hostinger está pendente, 09/12/2026). Pelo código não há saída: o Next
 16.4.6 não tem opção para tirar o caminho do id, e remendar o `node_modules` dentro do build da Hostinger seria frágil.
 
 **A variável** (configurada em 09/12/2026), por quem tem acesso ao hPanel:
@@ -855,9 +863,9 @@ caminho um dia ficar fixo (a pergunta foi levada ao suporte da Hostinger em 09/1
    o repositório, o `.env` local ou um print. Vazou, gere outra (abaixo).
 2. hPanel → o site → variáveis de ambiente do app Node.js → `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` = a chave.
 3. Ela vale a partir do **próximo build**, porque o Next a embute no build. Salvar uma variável no hPanel dispara um
-   rebuild sem merge (visto em 09/12/2026, na troca da senha do banco), e um rebuild disparado assim pode sair sem a chave,
-   ou com outra, e trocar os ids uma vez.
-4. Para ver os ids da página de login:
+   rebuild sem merge (visto em 09/12/2026).
+4. Para ver os ids da página de login. Com a chave, o id do `login` só pode ter **dois** valores entre deploys, um por
+   pasta de build. Um terceiro valor, sem mudança no login, indica que a chave mudou ou não chegou ao build:
    ```bash
    html=$(curl -s https://metodotia.com/login)
    for c in $(echo "$html" | grep -o -E '/_next/static/chunks/[^"]+\.js' | sort -u); do

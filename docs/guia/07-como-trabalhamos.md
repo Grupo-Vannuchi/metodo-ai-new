@@ -78,18 +78,26 @@ A Hostinger **não** aplica migration no deploy. Código novo com o banco antigo
    trocando só o `<pasta>` pelo nome da pasta da migration:
    - não edite mais nada; cole cada URL só quando a pergunta aparecer e aperte Enter;
    - na tela aparecem asteriscos (`-AsSecureString`), e o bloco só segue se as duas URLs forem do Supabase
-     (`*.supabase.com` ou `*.supabase.co`): vazia, `localhost` ou qualquer outra coisa param tudo antes do Prisma;
-   - o `& { … }` faz o bloco parar inteiro no primeiro erro (colado linha a linha, como o de antes, a conferência só
-     imprimia o host e a linha seguinte rodava mesmo assim), e o `finally` apaga as variáveis mesmo se o Prisma falhar;
+     (`*.supabase.com` ou `*.supabase.co`): vazia, inválida, `localhost` ou qualquer outra coisa param tudo antes do
+     Prisma, sem mostrar a URL;
+   - **se a senha do banco tiver `#`, `/`, `?` ou `@`, a URL fica inválida e o bloco recusa.** Gere no Supabase uma
+     senha só com letras e números (ou codifique esses caracteres na URL: `%23`, `%2F`, `%3F`, `%40`);
+   - o `& { … }` com `$ErrorActionPreference = 'Stop'` faz o bloco parar inteiro no primeiro erro (colado linha a linha,
+     como o de antes, a conferência só imprimia o host e a linha seguinte rodava mesmo assim; e um `[uri]` que estoura,
+     sem o `Stop`, mostrava a URL inteira e seguia adiante), e o `finally` apaga as variáveis mesmo se o Prisma falhar;
    - mande print **só** da última linha ("marked as applied"), nunca da tela com a URL. Se a URL apareceu num print,
      troque a senha do banco.
    ```powershell
    & {
+     $ErrorActionPreference = 'Stop'
      if (-not (Test-Path .\node_modules\.bin\prisma.cmd)) { throw "Abra o terminal na pasta do projeto." }
      $db = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (pooler) e aperte Enter" -AsSecureString)).Password
      $direct = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (conexão direta, porta 5432) e aperte Enter" -AsSecureString)).Password
      foreach ($u in @($db, $direct)) {
-       if (-not $u -or ([uri]$u).Host -notmatch '\.supabase\.(com|co)$') { throw "URL vazia ou fora do Supabase: nada foi feito." }
+       $p = $null
+       if (-not $u -or -not [uri]::TryCreate($u, [UriKind]::Absolute, [ref]$p) -or $p.Host -notmatch '\.supabase\.(com|co)$') {
+         throw "URL vazia, inválida ou fora do Supabase: nada foi feito."
+       }
      }
      $env:DATABASE_URL = $db; $env:DIRECT_URL = $direct
      try { .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta> }
@@ -197,7 +205,7 @@ checagem prova e o que fazer quando falha: [06-antes-de-commitar](06-antes-de-co
   ou gerenciador de senhas, nunca por e-mail ou WhatsApp.
 - **Mudou o formato do retorno de uma server action, mude também o nome ou os argumentos.** Com a
   chave fixa das actions no hPanel, o id da action se repete quando dois deploys seguidos caem na
-  mesma pasta de build (a Hostinger alterna duas). Aí a aba que ficou aberta chama a versão nova pelo
+  mesma pasta de build (o padrão da Hostinger indica duas). Aí a aba que ficou aberta chama a versão nova pelo
   mesmo id e pode se confundir em silêncio com uma resposta de formato novo. Nome ou argumentos
   novos mudam o id, e a aba antiga cai na tela de "Recarregar" (README §8, "Server actions: a chave
   fixa").
