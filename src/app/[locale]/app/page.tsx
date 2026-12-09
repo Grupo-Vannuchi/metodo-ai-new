@@ -255,23 +255,25 @@ export default async function DashboardPage({
               />
             </div>
           </div>
-          <ul className="flex flex-col gap-2">
+          {/* @container: each row lays out by this list's width, not the screen's (a half-width card on a large
+              screen is as narrow as a phone): one line from 28rem (@md, 448 px), with the bar on its own row below that. */}
+          <ul className="@container flex flex-col gap-2">
             {goalsWithTarget.slice(0, 5).map((g) => {
               const p = g.target > 0 ? Math.min(100, Math.round((g.achieved / g.target) * 100)) : 0;
               return (
                 <li
                   key={g.userId}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 sm:flex sm:gap-3"
+                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 @md:flex @md:gap-3"
                 >
-                  <span className="truncate text-sm sm:w-28 sm:shrink-0">{g.name}</span>
-                  {/* On a phone the bar takes its own row: the fixed columns leave it no width on one line. */}
-                  <div className="col-span-3 row-start-2 h-4 overflow-hidden rounded-md bg-muted sm:flex-1">
+                  <span className="truncate text-sm @md:w-28 @md:shrink-0">{g.name}</span>
+                  {/* In a narrow list the bar takes its own row: the fixed columns leave it no width on one line. */}
+                  <div className="col-span-3 row-start-2 h-4 overflow-hidden rounded-md bg-muted @md:flex-1">
                     <div
                       className={cn("h-full rounded-md transition-all", p >= 100 ? "bg-green-500/80" : "bg-brand/80")}
                       style={{ width: `${Math.max(4, p)}%` }}
                     />
                   </div>
-                  <span className="text-right text-xs tabular-nums text-muted-foreground sm:w-28 sm:shrink-0">
+                  <span className="text-right text-xs tabular-nums text-muted-foreground @md:w-28 @md:shrink-0">
                     {formatBRL(g.achieved)}
                   </span>
                   <span className="w-9 shrink-0 text-right text-xs font-medium tabular-nums">{p}%</span>
@@ -299,7 +301,7 @@ export default async function DashboardPage({
           <p className="py-6 text-center text-sm text-muted-foreground">{t("emptyFunnel")}</p>
         ) : (
           <>
-            <ul className="flex flex-col gap-1">
+            <ul className="@container flex flex-col gap-1">
               {bars.map((b) => (
                 <li key={b.id}>
                   {/* Each bar opens that stage's opportunities (or that funnel, in "Geral"). The value and the count
@@ -307,17 +309,17 @@ export default async function DashboardPage({
                   <Link
                     href={b.href}
                     title={b.title}
-                    className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 rounded-md px-1 py-1 transition-colors hover:bg-muted/60 sm:flex sm:gap-3"
+                    className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 rounded-md px-1 py-1 transition-colors hover:bg-muted/60 @md:flex @md:gap-3"
                   >
-                    <span className="truncate text-sm sm:w-32 sm:shrink-0">{b.name}</span>
-                    {/* On a phone the bar takes its own row: the fixed columns leave it no width on one line. */}
-                    <div className="col-span-3 row-start-2 h-4 overflow-hidden rounded-md bg-muted sm:flex-1">
+                    <span className="truncate text-sm @md:w-32 @md:shrink-0">{b.name}</span>
+                    {/* In a narrow list the bar takes its own row: the fixed columns leave it no width on one line. */}
+                    <div className="col-span-3 row-start-2 h-4 overflow-hidden rounded-md bg-muted @md:flex-1">
                       <div
                         className="h-full rounded-md bg-brand/80"
                         style={{ width: `${b.value > 0 ? Math.max(2, (b.value / maxBarValue) * 100) : 0}%` }}
                       />
                     </div>
-                    <span className="text-right text-sm font-medium tabular-nums sm:w-32 sm:shrink-0">{formatBRL(b.value)}</span>
+                    <span className="text-right text-sm font-medium tabular-nums @md:w-32 @md:shrink-0">{formatBRL(b.value)}</span>
                     <span className="w-10 shrink-0 text-right text-sm tabular-nums text-muted-foreground">{b.count}</span>
                   </Link>
                 </li>
@@ -379,18 +381,18 @@ export default async function DashboardPage({
             {topProducts.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">{t("topProductsEmpty")}</p>
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul className="@container flex flex-col gap-2">
                 {topProducts.map((p) => (
                   <li
                     key={p.key}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 sm:flex sm:gap-2"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 @md:flex @md:gap-2"
                   >
-                    <span className="truncate text-xs sm:w-32 sm:shrink-0" title={p.name}>{p.name}</span>
-                    {/* On a phone the bar takes its own row, like the funnel bars above. */}
-                    <div className="col-span-2 row-start-2 h-4 overflow-hidden rounded-md bg-muted sm:flex-1">
+                    <span className="truncate text-xs @md:w-32 @md:shrink-0" title={p.name}>{p.name}</span>
+                    {/* In a narrow list the bar takes its own row, like the funnel bars above. */}
+                    <div className="col-span-2 row-start-2 h-4 overflow-hidden rounded-md bg-muted @md:flex-1">
                       <div className="h-full rounded-md bg-brand/70" style={{ width: `${Math.max(6, (p.value / maxProduct) * 100)}%` }} />
                     </div>
-                    <span className="text-right text-xs tabular-nums text-muted-foreground sm:w-48 sm:shrink-0">
+                    <span className="text-right text-xs tabular-nums text-muted-foreground @md:w-48 @md:shrink-0">
                       <span className="font-medium text-foreground">{formatBRL(p.value)}</span>
                       {" · "}
                       {t("topProductsDetail", { qty: qtyFmt.format(p.quantity), count: p.proposals })}
@@ -405,22 +407,22 @@ export default async function DashboardPage({
             {topLocations.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">{t("topLocationsEmpty")}</p>
             ) : (
-              <ul className="flex flex-col gap-2">
+              <ul className="@container flex flex-col gap-2">
                 {topLocations.map((l) => (
                   <li
                     key={l.key}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 sm:flex sm:gap-2"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 @md:flex @md:gap-2"
                   >
                     <span
-                      className={cn("truncate text-xs sm:w-32 sm:shrink-0", !l.label && "italic text-muted-foreground")}
+                      className={cn("truncate text-xs @md:w-32 @md:shrink-0", !l.label && "italic text-muted-foreground")}
                       title={l.label ?? undefined}
                     >
                       {l.label ?? t("noCity")}
                     </span>
-                    <div className="col-span-2 row-start-2 h-4 overflow-hidden rounded-md bg-muted sm:flex-1">
+                    <div className="col-span-2 row-start-2 h-4 overflow-hidden rounded-md bg-muted @md:flex-1">
                       <div className="h-full rounded-md bg-sky-500/70" style={{ width: `${Math.max(6, (l.count / maxLocation) * 100)}%` }} />
                     </div>
-                    <span className="text-right text-xs tabular-nums text-muted-foreground sm:w-48 sm:shrink-0">
+                    <span className="text-right text-xs tabular-nums text-muted-foreground @md:w-48 @md:shrink-0">
                       <span className="font-medium text-foreground">{t("topLocationsCount", { count: l.count })}</span>
                       {" · "}
                       {formatBRL(l.value)}
@@ -443,19 +445,19 @@ export default async function DashboardPage({
           {leaderboard.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t("noSales")}</p>
           ) : (
-            <ul className="flex flex-col gap-2.5">
+            <ul className="@container flex flex-col gap-2.5">
               {leaderboard.slice(0, 6).map((r, i) => (
                 <li
                   key={r.userId}
-                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:flex sm:gap-3"
+                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @md:flex @md:gap-3"
                 >
                   <span className="w-5 shrink-0 text-center text-xs font-semibold text-muted-foreground">{i + 1}</span>
-                  <span className="truncate text-sm sm:w-28 sm:shrink-0">{r.name}</span>
-                  {/* On a phone the bar takes its own row, like the goals above. */}
-                  <div className="col-span-3 row-start-2 h-4 overflow-hidden rounded-md bg-muted sm:flex-1">
+                  <span className="truncate text-sm @md:w-28 @md:shrink-0">{r.name}</span>
+                  {/* In a narrow list the bar takes its own row, like the goals above. */}
+                  <div className="col-span-3 row-start-2 h-4 overflow-hidden rounded-md bg-muted @md:flex-1">
                     <div className="h-full rounded-md bg-brand/80 transition-all" style={{ width: `${Math.max(4, (r.wonValue / maxLeader) * 100)}%` }} />
                   </div>
-                  <span className="text-right text-xs font-medium tabular-nums sm:w-28 sm:shrink-0">{formatBRL(r.wonValue)}</span>
+                  <span className="text-right text-xs font-medium tabular-nums @md:w-28 @md:shrink-0">{formatBRL(r.wonValue)}</span>
                 </li>
               ))}
             </ul>
