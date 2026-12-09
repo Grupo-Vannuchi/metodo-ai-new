@@ -194,6 +194,11 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 | `CRON_SECRET` | p/ cron | autentica os endpoints `/api/cron/*` |
 | `MCP_API_KEY` | não | chave do servidor MCP de leitura (`/api/mcp`); sem ela o endpoint responde 404 |
 | `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD`, `SEED_ORG_NAME` | não | usadas pelo seed |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | recomendada, só produção | chave fixa das server actions (base64 de 32 bytes). Sem ela, cada deploy muda o id de todas as actions e toda aba aberta falha na primeira ação. Lida pelo Next no **build**, não pelo `env.ts`. §8, "Server actions: a chave fixa" |
+
+A `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` é a exceção à primeira linha desta seção: quem a lê é o próprio Next, durante o
+`next build`, e não o código da app. Por isso ela não está no `env.ts`, não falta no boot e não vai para o `.env` local
+(no desenvolvimento, o Next gera uma chave sozinho). E vale a partir do **próximo build**, não do reinício.
 
 > **Nunca commite segredos.** `.env` está no `.gitignore`.
 
@@ -800,6 +805,56 @@ O Redis só recebe um HMAC de cada e-mail ou id, com chave derivada do `SESSION_
    WhatsApp comum, 60/min no oficial e 100/min no e-mail, em `RATE` de `src/lib/dispatch.ts`). O ritmo normal
    de uma campanha de WhatsApp (1 mensagem a cada 30 a 60 s) já fica abaixo disso; quando o teto age, o lote
    espera a janela e continua, tanto na fila quanto no disparo direto.
+
+### Server actions: a chave fixa (aba aberta depois do deploy)
+
+**O problema, provado em 09/12/2026.** Cada server action tem um id, e a página que está aberta no navegador chama a
+action por ele. Na Hostinger, **todo deploy muda o id de todas as actions**, mesmo das que não mudaram: entre os builds
+do #351 e do #352, a action `login` da página `/login` passou de `60af3d27…` a `60af0d78…` sem o arquivo dela mudar.
+Toda aba que estava aberta falha na primeira ação depois de qualquer merge, e o usuário vê a tela "o sistema foi
+atualizado, recarregue" (o #349, `src/lib/stale-deploy.ts`).
+
+**Por quê.** O id é um hash do arquivo e do nome da action, salgado com a chave de criptografia das actions. Sem a
+variável `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, o Next sorteia uma chave e a guarda em `.next/cache/.rscinfo`. O build da
+Hostinger não guarda essa pasta de um deploy para o outro (ela publica só os arquivos dos traces, gotcha 4 abaixo), então
+a chave é nova a cada build. Mesmo com a pasta guardada, o Next trocaria a chave a cada 14 dias: sem a variável, os ids
+nunca ficam estáveis.
+
+**A correção é a variável fixa no hPanel**, uma vez, por quem tem acesso a ele:
+1. Gere a chave na sua máquina, no Git Bash: `openssl rand -base64 32`. Ela vai **só** para o hPanel: nunca para o chat,
+   o repositório, o `.env` local ou um print. Vazou, gere outra (abaixo).
+2. hPanel → o site → variáveis de ambiente → `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` = a chave.
+3. A variável vale a partir do **próximo build**, porque o Next a embute no build. Reiniciar o app não basta: é preciso um
+   deploy (um merge na `main` serve, se a variável já estiver salva antes dele).
+4. **Confira com dois deploys.** O primeiro depois de salvar troca os ids uma última vez (da chave sorteada para a fixa);
+   do primeiro para o segundo, eles têm de ficar iguais. Para ver os ids da página de login:
+   ```bash
+   html=$(curl -s https://metodotia.com/login)
+   for c in $(echo "$html" | grep -o -E '/_next/static/chunks/[^"]+\.js' | sort -u); do
+     curl -s "https://metodotia.com$c" | grep -o -E 'createServerReference\)\("[0-9a-f]{40,42}"[^)]{0,80}"[A-Za-z_$]+"\)'
+   done | sort -u
+   ```
+   Se os ids continuarem mudando, a variável não está chegando ao build da Hostinger: pare e veja com o suporte dela.
+   O problema não se resolve no código.
+
+**O que continua quebrando a aba antiga** (e cai na tela de "Recarregar", que fica como rede de segurança):
+- a action nova, renomeada, mudada de arquivo ou com argumentos diferentes (o primeiro byte do id registra os
+  argumentos, então mudar a assinatura também muda o id);
+- os arquivos de JavaScript que o deploy apagou (`ChunkLoadError`).
+
+**O custo do lado bom.** Com os ids estáveis, a aba antiga chama a versão **nova** de uma action que manteve nome e
+argumentos. Se o formato do que ela devolve mudou, a tela antiga pode se confundir em vez de pedir para recarregar. É o
+mesmo risco de qualquer API, e a regra é: **mudou o formato do retorno de uma action, mude também o nome ou os
+argumentos** (guia 07).
+
+**Trocar a chave** (se vazar): gere outra e salve no lugar. No deploy seguinte, todos os ids mudam uma vez, como era
+antes da variável. A chave também cifra os valores que uma action leva embutidos da página, então as páginas abertas
+antes da troca caem na tela de "Recarregar". Ninguém é deslogado: a sessão usa o `SESSION_SECRET`.
+
+**O `deploymentId` do Next foi estudado e descartado (09/12/2026).** Sem ele, o Next já recarrega a página inteira
+quando uma navegação de aba antiga encontra outro build (pelo id do build na resposta). Ele não resolve as duas falhas
+acima, porque o `?dpl=` dos arquivos não é usado para achar arquivo antigo e o servidor não confere o id na action. E
+exigiria um valor que fosse o mesmo no build e no `next start` e mudasse a cada deploy, que a Hostinger não oferece.
 
 ### Deploy — automático a cada push na `main`
 
