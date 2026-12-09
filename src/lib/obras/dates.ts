@@ -1,8 +1,9 @@
 /**
  * Calendar dates in Brasília (America/Sao_Paulo), shared by Obras, Suprimentos, the CRM (the opportunity code, the
- * Painel and the goals) and Financeiro (the DRE month check): the server runs in UTC, so after 21:00 in Brasília its
- * "today" is already tomorrow. A date-only column (`@db.Date`) holds UTC midnight of the Brasília day
- * (`new Date("AAAA-MM-DDT00:00:00Z")`) and is shown with timeZone "UTC", so it never moves a day.
+ * Painel and the goals), Financeiro (the DRE month check) and the monthly quotas (dispatches, prospecting, e-mail): the
+ * server runs in UTC, so after 21:00 in Brasília its "today" is already tomorrow. A date-only column (`@db.Date`) holds
+ * UTC midnight of the Brasília day (`new Date("AAAA-MM-DDT00:00:00Z")`) and is shown with timeZone "UTC", so it never
+ * moves a day.
  * Pure (no server-only): check:obras imports it.
  */
 export const OBRA_TZ = "America/Sao_Paulo";

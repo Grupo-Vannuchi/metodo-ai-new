@@ -20,6 +20,7 @@ import {
   lazyFolder,
   prospectingFolderName,
 } from "@/lib/crm/import-folders";
+import { brasiliaMonthStart } from "@/lib/obras/dates";
 
 export type ExtractionResult =
   | { ok: true; id: string }
@@ -36,11 +37,6 @@ export type ExtractionResult =
     };
 
 const DEFAULT_TARGET = 50;
-
-function startOfMonth(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1);
-}
 
 /** Start a prospecting run. Uses the platform Google Places key by default (or a
  * tenant's own BYO key) and respects the plan's monthly lead quota. */
@@ -73,7 +69,8 @@ export async function startExtraction(input: ExtractionInput): Promise<Extractio
       if (!conn) return { ok: false, error: "no_connection" };
     }
 
-    const monthStart = startOfMonth();
+    // The month is Brasília's: the quotas renew at 00:00 there, not at 21:00 (UTC midnight).
+    const monthStart = brasiliaMonthStart();
 
     // Global monthly limit on the number of searches (extraction runs).
     const searches = await countJobsSince(ctx.organizationId, monthStart);

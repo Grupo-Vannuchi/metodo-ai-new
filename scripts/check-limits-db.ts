@@ -11,7 +11,12 @@
  *   through, and that reaches no one);
  * - the sign-up brakes on the social sign-in (src/lib/signup-limits.ts through src/lib/oauth/session.ts):
  *   per IP and across the site, only when an account is created, never when signing in to an existing one;
- *   and the /login message for it (src/lib/oauth/shared.ts).
+ *   and the /login message for it (src/lib/oauth/shared.ts);
+ * - the monthly quotas turn at 00:00 in Brasília, not at 21:00 (UTC midnight): a dispatch, a search, a lead and a
+ *   platform e-mail 30 minutes before brasiliaMonthStart() don't count this month, 30 minutes after do (the usage
+ *   panel and the e-mail quota); and every quota gate, including the ones that need Evolution, Meta or Resend to run,
+ *   calls brasiliaMonthStart() and has no `new Date(y, m, 1)` start left. The script runs with TZ=UTC, like the
+ *   production server: on a machine in Brasília, a `new Date(y, m, 1)` start would be Brasília's and pass unnoticed.
  *
  * The limiters run against a fake Upstash REST server on 127.0.0.1 started here (the same protocol as
  * scripts/check-ratelimit.ts), and RESEND_API_KEY is emptied before the app modules load, so nothing is
@@ -26,11 +31,27 @@
  * Exits non-zero on the first failure.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { assertLocalDatabase } from "./lib/local-db";
+
+// The server's clock (production runs in UTC): the monthly-quota case below would pass in Brasília by accident.
+process.env.TZ = "UTC";
+
+/** Every gate of a monthly quota. The database case reaches two of them; the rest need a provider to run. */
+const QUOTA_FILES = [
+  "src/lib/dispatch.ts",
+  "src/lib/whatsapp-cloud/campaign.ts",
+  "src/lib/queries/usage.ts",
+  "src/app/actions/extractions.ts",
+  "src/lib/queries/email-broadcasts.ts",
+  "src/lib/email-broadcast/dispatch.ts",
+];
+/** A month start in the server's time zone, the way the quotas used to count. */
+const LOCAL_MONTH_START = /getFullYear\(\)\s*,[^,;]*getMonth\(\)\s*,\s*1\s*\)/;
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:limits:db", connectionString);
@@ -124,6 +145,9 @@ async function main() {
   const { parseOAuthError } = await import("../src/lib/oauth/shared");
   const { LIMITS } = await import("../src/config/limits");
   const { encryptCredentials } = await import("../src/lib/integrations/crypto");
+  const { getUsageSummary } = await import("../src/lib/queries/usage");
+  const { countEmailsSentThisMonth } = await import("../src/lib/queries/email-broadcasts");
+  const { brasiliaMonthStart } = await import("../src/lib/obras/dates");
 
   const originalWarn = console.warn;
   console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(" "));
@@ -283,6 +307,44 @@ async function main() {
       assert.equal(parseOAuthError("microsoft")?.key, "oauth");
     });
 
+    // ---------------------------------------------------------------- monthly quotas turn at midnight in Brasília
+    await check("every monthly-quota gate counts from brasiliaMonthStart()", () => {
+      for (const file of QUOTA_FILES) {
+        const src = readFileSync(file, "utf8");
+        assert.ok(src.includes("brasiliaMonthStart("), `${file} calls brasiliaMonthStart()`);
+        assert.ok(!LOCAL_MONTH_START.test(src), `${file} still has a new Date(y, m, 1) month start`);
+      }
+    });
+    await check("the monthly quotas turn at 00:00 in Brasília, not at 21:00 (UTC midnight)", async () => {
+      const owner = await prisma.user.create({ data: { name: "Dono cota", email: mail("owner-quota") } });
+      made.users.push(owner.id);
+      const org = await newOrg("quota");
+      await prisma.membership.create({ data: { organizationId: org, userId: owner.id, role: "OWNER" } });
+      const start = brasiliaMonthStart();
+      // 30 minutes before: last month in Brasília, but already this month in UTC. 30 minutes after: this month in both.
+      const moments = [new Date(start.getTime() - 30 * 60_000), new Date(start.getTime() + 30 * 60_000)];
+      const campaign = await prisma.campaign.create({ data: { organizationId: org, name: "Cota", channel: "EMAIL", createdById: owner.id } });
+      const broadcast = await prisma.emailBroadcast.create({
+        data: { organizationId: org, subject: "Cota", html: "<p>Cota</p>", createdById: owner.id },
+      });
+      for (const [i, at] of moments.entries()) {
+        const contact = await prisma.contact.create({ data: { organizationId: org, name: `Cota ${i}` } });
+        await prisma.campaignRecipient.create({
+          data: { organizationId: org, campaignId: campaign.id, contactId: contact.id, status: "SENT", sentAt: at },
+        });
+        const job = await prisma.extractionJob.create({ data: { organizationId: org, createdById: owner.id, createdAt: at } });
+        await prisma.extractedLead.create({ data: { organizationId: org, jobId: job.id, createdAt: at } });
+        await prisma.emailBroadcastRecipient.create({
+          data: { organizationId: org, broadcastId: broadcast.id, email: `cota-${i}@example.com`, batchNo: 0, sentAt: at },
+        });
+      }
+      const usage = await getUsageSummary(org);
+      assert.equal(usage.dispatch.used, 1, "campaign dispatches this month");
+      assert.equal(usage.prospecting.used, 1, "prospecting leads this month");
+      assert.equal(usage.searches.used, 1, "prospecting searches this month");
+      assert.equal(await countEmailsSentThisMonth(org), 1, "platform e-mails this month");
+    });
+
     console.log(`\n✅ Limits (database): ${passed} checks passed.`);
   } finally {
     console.warn = originalWarn;
@@ -304,6 +366,10 @@ async function cleanup() {
   ];
   const o = { organizationId: { in: orgIds } };
   await prisma.opportunity.deleteMany({ where: o });
+  // Recipients and leads go with their campaign, e-mail and search (onDelete: Cascade).
+  await prisma.campaign.deleteMany({ where: o });
+  await prisma.emailBroadcast.deleteMany({ where: o });
+  await prisma.extractionJob.deleteMany({ where: o });
   await prisma.messageTemplate.deleteMany({ where: o });
   await prisma.integrationConnection.deleteMany({ where: o });
   await prisma.stage.deleteMany({ where: o });

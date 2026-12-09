@@ -1,6 +1,7 @@
 import "server-only";
 import type { EmailRecipientStatus } from "@prisma/client";
 import { tenantDb } from "@/lib/tenant-db";
+import { brasiliaMonthStart } from "@/lib/obras/dates";
 import { LIMITS } from "@/config/limits";
 import { contactFolderEmailCounts } from "@/lib/queries/contact-folders";
 import { listSenderDomains } from "@/lib/queries/email-sender-domains";
@@ -15,14 +16,10 @@ const HAS_EMAIL = { contains: "@" } as const;
 /** A SENDING broadcast with no heartbeat for this long gets the "Resume" button. */
 const STALE_MS = 2 * 60 * 1000;
 
-export function monthStart(now = new Date()): Date {
-  return new Date(now.getFullYear(), now.getMonth(), 1);
-}
-
-/** Addresses accepted by Resend this month (platform channel only; Campaigns has its own quota). */
+/** Addresses accepted by Resend this Brasília month (platform channel only; Campaigns has its own quota). */
 export function countEmailsSentThisMonth(organizationId: string): Promise<number> {
   return tenantDb(organizationId).emailBroadcastRecipient.count({
-    where: { sentAt: { gte: monthStart() }, broadcast: { channel: "PLATFORM" } },
+    where: { sentAt: { gte: brasiliaMonthStart() }, broadcast: { channel: "PLATFORM" } },
   });
 }
 
