@@ -22,10 +22,19 @@ export function DateRangePicker({
   from,
   to,
   onApply,
+  presets = true,
+  emptyLabel,
+  clearLabel,
 }: {
   from: string;
   to: string;
   onApply: (from: string | null, to: string | null) => void;
+  /** The quick presets under the calendar. The dashboard hides them: its own buttons are the presets. */
+  presets?: boolean;
+  /** The button's text with no range picked (default: the board's "Período"). */
+  emptyLabel?: string;
+  /** The clear button's name for screen readers (default: the board's "Todo período", where clearing shows all). */
+  clearLabel?: string;
 }) {
   const t = useTranslations("crm.board");
   const locale = useLocale();
@@ -53,7 +62,7 @@ export function DateRangePicker({
   }
 
   const fmt = (s: string) => parse(s).toLocaleDateString(intlLocale, { day: "2-digit", month: "2-digit" });
-  const label = from && to ? `${fmt(from)} – ${fmt(to)}` : from ? `${fmt(from)} –` : t("periodLabel");
+  const label = from && to ? `${fmt(from)} – ${fmt(to)}` : from ? `${fmt(from)} –` : (emptyLabel ?? t("periodLabel"));
 
   const y = view.getFullYear();
   const m = view.getMonth();
@@ -139,7 +148,7 @@ export function DateRangePicker({
           <button
             type="button"
             onClick={() => onApply(null, null)}
-            aria-label={t("filters.period.ALL")}
+            aria-label={clearLabel ?? t("filters.period.ALL")}
             className="ml-1 inline-flex items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:size-11"
           >
             <X className="size-4" />
@@ -187,6 +196,7 @@ export function DateRangePicker({
                 ),
               )}
             </div>
+            {presets ? (
             <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-border pt-2">
               {(["TODAY", "7D", "30D", "MONTH"] as const).map((k) => (
                 <button
@@ -206,6 +216,7 @@ export function DateRangePicker({
                 {t("filters.period.ALL")}
               </button>
             </div>
+            ) : null}
           </div>
         </>
       ) : null}

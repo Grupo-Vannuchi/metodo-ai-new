@@ -11,11 +11,12 @@ npm run typecheck && npm run lint && npm run build && npm run check:isolation &&
 
 São as mesmas cinco checagens que o CI roda em todo push/PR para `dev` e `main`, mas **em outra
 ordem** e com passos a mais no meio — ver [.github/workflows/ci.yml](../../.github/workflows/ci.yml):
-`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `check:obras` → `check:obras-geo` →
+`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `check:obras` → `check:painel` → `check:obras-geo` →
 `check:ratelimit` → `prisma migrate deploy` → `build` → `check:isolation`. O `check:devguard` (a trava de
 desenvolvimento do WhatsApp), o `check:page-guards` (a guarda de tela em cada página) e, desde o PR 3c de Obras
-(dezembro de 2026), o `check:obras`, o `check:obras-geo` e o `check:ratelimit`, ver abaixo, rodam só no CI: não entram
-nas cinco do commit, mas um PR que os quebre não fica verde. Os três últimos entraram porque rodam sem banco, sem rede
+(dezembro de 2026), o `check:obras`, o `check:obras-geo` e o `check:ratelimit`, e desde o PR 1 do Painel o
+`check:painel`, ver abaixo, rodam só no CI: não entram nas cinco do commit, mas um PR que os quebre não fica verde.
+Os quatro últimos entraram porque rodam sem banco, sem rede
 de fora e sem segredo (provado com o ambiente vazio e toda conexão que não fosse para 127.0.0.1 recusada). Rodar
 local antes de commitar não é redundância: é descobrir a falha em segundos, na sua máquina, em vez
 de minutos depois, na fila do CI.
@@ -595,17 +596,36 @@ delas). Roda só na sua máquina, não no CI. Rode sempre que mexer na ordem dos
 - as metas contam pelo `closedIn`, somando todos os funis;
 - todas as etapas com abertas em 0% marcam a previsão como "não configurada";
 - o mês é o de Brasília: uma venda às 23:30 do último dia (já o mês seguinte em UTC) conta no mês dela na tendência,
-  nas metas e no período ("Este mês" e "Este ano").
+  nas metas e no período ("Este mês" e "Este ano");
+- um período personalizado conta o dia "até" inteiro, em Brasília: 23:30 entra e 00:00 do dia seguinte fica fora, nos
+  cartões, no relatório, no ranking, nos "mais orçados" e nas cidades.
 
 O script roda com `TZ=UTC`, como o servidor de produção: numa máquina no horário de Brasília, um `new Date(ano, mês, 1)`
 no lugar do mês de Brasília passaria despercebido. Cada caso foi conferido com uma mutação que o quebra: os cartões sem
 o funil, a volta para o `updatedAt`, o resolve aceitando o id cru, a pizza juntando pelo nome, o relatório filtrando
 pelo id sem conferir, sem o "Outros", a previsão nunca "não configurada", os produtos sem o funil e, no mês, as metas, a
-tendência, o "Este mês", o "Este ano" e o mês atual de volta ao fuso do servidor. Cria duas empresas
+tendência, o "Este mês", o "Este ano" e o mês atual de volta ao fuso do servidor; no período personalizado, o fim do
+dia sem o dia "até" inteiro e o `lt` ignorado nos ganhos (`closedInPeriod`), nos "mais orçados" e nas cidades. Cria
+duas empresas
 `DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários `dashboard-funnel-<carimbo>-*@example.test` e apaga tudo, mesmo
 quando falha; se você matar o script no meio, apague à mão as organizações cujo `slug` começa com `dashboard-funnel-`
 (antes, os dados delas) e esses usuários. Roda só na sua máquina, não no CI. Rode sempre que mexer no Painel, no
 `closedIn` ou no relatório de vendas.
+
+`npm run check:painel` testa sem banco as partes puras do pacote do Painel
+([scripts/check-painel.ts](../../scripts/check-painel.ts)):
+- o fim do dia de Brasília (`brasiliaDayEnd`, 00:00 do dia seguinte, exclusivo);
+- o intervalo de/até (`brasiliaDayInterval`), que é nulo se faltar um lado, se a data não existir ou se `from > to`;
+- a saída do `brasiliaDayRange`, a mesma de antes;
+- os botões fixos;
+- a precedência da URL: `from/to` vencem o `period`, e um par inválido cai no padrão da tela, nunca no `period`;
+- de quem é o Valor da oportunidade (`valueFromProduct`): vazio é preenchido; o preenchido pelo produto troca ou limpa;
+  o digitado nunca muda; um valor salvo maior que 0 é da pessoa.
+
+Roda com `TZ=UTC` e também no CI. Cada caso foi conferido com uma mutação que o quebra: o intervalo sem o `from > to`,
+o fim do dia sem as 24 horas, o `brasiliaDayRange` sem o − 1 ms, o `period` vencendo o `from/to`, o par inválido
+caindo no `period`, o Valor do produto que não troca de preço e o digitado sem proteção. Rode sempre que mexer em
+`dates.ts`, no período do Painel ou no Valor dos formulários da oportunidade.
 
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
 ([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já
@@ -873,7 +893,7 @@ checagens localmente antes, em vez de descobrir no PR.
 GitHub — push direto é rejeitado, e a única forma de levar código até lá é por Pull Request.
 Conferido na configuração real do repositório: a proteção exige que o check `validate` do CI
 ([.github/workflows/ci.yml](../../.github/workflows/ci.yml) — as mesmas cinco checagens deste
-guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
+guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:painel`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
 merge, bloqueia force-push e deleção da branch, e vale até para admin (`enforce_admins`). Ela
 **não** exige aprovação humana configurada — o gate é o CI, não um revisor. Isso não dispensa pedir
 revisão quando fizer sentido; só significa que o GitHub não vai impedir o merge por falta dela.
@@ -891,7 +911,7 @@ O runbook completo — o que o pipeline faz, o procedimento de migração e o hi
 ## Resumo
 
 - Os cinco comandos rodam no CI, na mesma composição mas em ordem diferente e com `check:devguard`,
-  `check:page-guards`, `check:obras`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
+  `check:page-guards`, `check:obras`, `check:painel`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
   local antes só adianta o feedback.
 - `typecheck`/`build` pegam erro de tipo e de compilação de verdade; `.next/` velho engana o
   `typecheck` — reinicie o dev server se a linha apontada não existir no seu editor.

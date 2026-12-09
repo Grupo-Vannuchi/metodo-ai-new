@@ -117,6 +117,24 @@ export function brasiliaDayStart(day: string): Date {
 }
 
 /**
+ * The instant Brasília day "AAAA-MM-DD" ends, exclusive: 00:00 in Brasília of the next day. The one definition of a
+ * day's end: brasiliaDayInterval uses it as `lt`, and brasiliaDayRange as `lte` (minus 1 ms).
+ */
+export function brasiliaDayEnd(day: string): Date {
+  return new Date(brasiliaDayStart(day).getTime() + DAY_MS);
+}
+
+/**
+ * Brasília days "AAAA-MM-DD" as an instant interval `{ gte, lt }`, for a timestamp column: from 00:00 of `from` to
+ * 00:00 of the day after `to` (exclusive), so the whole `to` day counts. Null unless both sides are real days
+ * ("2026-02-31" is not) and from <= to: the caller falls back to its default, an edited URL never throws.
+ */
+export function brasiliaDayInterval(from?: string | null, to?: string | null): { gte: Date; lt: Date } | null {
+  if (!from || !to || !isDay(from) || !isDay(to) || from > to) return null;
+  return { gte: brasiliaDayStart(from), lt: brasiliaDayEnd(to) };
+}
+
+/**
  * Month "AAAA-MM" of a date-only value (UTC midnight of the day, like `dayToDate`, and like the Financeiro stores
  * `dueDate`): from day 1 (inclusive) to day 1 of the next month (exclusive). Never depends on the machine's time zone.
  */
@@ -127,12 +145,13 @@ export function monthDayBounds(month: string): { start: Date; end: Date } {
 
 /**
  * A range of Brasília days "AAAA-MM-DD" as instants, for a timestamp column such as `createdAt`: from 00:00 of `from` to
- * the last millisecond of `to`. A side that isn't a real day is left open (an edited URL never throws).
+ * the last millisecond of `to`. A side that isn't a real day is left open (an edited URL never throws). One side may be
+ * open (the board's filter); for a closed interval `{ gte, lt }` use brasiliaDayInterval.
  */
 export function brasiliaDayRange(from?: string | null, to?: string | null): { gte?: Date; lte?: Date } {
   const range: { gte?: Date; lte?: Date } = {};
   if (from && isDay(from)) range.gte = brasiliaDayStart(from);
-  if (to && isDay(to)) range.lte = new Date(brasiliaDayStart(to).getTime() + DAY_MS - 1);
+  if (to && isDay(to)) range.lte = new Date(brasiliaDayEnd(to).getTime() - 1);
   return range;
 }
 

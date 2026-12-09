@@ -8,7 +8,8 @@ import { listAccountCompanies } from "@/lib/queries/accounts";
 import { orgModuleIds } from "@/lib/queries/modules";
 import { formatBRL } from "@/lib/money";
 import { globalSearch } from "@/lib/queries/search";
-import { getSalesReport, type SalesPeriod } from "@/lib/queries/sales-report";
+import { getSalesReport } from "@/lib/queries/sales-report";
+import { isDashboardPreset, presetRange, type DashboardPreset } from "@/lib/dashboard-range";
 import { getOpportunity } from "@/lib/queries/crm";
 import { listPipelinesWithStages } from "@/lib/queries/pipelines";
 import { memberRoster } from "@/lib/queries/organizations";
@@ -194,8 +195,8 @@ for (const tool of assistantTools) {
 
 const ROLE_LABEL: Record<string, string> = { OWNER: "dono", ADMIN: "administrador", MEMBER: "membro" };
 
-function asPeriod(v: unknown): SalesPeriod {
-  return v === "30D" || v === "YEAR" || v === "ALL" ? v : "MONTH";
+function asPeriod(v: unknown): DashboardPreset {
+  return isDashboardPreset(v) ? v : "MONTH";
 }
 function asTaskScope(v: unknown): TaskScope {
   return v === "today" || v === "overdue" || v === "upcoming" || v === "done" || v === "all"
@@ -286,7 +287,7 @@ export async function runAssistantTool(
     if (name === "get_pipeline_summary") {
       if (!canAccessScreen(ctx, "crm") || !hasModule(ctx.modules, "crm")) return "Você não tem acesso ao CRM.";
       const period = asPeriod(input.period);
-      const r = await getSalesReport(ctx.organizationId, period);
+      const r = await getSalesReport(ctx.organizationId, presetRange(period));
       return JSON.stringify({
         periodo: period,
         ganhos: r.won,

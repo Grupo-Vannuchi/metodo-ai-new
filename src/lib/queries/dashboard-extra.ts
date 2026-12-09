@@ -1,8 +1,8 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
-import { rangeStart, type SalesPeriod } from "@/lib/queries/sales-report";
-import { closedDate, closedIn } from "@/lib/crm/closed-in";
+import { instantFilter, type PeriodRange } from "@/lib/dashboard-range";
+import { closedDate, closedIn, closedInPeriod } from "@/lib/crm/closed-in";
 import { brasiliaMonth, monthStartInstant, shiftMonth } from "@/lib/obras/dates";
 
 /**
@@ -22,11 +22,10 @@ export type LeaderRow = {
  * won deals in the window are dropped; sorted by value desc. */
 export async function getSalesLeaderboard(
   organizationId: string,
-  period: SalesPeriod,
+  range: PeriodRange,
   pipelineId: string | null = null,
 ): Promise<LeaderRow[]> {
   const db = tenantDb(organizationId);
-  const start = rangeStart(period);
   const [members, won] = await Promise.all([
     listTeamMembers(organizationId),
     db.opportunity.groupBy({
@@ -34,7 +33,7 @@ export async function getSalesLeaderboard(
       where: {
         status: "WON",
         ownerId: { not: null },
-        ...(start ? closedIn({ gte: start }) : {}),
+        ...closedInPeriod(range),
         ...inFunnel(pipelineId),
       },
       _sum: { value: true },
@@ -109,15 +108,15 @@ export type TopProductRow = {
  */
 export async function getTopProducts(
   organizationId: string,
-  period: SalesPeriod,
+  range: PeriodRange,
   pipelineId: string | null = null,
   limit = 8,
 ): Promise<TopProductRow[]> {
   const db = tenantDb(organizationId);
-  const start = rangeStart(period);
+  const created = instantFilter(range);
   // With a funnel, only proposals of that funnel's opportunities (a proposal without one is "Geral" only).
   const proposal = {
-    ...(start ? { createdAt: { gte: start } } : {}),
+    ...(created ? { createdAt: created } : {}),
     ...(pipelineId ? { opportunity: { is: { pipelineId } } } : {}),
   };
   const items = await db.proposalItem.findMany({
@@ -178,14 +177,14 @@ export type TopLocationRow = {
  */
 export async function getTopLocations(
   organizationId: string,
-  period: SalesPeriod,
+  range: PeriodRange,
   pipelineId: string | null = null,
   limit = 8,
 ): Promise<TopLocationRow[]> {
   const db = tenantDb(organizationId);
-  const start = rangeStart(period);
+  const created = instantFilter(range);
   const opps = await db.opportunity.findMany({
-    where: { ...(start ? { createdAt: { gte: start } } : {}), ...inFunnel(pipelineId) },
+    where: { ...(created ? { createdAt: created } : {}), ...inFunnel(pipelineId) },
     select: { value: true, company: { select: { address: true } } },
     orderBy: { createdAt: "desc" },
     take: RANKING_SCAN,

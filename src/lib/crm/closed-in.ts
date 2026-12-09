@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { instantFilter, type PeriodRange } from "@/lib/dashboard-range";
 
 /**
  * "Closed in the period" for won, lost, canceled and declined deals: by `closedAt`, which the status change writes
@@ -9,6 +10,12 @@ import type { Prisma } from "@prisma/client";
  */
 export function closedIn(range: { gte?: Date; lt?: Date }): Prisma.OpportunityWhereInput {
   return { OR: [{ closedAt: range }, { closedAt: null, updatedAt: range }] };
+}
+
+/** closedIn for a dashboard interval (gte inclusive, lt exclusive), or no filter when both sides are open ("Tudo"). */
+export function closedInPeriod(range: PeriodRange): Prisma.OpportunityWhereInput {
+  const r = instantFilter(range);
+  return r ? closedIn(r) : {};
 }
 
 /** The day a closed deal counts at, by the same rule as closedIn. */
