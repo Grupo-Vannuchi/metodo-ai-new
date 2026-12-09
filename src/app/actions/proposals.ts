@@ -10,6 +10,7 @@ import { deleteMedia } from "@/lib/storage/blob";
 import { getProposalTemplate } from "@/lib/queries/proposal-templates";
 import { proposalPrefillFromOpportunity } from "@/lib/queries/proposals";
 import { runAutomations } from "@/lib/automation/engine";
+import { takeProposalNumber } from "@/lib/crm/proposal-code";
 import {
   proposalSchema,
   updateProposalSchema,
@@ -94,23 +95,14 @@ export async function createProposal(input: ProposalInput): Promise<ProposalActi
 
     const { computed, subtotal, discount, total } = computeTotals(parsed.data.items, parsed.data.discount);
 
-    const year = new Date().getFullYear();
-    const yy = String(year).slice(-2);
-
-    // Sequential code must be atomic with the insert (per org/year).
+    // The code (company, Brasília year) is taken under the company's lock, in the same transaction as the insert.
     const proposal = await prisma.$transaction(async (tx) => {
-      const last = await tx.proposal.findFirst({
-        where: { organizationId: org, seqYear: year },
-        orderBy: { seqNumber: "desc" },
-        select: { seqNumber: true },
-      });
-      const seqNumber = (last?.seqNumber ?? 0) + 1;
-      const code = `PROP-${String(seqNumber).padStart(4, "0")}/${yy}`;
+      const { seqYear, seqNumber, code } = await takeProposalNumber(tx, org);
       return tx.proposal.create({
         data: {
           organizationId: org,
           code,
-          seqYear: year,
+          seqYear,
           seqNumber,
           title: parsed.data.title,
           opportunityId,
@@ -181,22 +173,14 @@ export async function createProposalFromTemplate(input: {
       template.validityDays != null ? new Date(now.getTime() + template.validityDays * 86_400_000) : null;
     const title = (prefill?.title || template.name).slice(0, 200);
 
-    const year = now.getFullYear();
-    const yy = String(year).slice(-2);
-
+    // The code (company, Brasília year) is taken under the company's lock, in the same transaction as the insert.
     const proposal = await prisma.$transaction(async (tx) => {
-      const last = await tx.proposal.findFirst({
-        where: { organizationId: org, seqYear: year },
-        orderBy: { seqNumber: "desc" },
-        select: { seqNumber: true },
-      });
-      const seqNumber = (last?.seqNumber ?? 0) + 1;
-      const code = `PROP-${String(seqNumber).padStart(4, "0")}/${yy}`;
+      const { seqYear, seqNumber, code } = await takeProposalNumber(tx, org);
       return tx.proposal.create({
         data: {
           organizationId: org,
           code,
-          seqYear: year,
+          seqYear,
           seqNumber,
           title,
           opportunityId: prefill ? (input.opportunityId ?? null) : null,

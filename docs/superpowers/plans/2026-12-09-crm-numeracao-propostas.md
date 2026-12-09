@@ -222,3 +222,21 @@ FROM proposals;
 - `ano_errado > 0`: as propostas da noite de 31/12 que saíram com o ano seguinte. Elas ficam como estão: o código já foi
   enviado a clientes.
 - `sem_ano > 0`: elas não entram na conta nem colidem no índice. Ficam como estão.
+
+## Resultado (09/12/2026)
+
+- **Task 1:** `yearly-number.ts` e `proposal-code.ts` criados; o `takeOpportunityNumbers` virou embrulho, com a mesma
+  chave e o mesmo `findFirst`; os dois caminhos de `actions/proposals.ts` usam o `takeProposalNumber`.
+- **Task 2:** a migration `20261209141715_proposals_code_unique` foi gerada pelo `prisma migrate diff` (o
+  `migrate dev` não roda sem terminal interativo), aplicada no banco local e conferida: só o `…_key`, UNIQUE, e o drift
+  local em 0.
+- **Task 3:** `check:proposal-code:db` com 9 verificações; `check:opp-code` (2) e `check:opp-code:db` (7) seguem
+  verdes. As 11 mutações caíram no alvo:
+  - sem a trava, nas propostas e nas oportunidades. Nas propostas, quem pega a repetição é o índice único (P2002);
+  - com o `getFullYear()`, nas duas;
+  - o `where` sem o ano e sem a empresa;
+  - a "Nova proposta" de volta à conta antiga (a guarda pega);
+  - o índice único trocado por um comum no banco local (por SQL, com restauração);
+  - as do #345: o lote sem `first + i`, o `where` sem o funil e sem o ano.
+- **Fora do plano:** a branch foi atualizada sobre a `main` com o #354 (2b5965e) antes do commit do código, porque o
+  README §7 do #354 mexeu no mesmo trecho.

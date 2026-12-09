@@ -689,7 +689,31 @@ Cada caso foi conferido com uma mutação que o quebra: sem o funil no `where`, 
 ano no `where` e o lote sem o `first + i`. Cria a empresa `OPP-CODE-<carimbo>` e a apaga com tudo o que ela tem, mesmo
 quando falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `opp-code-` (antes, as
 oportunidades, os contatos, as etapas e os funis dela). Leva uns 5 s. **Os dois rodam só na sua máquina**, não no CI: rode
-os dois sempre que mexer na numeração ou num caminho que cria oportunidade.
+os dois sempre que mexer na numeração ou num caminho que cria oportunidade. A trava, o ano e o "maior + 1" moram desde
+09/12/2026 no helper comum `takeYearlyNumber` ([src/lib/crm/yearly-number.ts](../../src/lib/crm/yearly-number.ts)), que
+as propostas também usam: mexeu nele, rode também o `check:proposal-code:db`.
+
+`npm run check:proposal-code:db` testa no Postgres local o número da proposta
+([src/lib/crm/proposal-code.ts](../../src/lib/crm/proposal-code.ts); script
+[scripts/check-proposal-code-db.ts](../../scripts/check-proposal-code-db.ts)). A criação é o mesmo par das duas actions de
+[src/app/actions/proposals.ts](../../src/app/actions/proposals.ts) (que pedem sessão): uma transação com o
+`takeProposalNumber` e o `create`. Cobre:
+- o formato "PROP-0007/26";
+- o maior da empresa no ano + 1, não a contagem; um número do ano anterior não conta;
+- as propostas antigas sem ano (`seqYear` NULL) não entram na conta e convivem no índice único;
+- outra empresa tem a própria sequência;
+- o ano de Brasília na virada (o script roda com `TZ=UTC`, como o servidor);
+- 10 criações ao mesmo tempo saem com 10 números seguidos (a trava da empresa);
+- o índice único recusa um número repetido feito à mão (P2002);
+- uma guarda: as duas actions chamam `takeProposalNumber`, sem `getFullYear()` nem código montado ali.
+
+Cada caso foi conferido com uma mutação que o quebra: o miolo sem a trava (sem ela, quem pega a repetição é o índice
+único) e com o `getFullYear()` (as duas também derrubam o `check:opp-code:db`), o `where` sem o ano e sem a empresa, uma
+action de volta à conta antiga e o índice único trocado por um comum no banco local. Cria as empresas
+`PROP-CODE-A/B/C-<carimbo>` e as apaga mesmo quando falha; se você matar o script no meio, apague à mão as organizações cujo
+`slug` começa com `prop-code-` (antes, as propostas delas). Precisa do banco local com a migration
+`20261209141715_proposals_code_unique`. Roda só na sua máquina, não no CI. Rode sempre que mexer na numeração ou num
+caminho que cria proposta (o Orçamentos, quando chegar, inclusive).
 
 `npm run check:assistant-opp` e `npm run check:assistant-opp:db` cobrem a criação de oportunidade pelo Copiloto
 (`create_opportunity`, guias 03 e 04). O primeiro ([scripts/check-assistant-opp.ts](../../scripts/check-assistant-opp.ts))
