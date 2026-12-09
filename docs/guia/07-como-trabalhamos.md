@@ -178,6 +178,10 @@ checagem prova e o que fazer quando falha: [06-antes-de-commitar](06-antes-de-co
   (veja "Dicas de ambiente").
 - **O `.env` nunca vai para o git.** Ele tem as chaves reais. Passe para outra máquina por pendrive
   ou gerenciador de senhas, nunca por e-mail ou WhatsApp.
+- **Mudou o formato do retorno de uma server action, mude também o nome ou os argumentos.** Com a
+  chave fixa das actions no hPanel, a aba que ficou aberta durante o deploy continua chamando a
+  action pelo mesmo id e recebe a resposta nova. Nome ou argumentos novos mudam o id, e a aba antiga
+  cai na tela de "Recarregar" em vez de se confundir (README §8, "Server actions: a chave fixa").
 
 ## Dicas de ambiente
 
