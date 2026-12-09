@@ -23,7 +23,7 @@ intervalo que o quadro do CRM já usa (`src/components/crm/date-range-picker.tsx
 mostra as datas ("01/12 – 09/12"). Clicar num botão fixo apaga o intervalo.
 
 **Na URL.** `?period=MONTH|30D|YEAR|ALL` como hoje, ou `?from=AAAA-MM-DD&to=AAAA-MM-DD`. Um resolvedor puro e
-compartilhado (`src/lib/dashboard-period.ts`) transforma os parâmetros num intervalo `{ gte?, lt? }`.
+compartilhado (`src/lib/dashboard-range.ts`) transforma os parâmetros num intervalo `{ gte?, lt? }`.
 
 **Uma definição só de "dia de Brasília"**, em `src/lib/obras/dates.ts`:
 - `brasiliaDayEnd(day)` é o fim exclusivo do dia: `brasiliaDayStart(day) + 1 dia`, a meia-noite de Brasília do dia
@@ -35,7 +35,7 @@ compartilhado (`src/lib/dashboard-period.ts`) transforma os parâmetros num inte
 - `brasiliaDayRange` (o filtro do quadro do CRM, que aceita um lado só) continua com a mesma saída, mas passa a tirar o
   seu `lte` de `brasiliaDayEnd(to) − 1 ms`.
 
-O `dashboard-period.ts` usa só o `brasiliaDayInterval`.
+O `dashboard-range.ts` usa só o `brasiliaDayInterval`. O nome é outro que o do componente `dashboard-period.tsx`, para a busca não confundir os dois.
 
 **Precedência:**
 - **Com `from` ou `to` na URL, o personalizado decide**, e o `period` é ignorado:

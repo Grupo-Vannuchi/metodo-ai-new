@@ -9,7 +9,7 @@ período. Na oportunidade, escolher um produto com preço preenche o Valor, sem 
 **Architecture:**
 - **Período.**
   - Uma definição só do dia de Brasília (`brasiliaDayEnd`, `brasiliaDayInterval`) em `src/lib/obras/dates.ts`.
-  - Um resolvedor puro, `src/lib/dashboard-period.ts`, transforma `period`/`from`/`to` num intervalo `{ gte?, lt? }`.
+  - Um resolvedor puro, `src/lib/dashboard-range.ts`, transforma `period`/`from`/`to` num intervalo `{ gte?, lt? }`.
   - As cinco consultas do Painel trocam o `SalesPeriod` por esse intervalo.
   - O botão "Personalizado" reaproveita o `DateRangePicker` do quadro do CRM.
 - **Valor.** Uma função pura (`valueFromProduct`) decide de quem é o Valor. Os dois formulários a usam por um `ref`, e
@@ -73,7 +73,7 @@ e §5 (linha do PR 1), com os ajustes do auditor.
 
 **Files:**
 - Modify: `src/lib/obras/dates.ts` (ao lado do `brasiliaDayStart`, ~:114, e no `brasiliaDayRange`, ~:132)
-- Create: `src/lib/dashboard-period.ts`
+- Create: `src/lib/dashboard-range.ts`
 - Create: `scripts/check-painel.ts`
 - Modify: `package.json` (script `check:painel`), `.github/workflows/ci.yml` (passo novo depois do `check:obras`)
 - Modify: `docs/guia/06-antes-de-commitar.md` (parágrafo do `check:painel`, depois do `check:dashboard-funnel:db`)
@@ -94,14 +94,14 @@ e §5 (linha do PR 1), com os ajustes do auditor.
 ```ts
 /**
  * Self-check of the dashboard package's pure parts: the Brasília day (src/lib/obras/dates.ts), the period of the URL
- * (src/lib/dashboard-period.ts) and, from Task 3, who owns the opportunity's Valor (src/lib/crm/value-from-product.ts).
+ * (src/lib/dashboard-range.ts) and, from Task 3, who owns the opportunity's Valor (src/lib/crm/value-from-product.ts).
  * No database, network or `.env`. Runs with TZ=UTC, like the production server.
  *
  * Run: npm run check:painel
  */
 import assert from "node:assert/strict";
 import { brasiliaDayEnd, brasiliaDayInterval, brasiliaDayRange } from "../src/lib/obras/dates";
-import { instantFilter, presetRange, resolveDashboardPeriod } from "../src/lib/dashboard-period";
+import { instantFilter, presetRange, resolveDashboardPeriod } from "../src/lib/dashboard-range";
 
 process.env.TZ = "UTC";
 
@@ -225,7 +225,7 @@ console.log(`\n✅ Painel (pure parts): ${cases.length} checks passed.`);
 - [ ] **Step 2: rodar e ver falhar**
 
 Run: `npm run check:painel`
-Expected: falha de import, porque `brasiliaDayEnd` e `../src/lib/dashboard-period` ainda não existem.
+Expected: falha de import, porque `brasiliaDayEnd` e `../src/lib/dashboard-range` ainda não existem.
 
 - [ ] **Step 3: o dia de Brasília em `dates.ts`**
 
@@ -260,7 +260,7 @@ No `brasiliaDayRange` (~:132), trocar a linha do `lte`:
 O comentário do `brasiliaDayRange` ganha a frase: "One side may be open (the board's filter); for a closed interval
 `{ gte, lt }` use brasiliaDayInterval."
 
-- [ ] **Step 4: o resolvedor `src/lib/dashboard-period.ts`**
+- [ ] **Step 4: o resolvedor `src/lib/dashboard-range.ts`**
 
 ```ts
 /**
@@ -359,7 +359,7 @@ Guia 06, depois do parágrafo do `check:dashboard-funnel:db`:
 Run: `bash $S/cinco.sh && npm run check:obras && npm run check:page-guards && npm run check:painel && npm run check:datas-brasilia:db` (com `</dev/null`)
 
 ```bash
-git add src/lib/obras/dates.ts src/lib/dashboard-period.ts scripts/check-painel.ts package.json .github/workflows/ci.yml docs/guia/06-antes-de-commitar.md
+git add src/lib/obras/dates.ts src/lib/dashboard-range.ts scripts/check-painel.ts package.json .github/workflows/ci.yml docs/guia/06-antes-de-commitar.md
 git commit -m "[Painel] - Define o dia de Brasília e o período de/até do Painel" -m "<corpo estruturado>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
@@ -394,7 +394,7 @@ git commit -m "[Painel] - Define o dia de Brasília e o período de/até do Pain
 
 Em `scripts/check-dashboard-funnel-db.ts`:
 - os imports trocam `rangeStart` por
-  `import { presetRange, resolveDashboardPeriod } from "@/lib/dashboard-period";` e
+  `import { presetRange, resolveDashboardPeriod } from "@/lib/dashboard-range";` e
   `import { brasiliaDayInterval } from "@/lib/obras/dates";`;
 - troca mecânica em todas as chamadas:
   - `{ pipelineId: X, period: "MONTH" }` → `{ pipelineId: X, range: presetRange("MONTH") }`, e o mesmo com `"ALL"`;
@@ -478,7 +478,7 @@ No tsx, a falha aparece como `rangeStart` recebendo um objeto e devolvendo `null
 - [ ] **Step 3: `closedInPeriod` em `closed-in.ts`**
 
 ```ts
-import { instantFilter, type PeriodRange } from "@/lib/dashboard-period";
+import { instantFilter, type PeriodRange } from "@/lib/dashboard-range";
 
 /** closedIn for a dashboard interval (gte inclusive, lt exclusive), or no filter when both sides are open ("Tudo"). */
 export function closedInPeriod(range: PeriodRange): Prisma.OpportunityWhereInput {
@@ -492,7 +492,7 @@ export function closedInPeriod(range: PeriodRange): Prisma.OpportunityWhereInput
 `sales-report.ts`:
 - saem `SalesPeriod`, `rangeStart` e o import de `brasiliaMonthStart`/`brasiliaYearStart`;
 - entram `import { closedIn, closedInPeriod } from "@/lib/crm/closed-in";` (o `closedIn` sai se não sobrar uso) e
-  `import type { PeriodRange } from "@/lib/dashboard-period";`.
+  `import type { PeriodRange } from "@/lib/dashboard-range";`.
 
 ```ts
 export async function getSalesReport(
@@ -512,7 +512,7 @@ inclusive, lt exclusive)".
 
 `insights.ts`:
 - o import de `rangeStart`/`SalesPeriod` dá lugar a `import { closedInPeriod } from "@/lib/crm/closed-in";` e
-  `import type { PeriodRange } from "@/lib/dashboard-period";`;
+  `import type { PeriodRange } from "@/lib/dashboard-range";`;
 - o `closedIn` sai do import se não sobrar uso.
 
 ```ts
@@ -528,7 +528,7 @@ export async function getDashboardInsights(
 
 `dashboard-extra.ts`:
 - o import de `rangeStart`/`SalesPeriod` dá lugar a
-  `import { instantFilter, type PeriodRange } from "@/lib/dashboard-period";`;
+  `import { instantFilter, type PeriodRange } from "@/lib/dashboard-range";`;
 - `closedInPeriod` entra no import de `closed-in`.
 
 Na assinatura das três funções, `period: SalesPeriod` → `range: PeriodRange`, e os corpos ficam:
@@ -552,7 +552,7 @@ Na assinatura das três funções, `period: SalesPeriod` → `range: PeriodRange
 
 `tools.ts`:
 - o import troca `type SalesPeriod` por
-  `import { isDashboardPreset, presetRange, type DashboardPreset } from "@/lib/dashboard-period";`;
+  `import { isDashboardPreset, presetRange, type DashboardPreset } from "@/lib/dashboard-range";`;
 - o resto:
   ```ts
   function asPeriod(v: unknown): DashboardPreset {
@@ -566,7 +566,7 @@ Na assinatura das três funções, `period: SalesPeriod` → `range: PeriodRange
 
 `page.tsx`:
 - some o `asPeriod` (:36–38), e `type SalesPeriod` sai do import;
-- entra `import { resolveDashboardPeriod } from "@/lib/dashboard-period";`.
+- entra `import { resolveDashboardPeriod } from "@/lib/dashboard-range";`.
 
 ```ts
   searchParams: Promise<{ period?: string; funnel?: string; from?: string; to?: string }>;
@@ -644,7 +644,7 @@ import { useSearchParams } from "next/navigation";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { DateRangePicker } from "@/components/crm/date-range-picker";
-import { DASHBOARD_PRESETS, type DashboardPreset } from "@/lib/dashboard-period";
+import { DASHBOARD_PRESETS, type DashboardPreset } from "@/lib/dashboard-range";
 
 /**
  * Period of the dashboard: the fixed buttons write `?period=` and drop the custom interval; the calendar writes
@@ -739,7 +739,7 @@ Expected: verdes. O `git grep -n "SalesPeriod\|rangeStart" -- src scripts` tem q
 - No README, no parágrafo do Painel:
   - "e 'Período' (Mês, 30 dias, Ano, Tudo)" passa a "e 'Período' (Mês, 30 dias, Ano, Tudo ou 'Personalizado': de/até
     pelo calendário, em dias de Brasília com o 'até' inteiro; `resolveDashboardPeriod`, em
-    `src/lib/dashboard-period.ts`)";
+    `src/lib/dashboard-range.ts`)";
   - entra a frase: "Com `from`/`to` na URL, eles vencem o `period`, e um par inválido volta a Mês. As metas (do mês) e a
     tendência (6 meses) não seguem o período, e a tela avisa. Os 'mais orçados' contam as propostas criadas no período,
     as 'cidades' as oportunidades criadas, e os ganhos pela data de fechamento; cada cartão diz isso".
