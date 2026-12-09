@@ -2,16 +2,19 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { tenantDb } from "@/lib/tenant-db";
 import { withCurrentOption } from "@/lib/forms/with-current-option";
+import { brasiliaMonth, monthDayBounds, shiftMonth } from "@/lib/obras/dates";
 
 export type EntryType = "INCOME" | "EXPENSE";
 export type EntryStatus = "PENDING" | "SETTLED";
 
 const dec = (v: Prisma.Decimal | null | undefined): number => (v ? Number(v) : 0);
 
-function monthRange(date = new Date()) {
-  const start = new Date(date.getFullYear(), date.getMonth(), 1);
-  const end = new Date(date.getFullYear(), date.getMonth() + 1, 1);
-  return { start, end };
+/**
+ * The current Brasília month as date-only bounds (dueDate is stored as UTC midnight of the chosen day). From 21:00 on the
+ * last day the UTC server is already in the next month: Brasília's decides.
+ */
+function monthRange(now = new Date()) {
+  return monthDayBounds(brasiliaMonth(now));
 }
 
 /** Optional CRM-client filter for the reports (by contact or company). */
@@ -33,9 +36,9 @@ export type FinanceSummary = {
   monthResult: number; // resultado do mês
 };
 
-export async function getFinanceSummary(organizationId: string): Promise<FinanceSummary> {
+export async function getFinanceSummary(organizationId: string, now: Date = new Date()): Promise<FinanceSummary> {
   const db = tenantDb(organizationId);
-  const { start, end } = monthRange();
+  const { start, end } = monthRange(now);
 
   const [recv, pay, sIncome, sExpense, mIncome, mExpense] = await Promise.all([
     db.financeEntry.aggregate({ _sum: { amount: true }, where: { type: "INCOME", status: "PENDING" } }),
@@ -244,12 +247,15 @@ export async function getCashflow(
   organizationId: string,
   months = 6,
   filter: FinanceFilter = {},
+  now: Date = new Date(),
 ): Promise<CashflowMonth[]> {
   const db = tenantDb(organizationId);
   const f = clientWhere(filter);
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  // The window ends in Brasília's month; its bounds are date-only values (UTC midnight), like dueDate.
+  const current = brasiliaMonth(now);
+  const first = shiftMonth(current, -(months - 1));
+  const start = monthDayBounds(first).start;
+  const end = monthDayBounds(current).end;
 
   const [opening, settled, pending] = await Promise.all([
     // realized balance before the window → opening cumulative
@@ -274,9 +280,8 @@ export async function getCashflow(
   );
 
   const buckets: CashflowMonth[] = Array.from({ length: months }, (_, i) => {
-    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
     return {
-      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      key: shiftMonth(first, i),
       income: 0,
       expense: 0,
       result: 0,
@@ -285,8 +290,9 @@ export async function getCashflow(
       pendingExpense: 0,
     };
   });
-  const indexOf = (d: Date) =>
-    (d.getFullYear() - start.getFullYear()) * 12 + (d.getMonth() - start.getMonth());
+  // The UTC month of the stored value, as in production so far (settledAt can be an instant: see paymentDay).
+  const keyIndex = new Map(buckets.map((b, i) => [b.key, i]));
+  const indexOf = (d: Date) => keyIndex.get(d.toISOString().slice(0, 7)) ?? -1;
 
   for (const e of settled) {
     const idx = e.settledAt ? indexOf(e.settledAt) : -1;
