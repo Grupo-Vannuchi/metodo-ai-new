@@ -1,9 +1,9 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
-import { closedIn } from "@/lib/crm/closed-in";
+import { closedInPeriod } from "@/lib/crm/closed-in";
 import { ALL_FUNNELS } from "@/lib/dashboard-funnel";
-import { rangeStart, type SalesPeriod } from "@/lib/queries/sales-report";
+import type { PeriodRange } from "@/lib/dashboard-range";
 import { brasiliaMonthStart } from "@/lib/obras/dates";
 
 export type StageInsight = {
@@ -121,10 +121,10 @@ export async function getFunnelChart(organizationId: string, funnel: DashboardFu
  */
 export async function getDashboardInsights(
   organizationId: string,
-  opts: { pipelineId: string | null; period: SalesPeriod },
+  opts: { pipelineId: string | null; range: PeriodRange },
 ): Promise<DashboardInsights> {
   const db = tenantDb(organizationId);
-  const { pipelineId, period } = opts;
+  const { pipelineId, range } = opts;
 
   const stageRows = await stageInsights(db, pipelineId);
   const openCount = stageRows.reduce((a, s) => a + s.count, 0);
@@ -133,8 +133,7 @@ export async function getDashboardInsights(
   const withOpen = stageRows.filter((s) => s.count > 0);
   const forecastUnset = withOpen.length > 0 && withOpen.every((s) => s.probability === 0);
 
-  const start = rangeStart(period);
-  const closed = { ...(start ? closedIn({ gte: start }) : {}), ...(pipelineId ? { pipelineId } : {}) };
+  const closed = { ...closedInPeriod(range), ...(pipelineId ? { pipelineId } : {}) };
 
   const [wonAgg, lostCount, companies, contacts, sentMonth] = await Promise.all([
     db.opportunity.aggregate({

@@ -1,10 +1,8 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
-import { closedIn } from "@/lib/crm/closed-in";
-import { brasiliaMonthStart, brasiliaYearStart } from "@/lib/obras/dates";
-
-export type SalesPeriod = "30D" | "MONTH" | "YEAR" | "ALL";
+import { closedInPeriod } from "@/lib/crm/closed-in";
+import type { PeriodRange } from "@/lib/dashboard-range";
 
 export type SalesReport = {
   won: number;
@@ -25,35 +23,23 @@ export type SalesReport = {
   funnel: { id: string; name: string; count: number; value: number }[];
 };
 
-/**
- * Inclusive lower bound for the period, or null for "all time". The month and the year are Brasília's: the server runs
- * in UTC, and from 21:00 on the last day it would already count the next month.
- */
-export function rangeStart(period: SalesPeriod, now: Date = new Date()): Date | null {
-  if (period === "30D") return new Date(now.getTime() - 30 * 86_400_000);
-  if (period === "MONTH") return brasiliaMonthStart(now);
-  if (period === "YEAR") return brasiliaYearStart(now);
-  return null;
-}
-
 const DAY = 86_400_000;
 
 /**
- * Win/loss analytics over a period. Reads scoped to the org via `tenantDb`. A deal counts in the period it closed
+ * Win/loss analytics over an interval (PeriodRange: gte inclusive, lt exclusive). Reads scoped to the org via `tenantDb`. A deal counts in the period it closed
  * (closedIn). With `pipelineId` of this company, the closed deals and the open snapshot are that funnel's; without it
  * (or with an id that is not this company's), the closed deals are every funnel's and the snapshot is the default one.
  */
 export async function getSalesReport(
   organizationId: string,
-  period: SalesPeriod,
+  range: PeriodRange,
   pipelineId?: string | null,
 ): Promise<SalesReport> {
   const db = tenantDb(organizationId);
-  const start = rangeStart(period);
 
   // The funnel only filters once found in this company: the raw id never becomes a filter.
   const scope = pipelineId ? await db.pipeline.findFirst({ where: { id: pipelineId }, select: { id: true } }) : null;
-  const closedWhere = { ...(start ? closedIn({ gte: start }) : {}), ...(scope ? { pipelineId: scope.id } : {}) };
+  const closedWhere = { ...closedInPeriod(range), ...(scope ? { pipelineId: scope.id } : {}) };
 
   const pipeline =
     scope ??

@@ -34,8 +34,8 @@ import { dashboardPie, finalizePie, PIE_OTHER } from "@/lib/queries/dashboard";
 import { getSalesReport } from "@/lib/queries/sales-report";
 import { getMonthlyTrend, getSalesLeaderboard, getTopLocations, getTopProducts } from "@/lib/queries/dashboard-extra";
 import { currentMonth, getGoals } from "@/lib/queries/goals";
-import { rangeStart } from "@/lib/queries/sales-report";
-import { brasiliaMonth, shiftMonth } from "@/lib/obras/dates";
+import { presetRange, resolveDashboardPeriod } from "@/lib/dashboard-range";
+import { brasiliaDayInterval, brasiliaMonth, shiftMonth } from "@/lib/obras/dates";
 
 // The server runs in UTC (Node reads TZ again when it changes).
 process.env.TZ = "UTC";
@@ -102,15 +102,15 @@ const cases: { name: string; fn: () => Promise<void> }[] = [];
 const check = (name: string, fn: () => Promise<void>) => cases.push({ name, fn });
 
 check("1. the cards follow the funnel, and \"Geral\" is the sum (forecast by each stage's %)", async () => {
-  const vendas = await getDashboardInsights(s.orgA, { pipelineId: s.vendas, period: "MONTH" });
+  const vendas = await getDashboardInsights(s.orgA, { pipelineId: s.vendas, range: presetRange("MONTH") });
   assert.equal(vendas.pipeline.openCount, 2);
   near(vendas.pipeline.openValue, 3000, "valor em aberto (Vendas)");
   near(vendas.pipeline.weightedValue, 1000 * 0.1 + 2000 * 0.5, "previsão (Vendas)");
-  const obras = await getDashboardInsights(s.orgA, { pipelineId: s.obras, period: "MONTH" });
+  const obras = await getDashboardInsights(s.orgA, { pipelineId: s.obras, range: presetRange("MONTH") });
   assert.equal(obras.pipeline.openCount, 2);
   near(obras.pipeline.openValue, 1000, "valor em aberto (Obras)");
   near(obras.pipeline.weightedValue, 400 * 0.2 + 600 * 0.8, "previsão (Obras)");
-  const geral = await getDashboardInsights(s.orgA, { pipelineId: null, period: "MONTH" });
+  const geral = await getDashboardInsights(s.orgA, { pipelineId: null, range: presetRange("MONTH") });
   assert.equal(geral.pipeline.openCount, 4);
   near(geral.pipeline.openValue, 4000, "valor em aberto (Geral)");
   near(geral.pipeline.weightedValue, 1100 + 560, "previsão (Geral)");
@@ -131,24 +131,24 @@ check("1. the cards follow the funnel, and \"Geral\" is the sum (forecast by eac
 
 check("2. a deal won last month and edited today is not a sale of this month; no closedAt counts by updatedAt", async () => {
   // Vendas: "Antiga" (closedAt last month, updatedAt now), "Legada" (closedAt null, updatedAt now), "Nova" (now).
-  const vendas = await getDashboardInsights(s.orgA, { pipelineId: s.vendas, period: "MONTH" });
+  const vendas = await getDashboardInsights(s.orgA, { pipelineId: s.vendas, range: presetRange("MONTH") });
   assert.equal(vendas.pipeline.wonCount, 2);
   near(vendas.pipeline.wonValue, 700 + 300, "ganhos no período (Vendas)");
   assert.equal(vendas.pipeline.lostCount, 0);
-  const obras = await getDashboardInsights(s.orgA, { pipelineId: s.obras, period: "MONTH" });
+  const obras = await getDashboardInsights(s.orgA, { pipelineId: s.obras, range: presetRange("MONTH") });
   assert.equal(obras.pipeline.wonCount, 1);
   assert.equal(obras.pipeline.lostCount, 1);
-  const geral = await getDashboardInsights(s.orgA, { pipelineId: null, period: "MONTH" });
+  const geral = await getDashboardInsights(s.orgA, { pipelineId: null, range: presetRange("MONTH") });
   near(geral.pipeline.wonValue, 700 + 300 + 900, "ganhos no período (Geral)");
   // "All time" does count "Antiga".
-  near((await getDashboardInsights(s.orgA, { pipelineId: s.vendas, period: "ALL" })).pipeline.wonValue, 6000, "tudo");
+  near((await getDashboardInsights(s.orgA, { pipelineId: s.vendas, range: presetRange("ALL") })).pipeline.wonValue, 6000, "tudo");
 
-  const ranking = await getSalesLeaderboard(s.orgA, "MONTH", null);
+  const ranking = await getSalesLeaderboard(s.orgA, presetRange("MONTH"), null);
   assert.deepEqual(
     ranking.map((r) => `${r.name}:${r.wonValue}`),
     ["Bruno Teste:1200", "Ana Teste:700"],
   );
-  const rankingVendas = await getSalesLeaderboard(s.orgA, "MONTH", s.vendas);
+  const rankingVendas = await getSalesLeaderboard(s.orgA, presetRange("MONTH"), s.vendas);
   assert.deepEqual(
     rankingVendas.map((r) => `${r.name}:${r.wonValue}`),
     ["Ana Teste:700", "Bruno Teste:300"],
@@ -221,14 +221,14 @@ check("4. the funnel resolves only among the company's funnels", async () => {
 });
 
 check("5. the report, the products and the cities follow the funnel", async () => {
-  const vendas = await getSalesReport(s.orgA, "MONTH", s.vendas);
+  const vendas = await getSalesReport(s.orgA, presetRange("MONTH"), s.vendas);
   assert.equal(vendas.won, 2);
   assert.equal(vendas.lost, 0);
   assert.deepEqual(
     vendas.funnel.map((x) => x.name),
     ["Novo", "Proposta"],
   );
-  const obras = await getSalesReport(s.orgA, "MONTH", s.obras);
+  const obras = await getSalesReport(s.orgA, presetRange("MONTH"), s.obras);
   assert.equal(obras.won, 1);
   assert.equal(obras.lost, 1);
   assert.deepEqual(
@@ -236,7 +236,7 @@ check("5. the report, the products and the cities follow the funnel", async () =
     ["Novo", "Fechamento"],
   );
   // An id the company does not have is "Geral" (every funnel; the snapshot is the default one), never a filter.
-  const foreign = await getSalesReport(s.orgA, "MONTH", s.grande);
+  const foreign = await getSalesReport(s.orgA, presetRange("MONTH"), s.grande);
   assert.equal(foreign.won, 3);
   assert.deepEqual(
     foreign.funnel.map((x) => x.name),
@@ -244,13 +244,13 @@ check("5. the report, the products and the cities follow the funnel", async () =
   );
 
   const names = async (pipelineId: string | null) =>
-    (await getTopProducts(s.orgA, "MONTH", pipelineId)).map((p) => p.name).sort();
+    (await getTopProducts(s.orgA, presetRange("MONTH"), pipelineId)).map((p) => p.name).sort();
   assert.deepEqual(await names(s.vendas), ["Telha"]);
   assert.deepEqual(await names(s.obras), ["Cimento"]);
   assert.deepEqual(await names(null), ["Areia", "Cimento", "Telha"]);
 
   const cities = async (pipelineId: string | null) =>
-    (await getTopLocations(s.orgA, "MONTH", pipelineId)).map((l) => `${l.label}:${l.count}`).sort();
+    (await getTopLocations(s.orgA, presetRange("MONTH"), pipelineId)).map((l) => `${l.label}:${l.count}`).sort();
   assert.deepEqual(await cities(s.vendas), ["Campinas/SP:5"]);
   assert.deepEqual(await cities(s.obras), ["Santos/SP:4"]);
 });
@@ -264,11 +264,11 @@ check("6. the goals count by closedIn, every funnel", async () => {
 });
 
 check("7. every stage with open deals at 0% sets forecastUnset (and a set-up funnel does not)", async () => {
-  const b = await getDashboardInsights(s.orgB, { pipelineId: null, period: "MONTH" });
+  const b = await getDashboardInsights(s.orgB, { pipelineId: null, range: presetRange("MONTH") });
   assert.equal(b.pipeline.forecastUnset, true);
   near(b.pipeline.weightedValue, 0, "previsão sem %");
-  assert.equal((await getDashboardInsights(s.orgA, { pipelineId: s.vendas, period: "MONTH" })).pipeline.forecastUnset, false);
-  assert.equal((await getDashboardInsights(s.orgA, { pipelineId: null, period: "MONTH" })).pipeline.forecastUnset, false);
+  assert.equal((await getDashboardInsights(s.orgA, { pipelineId: s.vendas, range: presetRange("MONTH") })).pipeline.forecastUnset, false);
+  assert.equal((await getDashboardInsights(s.orgA, { pipelineId: null, range: presetRange("MONTH") })).pipeline.forecastUnset, false);
 });
 
 check("8. the month is Brasília's: a sale at 23:30 on 31/03 in Brasília (02:30Z on 01/04) counts in March", async () => {
@@ -291,10 +291,71 @@ check("8. the month is Brasília's: a sale at 23:30 on 31/03 in Brasília (02:30
     near(await achieved("2025-03"), 777, "meta de março");
     near(await achieved("2025-04"), 0, "meta de abril");
     assert.equal(currentMonth(at), "2025-03");
-    assert.equal(rangeStart("MONTH", at)?.toISOString(), "2025-03-01T03:00:00.000Z");
-    assert.equal(rangeStart("YEAR", new Date("2025-01-01T02:59:00Z"))?.toISOString(), "2024-01-01T03:00:00.000Z");
+    assert.equal(presetRange("MONTH", at).gte?.toISOString(), "2025-03-01T03:00:00.000Z");
+    assert.equal(presetRange("YEAR", new Date("2025-01-01T02:59:00Z")).gte?.toISOString(), "2024-01-01T03:00:00.000Z");
   } finally {
     await prisma.opportunity.deleteMany({ where: { id } });
+  }
+});
+
+check("9. a custom period counts the whole \"to\" day in Brasília: 23:30 in, 00:00 of the next day out", async () => {
+  const range = brasiliaDayInterval("2025-05-01", "2025-05-10");
+  assert.ok(range);
+  assert.deepEqual(resolveDashboardPeriod({ from: "2025-05-01", to: "2025-05-10" }, "MONTH").range, range);
+  const inside = new Date("2025-05-11T02:30:00Z"); // 23:30 of 10/05 in Brasília
+  const outside = new Date("2025-05-11T03:00:00Z"); // 00:00 of 11/05 in Brasília
+  const before = new Date("2025-05-01T02:59:59Z"); // 23:59:59 of 30/04 in Brasília
+  const fechamento = await prisma.stage.findFirstOrThrow({
+    where: { organizationId: s.orgA, pipelineId: s.obras, name: "Fechamento" },
+    select: { id: true },
+  });
+  const santos = await prisma.company.findFirstOrThrow({
+    where: { organizationId: s.orgA, name: "Cliente Santos" },
+    select: { id: true },
+  });
+  const ids: string[] = [];
+  try {
+    for (const [label, at, value] of [
+      ["Dentro", inside, 111],
+      ["Fora", outside, 222],
+      ["Antes", before, 444],
+    ] as const) {
+      const id = await opp(s.orgA, s.obras, fechamento.id, `Período ${label}`, value, {
+        status: "WON",
+        closedAt: at,
+        ownerId: s.userA,
+        companyId: santos.id,
+      });
+      ids.push(id);
+      // Created at the same instant: the cities and the proposals count by createdAt.
+      await prisma.opportunity.updateMany({ where: { id }, data: { createdAt: at } });
+      const p = await prisma.proposal.create({
+        data: { organizationId: s.orgA, title: `Proposta ${label}`, opportunityId: id, createdAt: at },
+      });
+      await prisma.proposalItem.create({
+        data: { organizationId: s.orgA, proposalId: p.id, name: `Item ${label}`, quantity: 1, unitPrice: value, total: value },
+      });
+    }
+
+    const ins = await getDashboardInsights(s.orgA, { pipelineId: s.obras, range });
+    assert.equal(ins.pipeline.wonCount, 1, "cartão: só a das 23:30");
+    near(ins.pipeline.wonValue, 111, "cartão, valor");
+    const report = await getSalesReport(s.orgA, range, s.obras);
+    assert.equal(report.won, 1, "relatório");
+    near(report.wonValue, 111, "relatório, valor");
+    const ranking = await getSalesLeaderboard(s.orgA, range, s.obras);
+    near(ranking.find((r) => r.name === "Ana Teste")?.wonValue ?? -1, 111, "ranking");
+    const products = await getTopProducts(s.orgA, range, s.obras);
+    assert.deepEqual(products.map((p) => p.name), ["Item Dentro"], "mais orçados, pelo createdAt da proposta");
+    const cities = await getTopLocations(s.orgA, range, s.obras);
+    assert.deepEqual(cities.map((c) => `${c.label}:${c.count}`), ["Santos/SP:1"], "cidades, pelo createdAt");
+    // "Tudo" has no bounds: the three, plus the seeded "Obra ganha" (900).
+    const all = await getDashboardInsights(s.orgA, { pipelineId: s.obras, range: presetRange("ALL") });
+    near(all.pipeline.wonValue, 900 + 111 + 222 + 444, "tudo");
+  } finally {
+    await prisma.proposalItem.deleteMany({ where: { proposal: { opportunityId: { in: ids } } } });
+    await prisma.proposal.deleteMany({ where: { opportunityId: { in: ids } } });
+    await prisma.opportunity.deleteMany({ where: { id: { in: ids } } });
   }
 });
 

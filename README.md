@@ -246,7 +246,11 @@ variáveis no hPanel também dispara um rebuild do site, sem merge (visto em 09/
   passa pela mesma trava por empresa (`lockTaskBoard`); renomear é uma única escrita. Regras puras em
   `src/lib/tasks/board-core.ts` (`npm run check:tasks`).
 - **Painel (`/app`, a visão de vendas do CRM):** uma barra de filtros no topo, "Funil" (só com 2+ funis; "Geral" é
-  o primeiro e o padrão) e "Período" (Mês, 30 dias, Ano, Tudo). O funil vem do `?funnel=` ou, sem ele, do cookie
+  o primeiro e o padrão) e "Período" (Mês, 30 dias, Ano, Tudo ou "Personalizado": de/até pelo calendário, em dias de
+  Brasília com o "até" inteiro; `resolveDashboardPeriod`, em `src/lib/dashboard-range.ts`). Com `from`/`to` na URL, eles
+  vencem o `period`, e um par inválido volta a Mês. As metas (do mês) e a tendência (6 meses) não seguem o período, e a
+  tela avisa. Os "mais orçados" contam as propostas criadas no período, as "cidades" as oportunidades criadas, e os
+  ganhos pela data de fechamento; cada cartão diz isso. O funil vem do `?funnel=` ou, sem ele, do cookie
   `dashboard_funnel` (o último escolhido neste navegador) e é resolvido entre os funis da empresa
   (`resolveDashboardFunnel`, em `src/lib/queries/insights.ts`): id de outra empresa, "all" ou lixo viram "Geral".
   Ele filtra os cartões, as barras (em "Geral", uma por funil), a pizza (a rota `/api/dashboard/pie` resolve de novo),

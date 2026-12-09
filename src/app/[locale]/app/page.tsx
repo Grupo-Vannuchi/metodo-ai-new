@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { requireOrgContext } from "@/lib/tenant";
 import { getDashboardInsights, getFunnelChart, resolveDashboardFunnel } from "@/lib/queries/insights";
-import { getSalesReport, type SalesPeriod } from "@/lib/queries/sales-report";
+import { getSalesReport } from "@/lib/queries/sales-report";
 import { getSalesLeaderboard, getMonthlyTrend, getTopProducts, getTopLocations } from "@/lib/queries/dashboard-extra";
 import { getGoals, currentMonth } from "@/lib/queries/goals";
 import { availablePieModels } from "@/lib/dashboard-access";
@@ -30,19 +30,16 @@ import { resolveLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/money";
 import { ALL_FUNNELS, DASHBOARD_FUNNEL_COOKIE } from "@/lib/dashboard-funnel";
+import { resolveDashboardPeriod } from "@/lib/dashboard-range";
 
 export const dynamic = "force-dynamic";
-
-function asPeriod(v: string | undefined): SalesPeriod {
-  return v === "30D" || v === "YEAR" || v === "ALL" ? v : "MONTH";
-}
 
 export default async function DashboardPage({
   params,
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ period?: string; funnel?: string }>;
+  searchParams: Promise<{ period?: string; funnel?: string; from?: string; to?: string }>;
 }) {
   const locale = resolveLocale((await params).locale);
   const ctx = await requireOrgContext(locale);
@@ -55,7 +52,9 @@ export default async function DashboardPage({
   const t = await getTranslations("app.dashboard");
   const tr = await getTranslations("crm.reports");
   const sp = await searchParams;
-  const period = asPeriod(sp.period);
+  // The period: the fixed buttons or the calendar's from/to (which win when present); an invalid URL shows Mês.
+  const period = resolveDashboardPeriod(sp, "MONTH");
+  const { range } = period;
   // The funnel: the URL's, else the one this browser last picked (cookie). Either is only a request, resolved among
   // this company's funnels; anything else is "Geral" (null = every funnel).
   const funnel = await resolveDashboardFunnel(
@@ -65,15 +64,15 @@ export default async function DashboardPage({
   const { pipelineId } = funnel;
 
   const [ins, report, leaderboard, goals, trend, chart, topProducts, topLocations] = await Promise.all([
-    getDashboardInsights(ctx.organizationId, { pipelineId, period }),
-    getSalesReport(ctx.organizationId, period, pipelineId),
-    getSalesLeaderboard(ctx.organizationId, period, pipelineId),
+    getDashboardInsights(ctx.organizationId, { pipelineId, range }),
+    getSalesReport(ctx.organizationId, range, pipelineId),
+    getSalesLeaderboard(ctx.organizationId, range, pipelineId),
     // The goals are per person and add up every funnel (a note says so when a funnel is picked).
     getGoals(ctx.organizationId, currentMonth()),
     getMonthlyTrend(ctx.organizationId, 6, pipelineId),
     getFunnelChart(ctx.organizationId, funnel),
-    getTopProducts(ctx.organizationId, period, pipelineId),
-    getTopLocations(ctx.organizationId, period, pipelineId),
+    getTopProducts(ctx.organizationId, range, pipelineId),
+    getTopLocations(ctx.organizationId, range, pipelineId),
   ]);
   const fmtMonth = (m: string) => {
     const [y, mo] = m.split("-").map(Number);
@@ -196,8 +195,12 @@ export default async function DashboardPage({
           <span id="dashboard-period" className="text-sm text-muted-foreground">
             {t("periodPick")}
           </span>
-          <DashboardPeriod value={period} labelledBy="dashboard-period" />
+          <DashboardPeriod value={period.kind} from={period.from} to={period.to} labelledBy="dashboard-period" />
         </div>
+        {/* The goals are monthly and the trend is the last 6 months: they don't follow another period (spec §1). */}
+        {period.kind !== "MONTH" ? (
+          <p className="w-full text-xs text-muted-foreground">{t("fixedWindowsNote")}</p>
+        ) : null}
       </div>
 
       <section className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -339,7 +342,8 @@ export default async function DashboardPage({
 
       {/* Sales performance for the selected period. */}
       <section className="glass rounded-xl border border-border p-5 shadow-sm">
-        <h2 className="mb-4 text-sm font-semibold">{tr("title")}</h2>
+        <h2 className="text-sm font-semibold">{tr("title")}</h2>
+        <p className="mb-4 mt-0.5 text-xs text-muted-foreground">{t("wonBase")}</p>
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="grid grid-cols-3 gap-3">
             {[
@@ -378,6 +382,7 @@ export default async function DashboardPage({
         <div className="mt-6 grid gap-6 border-t border-border pt-5 lg:grid-cols-2">
           <div>
             <p className="mb-2 text-xs font-medium text-muted-foreground">{t("topProductsTitle")}</p>
+            <p className="-mt-1 mb-2 text-[11px] text-muted-foreground">{t("topProductsBase")}</p>
             {topProducts.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">{t("topProductsEmpty")}</p>
             ) : (
@@ -404,6 +409,7 @@ export default async function DashboardPage({
           </div>
           <div>
             <p className="mb-2 text-xs font-medium text-muted-foreground">{t("topLocationsTitle")}</p>
+            <p className="-mt-1 mb-2 text-[11px] text-muted-foreground">{t("topLocationsBase")}</p>
             {topLocations.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">{t("topLocationsEmpty")}</p>
             ) : (
