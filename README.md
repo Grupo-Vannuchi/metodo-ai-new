@@ -194,11 +194,12 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 | `CRON_SECRET` | p/ cron | autentica os endpoints `/api/cron/*` |
 | `MCP_API_KEY` | não | chave do servidor MCP de leitura (`/api/mcp`); sem ela o endpoint responde 404 |
 | `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD`, `SEED_ORG_NAME` | não | usadas pelo seed |
-| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | recomendada, só produção | chave fixa das server actions (base64 de 32 bytes). Sem ela, cada deploy muda o id de todas as actions e toda aba aberta falha na primeira ação. Lida pelo Next no **build**, não pelo `env.ts`. §8, "Server actions: a chave fixa" |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | recomendada, só produção | chave fixa das server actions (base64 de 32 bytes). Deixa o id de cada action igual entre builds feitos na mesma pasta; na Hostinger, que alterna duas pastas de build, **não** evita o erro da aba aberta durante o deploy. Lida pelo Next no **build**, não pelo `env.ts`. §8, "Server actions: a chave fixa" |
 
 A `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` é a exceção à primeira linha desta seção: quem a lê é o próprio Next, durante o
 `next build`, e não o código da app. Por isso ela não está no `env.ts`, não falta no boot e não vai para o `.env` local
-(no desenvolvimento, o Next gera uma chave sozinho). E vale a partir do **próximo build**, não do reinício.
+(no desenvolvimento, o Next gera uma chave sozinho). E vale a partir do **próximo build**, não do reinício. Salvar
+variáveis no hPanel também dispara um rebuild do site, sem merge (visto em 09/12/2026).
 
 > **Nunca commite segredos.** `.env` está no `.gitignore`.
 
@@ -322,23 +323,34 @@ Nunca rode `prisma migrate dev`, `migrate deploy` ou `migrate reset` contra prod
 migrations já aplicadas e tenta rodá-las de novo. As migrations são aplicadas à mão, uma a uma, **antes do merge**
 do PR que as traz. O passo a passo está no [guia 07](docs/guia/07-como-trabalhamos.md) ("Mudou o banco?"). Em resumo:
 
-- **Caminho principal: o SQL Editor do Supabase.** Num editor vazio, `BEGIN;`, o `migration.sql` inteiro e `COMMIT;`,
-  e Run: tudo ou nada. Confira num editor **separado** com um `SELECT` na tabela ou coluna nova. Exceção: migration
+- **Caminho principal: o SQL Editor do Supabase.** Primeiro, confira que ele está no projeto de **produção** (o
+  `information_schema.tables` tem de mostrar `proposals`, `opportunities` e `obras` em `public`; guia 07). Num editor
+  vazio, `BEGIN;`, o `migration.sql` inteiro e `COMMIT;`, e Run: tudo ou nada. Confira num editor **separado** com um `SELECT` na tabela ou coluna nova. Exceção: migration
   com `ALTER TYPE … ADD VALUE` (valor novo de enum) roda sem o `BEGIN`/`COMMIT`: o valor novo não pode ser usado na
   mesma transação.
-- **Pelo terminal**, só com as **duas** variáveis apontando para o Supabase. O schema tem
-  `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: trocar só a `DATABASE_URL` manda o
-  comando, em silêncio, para a `DIRECT_URL` do `.env` local, o banco do seu computador (aconteceu em 02/12/2026, sem
-  dano). O `Read-Host` deixa a senha fora do histórico do PowerShell, e o `prisma.cmd` passa pela política de execução
-  do Windows, que bloqueia o `npx.ps1`:
+- **Pelo terminal, só o registro** (`migrate resolve`); a migration em si vai pelo SQL Editor. O schema tem
+  `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: sem as **duas** URLs do Supabase, o
+  comando vai, em silêncio, para o `.env` local, o banco do seu computador (aconteceu em 02/12 e em 09/12/2026, sem
+  dano na produção). Use o bloco abaixo inteiro, num PowerShell aberto na pasta do projeto, trocando só o `<pasta>`
+  pelo nome da pasta da migration. Ele pede as duas URLs com asteriscos na tela, só segue se as duas forem do Supabase
+  (`*.supabase.com` ou `*.supabase.co`), roda o registro e apaga as variáveis no fim, mesmo se der erro. Cole cada URL
+  só quando a pergunta aparecer, e mande print **só** da última linha ("marked as applied"), nunca da tela com a URL.
+  O `prisma.cmd` passa pela política de execução do Windows, que bloqueia o `npx.ps1`:
   ```powershell
-  $env:DATABASE_URL = Read-Host "URL do Supabase (pooler)"
-  $env:DIRECT_URL = Read-Host "URL do Supabase (conexão direta, porta 5432)"
-  ([uri]$env:DATABASE_URL).Host; ([uri]$env:DIRECT_URL).Host   # PARE se algum for localhost
-  .\node_modules\.bin\prisma.cmd db execute --file prisma/migrations/<pasta>/migration.sql --schema prisma/schema.prisma
-  .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta>   # opcional: só registro
-  Remove-Item Env:DATABASE_URL, Env:DIRECT_URL
+  & {
+    if (-not (Test-Path .\node_modules\.bin\prisma.cmd)) { throw "Abra o terminal na pasta do projeto." }
+    $db = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (pooler) e aperte Enter" -AsSecureString)).Password
+    $direct = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (conexão direta, porta 5432) e aperte Enter" -AsSecureString)).Password
+    foreach ($u in @($db, $direct)) {
+      if (-not $u -or ([uri]$u).Host -notmatch '\.supabase\.(com|co)$') { throw "URL vazia ou fora do Supabase: nada foi feito." }
+    }
+    $env:DATABASE_URL = $db; $env:DIRECT_URL = $direct
+    try { .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta> }
+    finally { Remove-Item Env:DATABASE_URL, Env:DIRECT_URL -ErrorAction SilentlyContinue }
+  }
   ```
+  O `& { … }` faz o bloco parar inteiro no primeiro erro: colado linha a linha, como o de antes, a conferência só
+  imprimia o host e a linha seguinte rodava mesmo assim. Se a URL apareceu num print, troque a senha do banco.
 - O `migrate resolve --applied` é **opcional**: só registra na `_prisma_migrations`, que a produção não usa (ela nunca
   roda `migrate deploy`).
 
@@ -819,48 +831,53 @@ O Redis só recebe um HMAC de cada e-mail ou id, com chave derivada do `SESSION_
 
 ### Server actions: a chave fixa (aba aberta depois do deploy)
 
-**O problema, provado em 09/12/2026.** Cada server action tem um id, e a página que está aberta no navegador chama a
-action por ele. Na Hostinger, **todo deploy muda o id de todas as actions**, mesmo das que não mudaram: entre os builds
-do #351 e do #352, a action `login` da página `/login` passou de `60af3d27…` a `60af0d78…` sem o arquivo dela mudar.
-Toda aba que estava aberta falha na primeira ação depois de qualquer merge, e o usuário vê a tela "o sistema foi
-atualizado, recarregue" (o #349, `src/lib/stale-deploy.ts`).
+**O problema.** Cada server action tem um id, e a página que está aberta no navegador chama a action por ele. Quando
+um deploy muda o id, a aba aberta falha na primeira ação e mostra a tela "o sistema foi atualizado, recarregue" (o #349,
+`src/lib/stale-deploy.ts`). Em 09/12/2026, entre os builds do #351 e do #352, a action `login` da página `/login`
+passou de `60af3d27…` a `60af0d78…` sem o arquivo dela mudar.
 
-**Por quê.** O id é um hash do arquivo e do nome da action, salgado com a chave de criptografia das actions. Sem a
-variável `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, o Next sorteia uma chave e a guarda em `.next/cache/.rscinfo`. O build da
-Hostinger não guarda essa pasta de um deploy para o outro (ela publica só os arquivos dos traces, gotcha 4 abaixo), então
-a chave é nova a cada build. Mesmo com a pasta guardada, o Next trocaria a chave a cada 14 dias: sem a variável, os ids
-nunca ficam estáveis.
+**O que entra no id** (provado em 09/12/2026, com builds locais do `next build --webpack`):
+- a **chave de criptografia das actions**. Sem a variável `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, o Next sorteia uma, guarda
+  em `.next/cache/.rscinfo` e a troca a cada 14 dias. Com a mesma chave, dois builds na mesma pasta deram os mesmos ids,
+  mesmo com o `.rscinfo` apagado; sem a chave, deram outros;
+- o **caminho absoluto da pasta** do build: o mesmo código e a mesma chave, montados em duas pastas, deram ids
+  diferentes.
 
-**A correção é a variável fixa no hPanel**, uma vez, por quem tem acesso a ele:
+**O que acontece na Hostinger.** Antes da chave, cada deploy saiu com um id diferente. Com a chave no hPanel (desde
+09/12/2026), os ids se revezaram entre dois valores a cada deploy (X, Y, X, Y no mesmo dia), o que indica duas pastas de
+build que se alternam. Por isso a chave **não** evita o erro da aba aberta durante o deploy: a rede continua sendo a tela
+de "Recarregar" (#349). A chave fica no hPanel: não faz mal, deixa cada pasta determinística e passa a valer sozinha se o
+caminho um dia ficar fixo (a pergunta foi levada ao suporte da Hostinger em 09/12/2026). Pelo código não há saída: o Next
+16.4.6 não tem opção para tirar o caminho do id, e remendar o `node_modules` dentro do build da Hostinger seria frágil.
+
+**A variável** (configurada em 09/12/2026), por quem tem acesso ao hPanel:
 1. Gere a chave na sua máquina, no Git Bash: `openssl rand -base64 32`. Ela vai **só** para o hPanel: nunca para o chat,
    o repositório, o `.env` local ou um print. Vazou, gere outra (abaixo).
-2. hPanel → o site → variáveis de ambiente → `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` = a chave.
-3. A variável vale a partir do **próximo build**, porque o Next a embute no build. Reiniciar o app não basta: é preciso um
-   deploy (um merge na `main` serve, se a variável já estiver salva antes dele).
-4. **Confira com dois deploys.** O primeiro depois de salvar troca os ids uma última vez (da chave sorteada para a fixa);
-   do primeiro para o segundo, eles têm de ficar iguais. Para ver os ids da página de login:
+2. hPanel → o site → variáveis de ambiente do app Node.js → `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` = a chave.
+3. Ela vale a partir do **próximo build**, porque o Next a embute no build. Salvar uma variável no hPanel dispara um
+   rebuild sem merge (visto em 09/12/2026, na troca da senha do banco), e um rebuild disparado assim pode sair sem a chave,
+   ou com outra, e trocar os ids uma vez.
+4. Para ver os ids da página de login:
    ```bash
    html=$(curl -s https://metodotia.com/login)
    for c in $(echo "$html" | grep -o -E '/_next/static/chunks/[^"]+\.js' | sort -u); do
      curl -s "https://metodotia.com$c" | grep -o -E 'createServerReference\)\("[0-9a-f]{40,42}"[^)]{0,80}"[A-Za-z_$]+"\)'
    done | sort -u
    ```
-   Se os ids continuarem mudando, a variável não está chegando ao build da Hostinger: pare e veja com o suporte dela.
-   O problema não se resolve no código.
 
-**O que continua quebrando a aba antiga** (e cai na tela de "Recarregar", que fica como rede de segurança):
+**O que sempre quebra a aba antiga** (e cai na tela de "Recarregar"), mesmo com o caminho fixo:
 - a action nova, renomeada, mudada de arquivo ou com argumentos diferentes (o primeiro byte do id registra os
   argumentos, então mudar a assinatura também muda o id);
 - os arquivos de JavaScript que o deploy apagou (`ChunkLoadError`).
 
-**O custo do lado bom.** Com os ids estáveis, a aba antiga chama a versão **nova** de uma action que manteve nome e
-argumentos. Se o formato do que ela devolve mudou, a tela antiga pode se confundir em vez de pedir para recarregar. É o
-mesmo risco de qualquer API, e a regra é: **mudou o formato do retorno de uma action, mude também o nome ou os
-argumentos** (guia 07).
+**Quando o id se repete.** Se dois deploys seguidos caírem na mesma pasta (ou se o caminho um dia ficar fixo), a aba
+antiga chama a versão **nova** de uma action que manteve nome e argumentos. Se o formato do que ela devolve mudou, a tela
+antiga pode se confundir em silêncio, em vez de pedir para recarregar. A regra é: **mudou o formato do retorno de uma
+action, mude também o nome ou os argumentos** (guia 07).
 
-**Trocar a chave** (se vazar): gere outra e salve no lugar. No deploy seguinte, todos os ids mudam uma vez, como era
-antes da variável. A chave também cifra os valores que uma action leva embutidos da página, então as páginas abertas
-antes da troca caem na tela de "Recarregar". Ninguém é deslogado: a sessão usa o `SESSION_SECRET`.
+**Trocar a chave** (se vazar): gere outra e salve no lugar. No deploy seguinte, todos os ids mudam uma vez. A chave
+também cifra os valores que uma action leva embutidos da página, então as páginas abertas antes da troca caem na tela de
+"Recarregar". Ninguém é deslogado: a sessão usa o `SESSION_SECRET`.
 
 **O `deploymentId` do Next foi estudado e descartado (09/12/2026).** Sem ele, o Next já recarrega a página inteira
 quando uma navegação de aba antiga encontra outro build (pelo id do build na resposta). Ele não resolve as duas falhas

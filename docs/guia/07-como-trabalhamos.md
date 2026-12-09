@@ -61,26 +61,43 @@ A Hostinger **não** aplica migration no deploy. Código novo com o banco antigo
 
 1. Local: `npm run db:migrate` gera a pasta em `prisma/migrations/`.
 2. Produção, **antes do merge**, pelo **SQL Editor do Supabase** (o caminho principal):
+   - confira que o editor está no projeto de **produção** (em 09/12/2026 a primeira tentativa foi no projeto errado):
+     um `SELECT table_schema, table_name FROM information_schema.tables WHERE table_name IN ('proposals',
+     'opportunities', 'obras')` tem de mostrar as três em `public`;
    - num editor vazio, escreva `BEGIN;`, cole o `migration.sql` inteiro (do VS Code ou pelo "Copy raw file" do
      GitHub, sem precisar trocar de branch) e termine com `COMMIT;`; rode. É tudo ou nada: se um comando falha no
      meio, nada fica pela metade e dá para rodar de novo;
    - exceção: migration com `ALTER TYPE … ADD VALUE` (valor novo de enum) roda sem o `BEGIN`/`COMMIT`. O comando
      até roda numa transação, mas o valor novo não pode ser usado na mesma transação (num default, num `UPDATE`).
 
-   Pelo terminal, só se precisar, e com as **duas** variáveis apontando para o Supabase. O schema tem
-   `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: com só a `DATABASE_URL` trocada,
-   o comando vai em silêncio para a `DIRECT_URL` do `.env` local, o banco do seu computador, e a migration nova
-   "funciona" ali (aconteceu em 02/12/2026, sem dano). Confira o host das duas antes e **pare** se alguma for
-   `localhost`. O `Read-Host` deixa a senha fora do histórico do PowerShell (`ConsoleHost_history.txt`), e o
-   `prisma.cmd` passa pela política de execução do Windows, que bloqueia o `npx.ps1`:
+   O terminal fica **só para o registro** (`migrate resolve`, opcional, item 5); a migration em si vai pelo SQL
+   Editor. O schema tem `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: sem as
+   **duas** URLs do Supabase, o comando vai em silêncio para o `.env` local, o banco do seu computador (aconteceu em
+   02/12/2026 e em 09/12/2026, quando a URL foi colada dentro das aspas do `Read-Host` e a variável ficou vazia; nos
+   dois casos, sem dano na produção). Use o bloco abaixo **inteiro**, num PowerShell aberto na pasta do projeto,
+   trocando só o `<pasta>` pelo nome da pasta da migration:
+   - não edite mais nada; cole cada URL só quando a pergunta aparecer e aperte Enter;
+   - na tela aparecem asteriscos (`-AsSecureString`), e o bloco só segue se as duas URLs forem do Supabase
+     (`*.supabase.com` ou `*.supabase.co`): vazia, `localhost` ou qualquer outra coisa param tudo antes do Prisma;
+   - o `& { … }` faz o bloco parar inteiro no primeiro erro (colado linha a linha, como o de antes, a conferência só
+     imprimia o host e a linha seguinte rodava mesmo assim), e o `finally` apaga as variáveis mesmo se o Prisma falhar;
+   - mande print **só** da última linha ("marked as applied"), nunca da tela com a URL. Se a URL apareceu num print,
+     troque a senha do banco.
    ```powershell
-   $env:DATABASE_URL = Read-Host "URL do Supabase (pooler)"
-   $env:DIRECT_URL = Read-Host "URL do Supabase (conexão direta, porta 5432)"
-   ([uri]$env:DATABASE_URL).Host; ([uri]$env:DIRECT_URL).Host   # PARE se algum for localhost
-   .\node_modules\.bin\prisma.cmd db execute --file prisma/migrations/<pasta>/migration.sql --schema prisma/schema.prisma
-   .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta>   # opcional: só registro
-   Remove-Item Env:DATABASE_URL, Env:DIRECT_URL
+   & {
+     if (-not (Test-Path .\node_modules\.bin\prisma.cmd)) { throw "Abra o terminal na pasta do projeto." }
+     $db = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (pooler) e aperte Enter" -AsSecureString)).Password
+     $direct = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (conexão direta, porta 5432) e aperte Enter" -AsSecureString)).Password
+     foreach ($u in @($db, $direct)) {
+       if (-not $u -or ([uri]$u).Host -notmatch '\.supabase\.(com|co)$') { throw "URL vazia ou fora do Supabase: nada foi feito." }
+     }
+     $env:DATABASE_URL = $db; $env:DIRECT_URL = $direct
+     try { .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta> }
+     finally { Remove-Item Env:DATABASE_URL, Env:DIRECT_URL -ErrorAction SilentlyContinue }
+   }
    ```
+   O `prisma.cmd` passa pela política de execução do Windows, que bloqueia o `npx.ps1`. A pasta da migration tem de
+   existir na branch em que o terminal está (sem ela, o Prisma responde P3017): depois do merge, a `main` serve.
 3. Confira na produção, num editor **separado**, que a migration entrou (um `SELECT` na coluna ou tabela nova). O
    resultado do próprio Run não prova nada; só o `SELECT` depois prova. Então ponha no PR o label
    **`migration-aplicada`**.
@@ -179,9 +196,11 @@ checagem prova e o que fazer quando falha: [06-antes-de-commitar](06-antes-de-co
 - **O `.env` nunca vai para o git.** Ele tem as chaves reais. Passe para outra máquina por pendrive
   ou gerenciador de senhas, nunca por e-mail ou WhatsApp.
 - **Mudou o formato do retorno de uma server action, mude também o nome ou os argumentos.** Com a
-  chave fixa das actions no hPanel, a aba que ficou aberta durante o deploy continua chamando a
-  action pelo mesmo id e recebe a resposta nova. Nome ou argumentos novos mudam o id, e a aba antiga
-  cai na tela de "Recarregar" em vez de se confundir (README §8, "Server actions: a chave fixa").
+  chave fixa das actions no hPanel, o id da action se repete quando dois deploys seguidos caem na
+  mesma pasta de build (a Hostinger alterna duas). Aí a aba que ficou aberta chama a versão nova pelo
+  mesmo id e pode se confundir em silêncio com uma resposta de formato novo. Nome ou argumentos
+  novos mudam o id, e a aba antiga cai na tela de "Recarregar" (README §8, "Server actions: a chave
+  fixa").
 
 ## Dicas de ambiente
 
