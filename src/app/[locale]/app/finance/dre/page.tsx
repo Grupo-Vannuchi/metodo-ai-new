@@ -9,6 +9,7 @@ import { ClientFilter } from "@/components/finance/client-filter";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
+import { isMonth } from "@/lib/obras/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function DrePage({
   const { month, contactId, companyId } = await searchParams;
 
   const base =
-    month && /^\d{4}-\d{2}$/.test(month)
+    month && isMonth(month)
       ? new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1)
       : new Date();
   const from = new Date(base.getFullYear(), base.getMonth(), 1);
