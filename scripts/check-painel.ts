@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { brasiliaDayEnd, brasiliaDayInterval, brasiliaDayRange } from "../src/lib/obras/dates";
 import { instantFilter, presetRange, resolveDashboardPeriod } from "../src/lib/dashboard-range";
+import { initialValueState, valueFromProduct, valueFromTyping } from "../src/lib/crm/value-from-product";
 
 process.env.TZ = "UTC";
 
@@ -111,6 +112,31 @@ const cases: { name: string; fn: () => void }[] = [
       assert.deepEqual(instantFilter({ gte }), { gte });
       assert.deepEqual(instantFilter({ gte, lt }), { gte, lt });
       assert.deepEqual(Object.keys(instantFilter({ gte, lt: undefined }) ?? {}), ["gte"]);
+    },
+  },
+  {
+    name: "the Valor from the product: the spec's table (empty fills, product corrects or clears, user never changes)",
+    fn: () => {
+      const empty = { value: 0, owner: "empty" } as const;
+      assert.deepEqual(valueFromProduct(empty, 1500), { value: 1500, owner: "product" }, "empty → fills");
+      assert.deepEqual(valueFromProduct({ value: 1500, owner: "product" }, 900), { value: 900, owner: "product" }, "autofilled → another price");
+      assert.deepEqual(valueFromProduct({ value: 1500, owner: "product" }, null), { value: 0, owner: "empty" }, "autofilled → product without price clears");
+      assert.deepEqual(valueFromProduct({ value: 1500, owner: "product" }, 0), { value: 0, owner: "empty" }, "price 0 is no price");
+      assert.deepEqual(valueFromProduct({ value: 2000, owner: "user" }, 1500), { value: 2000, owner: "user" }, "typed → kept");
+      assert.deepEqual(valueFromProduct({ value: 2000, owner: "user" }, null), { value: 2000, owner: "user" }, "typed → kept on clear");
+      assert.deepEqual(valueFromProduct(empty, null), empty, "empty + no price → nothing");
+      assert.deepEqual(valueFromProduct(empty, Number.NaN), empty, "NaN is no price");
+    },
+  },
+  {
+    name: "typing makes the Valor the person's; erasing it makes it empty again; a saved value above 0 is the person's",
+    fn: () => {
+      assert.deepEqual(valueFromTyping(1200), { value: 1200, owner: "user" });
+      assert.deepEqual(valueFromTyping(0), { value: 0, owner: "empty" });
+      assert.deepEqual(valueFromProduct(valueFromTyping(0), 1500), { value: 1500, owner: "product" });
+      assert.deepEqual(initialValueState(3000), { value: 3000, owner: "user" });
+      assert.deepEqual(initialValueState(0), { value: 0, owner: "empty" });
+      assert.deepEqual(initialValueState(Number.NaN), { value: 0, owner: "empty" });
     },
   },
 ];

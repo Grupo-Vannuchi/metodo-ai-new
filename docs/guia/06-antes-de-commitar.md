@@ -616,9 +616,12 @@ quando falha; se você matar o script no meio, apague à mão as organizações 
 - o intervalo de/até (`brasiliaDayInterval`), que é nulo se faltar um lado, se a data não existir ou se `from > to`;
 - a saída do `brasiliaDayRange`, a mesma de antes;
 - os botões fixos;
-- a precedência da URL: `from/to` vencem o `period`, e um par inválido cai no padrão da tela, nunca no `period`.
+- a precedência da URL: `from/to` vencem o `period`, e um par inválido cai no padrão da tela, nunca no `period`;
+- de quem é o Valor da oportunidade (`valueFromProduct`): vazio é preenchido; o preenchido pelo produto troca ou limpa;
+  o digitado nunca muda; um valor salvo maior que 0 é da pessoa.
 
-Roda com `TZ=UTC` e também no CI. Rode sempre que mexer em `dates.ts` ou no período do Painel.
+Roda com `TZ=UTC` e também no CI. Rode sempre que mexer em `dates.ts`, no período do Painel ou no Valor dos
+formulários da oportunidade.
 
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
 ([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já
