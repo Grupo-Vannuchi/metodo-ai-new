@@ -418,6 +418,7 @@
       "allFunnels": "Geral",
       "periodPick": "Período",
       "periodCustom": "Personalizado",
+      "periodClear": "Limpar período",
       "fixedWindowsNote": "As metas são do mês atual e a tendência, dos últimos 6 meses.",
       "wonBase": "Ganhos e perdas contam pela data de fechamento.",
       "topProductsBase": "Propostas criadas no período",

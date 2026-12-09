@@ -69,7 +69,14 @@ export function DashboardPeriod({
           {t(`period.${p}`)}
         </button>
       ))}
-      <DateRangePicker from={from ?? ""} to={to ?? ""} onApply={setRange} presets={false} emptyLabel={t("periodCustom")} />
+      <DateRangePicker
+        from={from ?? ""}
+        to={to ?? ""}
+        onApply={setRange}
+        presets={false}
+        emptyLabel={t("periodCustom")}
+        clearLabel={t("periodClear")}
+      />
     </div>
   );
 }

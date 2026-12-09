@@ -24,6 +24,7 @@ export function DateRangePicker({
   onApply,
   presets = true,
   emptyLabel,
+  clearLabel,
 }: {
   from: string;
   to: string;
@@ -32,6 +33,8 @@ export function DateRangePicker({
   presets?: boolean;
   /** The button's text with no range picked (default: the board's "Período"). */
   emptyLabel?: string;
+  /** The clear button's name for screen readers (default: the board's "Todo período", where clearing shows all). */
+  clearLabel?: string;
 }) {
   const t = useTranslations("crm.board");
   const locale = useLocale();
@@ -145,7 +148,7 @@ export function DateRangePicker({
           <button
             type="button"
             onClick={() => onApply(null, null)}
-            aria-label={t("filters.period.ALL")}
+            aria-label={clearLabel ?? t("filters.period.ALL")}
             className="ml-1 inline-flex items-center justify-center rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground max-md:size-11"
           >
             <X className="size-4" />

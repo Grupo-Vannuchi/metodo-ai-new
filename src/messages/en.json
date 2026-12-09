@@ -418,6 +418,7 @@
       "allFunnels": "All",
       "periodPick": "Period",
       "periodCustom": "Custom",
+      "periodClear": "Clear period",
       "fixedWindowsNote": "Goals are for the current month and the trend covers the last 6 months.",
       "wonBase": "Won and lost deals count by their close date.",
       "topProductsBase": "Proposals created in the period",
