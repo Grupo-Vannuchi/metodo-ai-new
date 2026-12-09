@@ -17,6 +17,7 @@ import {
 import { isCampaignStopper, pauseReasonText, recipientErrorText } from "@/lib/whatsapp-cloud/errors";
 import { pauseCloudCampaign } from "@/lib/whatsapp-cloud/campaign-pause";
 import { isWhatsappCloudEnabled } from "@/lib/whatsapp-cloud/rollout";
+import { brasiliaMonthStart } from "@/lib/obras/dates";
 
 /**
  * Campanhas oficiais: disparam um modelo aprovado pelo número de quem criou a
@@ -108,9 +109,9 @@ export async function dispatchCloudCampaignBatch(link: CloudCampaignLink): Promi
   const vars = templateVariables(def);
   const mapping = (link.params ?? {}) as ParamMapping;
 
-  // Cota mensal de disparos — o mesmo teto do disparo antigo.
+  // Cota mensal de disparos — o mesmo teto do disparo antigo, pelo mês de Brasília.
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthStart = brasiliaMonthStart(now);
   const sent = await db.campaignRecipient.count({
     where: { status: { in: ["SENT", "DELIVERED", "READ"] }, sentAt: { gte: monthStart } },
   });

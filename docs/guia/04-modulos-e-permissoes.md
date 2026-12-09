@@ -118,6 +118,11 @@ Não existe um terceiro lugar gateando alguma coisa. É sempre um destes três a
   módulo instalado ou não; estes números só existem para conter abuso/custo, iguais para todos.
   `emailBroadcastQuotaPerMonth` (50.000): e-mails aceitos pelo Resend no mês no submenu E-mail. É
   **separada** de `dispatchQuotaPerMonth` (Campanhas), e as duas não se somam.
+  As quatro cotas mensais (`dispatchQuotaPerMonth`, `emailBroadcastQuotaPerMonth`, `prospectingQuotaPerMonth` e
+  `extractionsPerMonth`) contam o mês de Brasília, como o Painel: viram à meia-noite de lá, pelo `brasiliaMonthStart()` de
+  [src/lib/obras/dates.ts](../../src/lib/obras/dates.ts), e não às 21:00 (a meia-noite UTC do servidor). Trava nova de cota
+  mensal usa o mesmo ajudante e entra na lista do `check:limits:db` (guia 06). Uma campanha ou um e-mail em massa
+  pausado por cota continua pausado até o "Retomar": a virada do mês não o religa.
   `microsoftDailyPersonal` (300) e `microsoftDailyWork` (10.000): estimativa de saídas por 24 h de uma caixa Microsoft conectada (Outlook pessoal e Microsoft 365). A Microsoft não informa o restante; o envio pausa no estimado ou na recusa real.
   `googleDailyPersonal` (500) e `googleDailyWork` (2.000): estimativa de saídas por 24 h de uma conta Google conectada (Gmail pessoal e Google Workspace). O Google não informa o restante; o envio pausa no estimado ou na recusa real.
   `smtpHourlyDefault` (100) e `smtpDailyDefault` (500): os limites por hora e por dia de uma conta SMTP quando a empresa não informa os dela. `smtpHourlyMax` (1.700, o ritmo mínimo de 2,1 s por e-mail) e `smtpDailyMax` (10.000): os tetos que o formulário aceita, com o limite por hora sempre menor ou igual ao do dia. Diferente da Microsoft e do Google, os limites do SMTP são **informados pela empresa** (cada provedor tem os seus): o envio espaça os e-mails para nunca passar do limite por hora e pausa ao chegar no do dia ou na recusa real do provedor.

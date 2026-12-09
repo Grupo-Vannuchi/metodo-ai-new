@@ -13,9 +13,9 @@ export const LIMITS: {
    * WHATSAPP_UNLIMITED_NUMBERS_ORG_IDS have none: read it through whatsappNumbersLimitFor
    * (src/lib/whatsapp/numbers-limit.ts), never this field directly. */
   whatsappNumbersLimit: number | null;
-  /** Campaign dispatches per month. */
+  /** Campaign dispatches per Brasília month (brasiliaMonthStart, src/lib/obras/dates.ts). */
   dispatchQuotaPerMonth: number;
-  /** Mass e-mails (submenu E-mail) per month — separate from Campaigns. */
+  /** Mass e-mails (submenu E-mail) per Brasília month — separate from Campaigns. */
   emailBroadcastQuotaPerMonth: number;
   /** Estimated e-mails per 24 h through a personal Microsoft mailbox (Outlook.com). */
   microsoftDailyPersonal: number;
@@ -33,9 +33,9 @@ export const LIMITS: {
   smtpHourlyMax: number;
   /** Highest daily limit the SMTP form accepts. */
   smtpDailyMax: number;
-  /** Prospecting leads per month. */
+  /** Prospecting leads per Brasília month. */
   prospectingQuotaPerMonth: number;
-  /** Prospecting extraction jobs per month. */
+  /** Prospecting extraction jobs per Brasília month. */
   extractionsPerMonth: number;
   /** AI copilot uses per day (org-wide). */
   assistantDailyLimit: number;

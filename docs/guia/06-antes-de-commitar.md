@@ -636,13 +636,23 @@ todas as travas termina em `not_configured`. Nem WhatsApp sai: a Evolution tamb�
   (endereço local, que a trava de dev deixa passar e não chega a ninguém);
 - os limites de cadastro no login social ([src/lib/signup-limits.ts](../../src/lib/signup-limits.ts) por
   [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts)): 10 contas novas por IP e 30 no site por hora, só ao criar conta
-  (entrar numa conta que já existe não conta), sem limite por IP quando não há IP; e a mensagem do `/login` para isso.
+  (entrar numa conta que já existe não conta), sem limite por IP quando não há IP; e a mensagem do `/login` para isso;
+- a virada das cotas mensais à meia-noite de Brasília, e não às 21:00 (a meia-noite UTC): um disparo, uma busca, um lead e um
+  e-mail da plataforma 30 minutos antes do `brasiliaMonthStart()` não contam no mês, e 30 minutos depois contam (o quadro
+  "Uso e cotas" e a cota do E-mail). Uma guarda lê os seis arquivos das travas (disparo, WhatsApp oficial, uso, prospecção
+  e os dois do E-mail) e exige a **chamada** `brasiliaMonthStart(` em cada um, sem nenhum `new Date(ano, mês, 1)`: é o que
+  prova as travas que só rodam com Evolution, Meta ou Resend.
+
+O script roda com `TZ=UTC`, como o servidor de produção: numa máquina no horário de Brasília, um `new Date(ano, mês, 1)` no
+lugar do mês de Brasília passaria despercebido no caso do banco. Cada parte da virada foi conferida com uma mutação: o
+quadro de uso e a cota do E-mail com o início do mês local (o caso do banco pega), cada uma das quatro outras travas de
+volta ao `new Date(ano, mês, 1)` e uma com o import sem a chamada (a guarda pega).
 
 Cria empresas `LIMITS-DB-*-<carimbo>` e usuários `limits-db-*-<carimbo>@test.local`, e apaga tudo o que criou, mesmo quando
 falha. Se você matar o script no meio, apague à mão os usuários cujo e-mail começa com `limits-db-` e as empresas cujo slug
 começa com `limits-db-`. Leva uns 25 s. Precisa do Postgres do Docker e de um `.env` válido. Rode sempre que mexer em
-`src/lib/email/tenant-send.ts`, `src/lib/signup-limits.ts`, nos limites de e-mail de `src/config/limits.ts` ou nas ações
-"Enviar e-mail" e "Enviar WhatsApp" das automações.
+`src/lib/email/tenant-send.ts`, `src/lib/signup-limits.ts`, nos limites de `src/config/limits.ts`, numa trava de cota mensal
+ou nas ações "Enviar e-mail" e "Enviar WhatsApp" das automações.
 
 `npm run check:opp-code` e `npm run check:opp-code:db` cobrem o número da oportunidade por funil
 ([src/lib/crm/opportunity-code.ts](../../src/lib/crm/opportunity-code.ts), guia 03). O primeiro

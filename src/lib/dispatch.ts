@@ -8,6 +8,7 @@ import { makeRateLimiter } from "@/lib/ratelimit";
 import { unsubscribeUrl } from "@/lib/unsubscribe";
 import { normalizeWhatsappNumber, looksLikeWhatsappMobile } from "@/lib/phone";
 import { LIMITS } from "@/config/limits";
+import { brasiliaMonthStart } from "@/lib/obras/dates";
 import { dispatchCloudCampaignBatch, findCloudCampaign } from "@/lib/whatsapp-cloud/campaign";
 
 /** Per-channel sliding-window rate limit (events per window) — a hard ceiling. */
@@ -85,11 +86,6 @@ export function renderTemplate(
     .replace(/\{\{\s*empresa\s*\}\}/gi, vars.empresa);
 }
 
-function startOfMonth(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1);
-}
-
 async function pause(campaignId: string): Promise<void> {
   await prisma.campaign.update({
     where: { id: campaignId },
@@ -128,12 +124,13 @@ export async function dispatchCampaignBatch(
     return { done: true };
   }
 
+  // The month is Brasília's: the quota renews at 00:00 there, not at 21:00 (UTC midnight).
   const quota = LIMITS.dispatchQuotaPerMonth;
   const sentThisMonth = await prisma.campaignRecipient.count({
     where: {
       organizationId: campaign.organizationId,
       status: { in: ["SENT", "DELIVERED", "READ"] },
-      sentAt: { gte: startOfMonth() },
+      sentAt: { gte: brasiliaMonthStart() },
     },
   });
   const remaining = quota - sentThisMonth;

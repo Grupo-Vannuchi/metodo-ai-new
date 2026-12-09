@@ -5,6 +5,7 @@ import { countConnections } from "@/lib/queries/connections";
 import { countDispatchedSince } from "@/lib/queries/campaigns";
 import { countLeadsSince, countJobsSince } from "@/lib/queries/extractions";
 import { assistantDailyCount } from "@/lib/assistant/quota";
+import { brasiliaMonthStart } from "@/lib/obras/dates";
 
 export type UsageMetric = { used: number; limit: number | null };
 
@@ -18,14 +19,9 @@ export type UsageSummary = {
   assistant: UsageMetric;
 };
 
-function startOfMonth(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1);
-}
-
-/** Current usage vs. the global limits, for the settings usage panel. */
+/** Current usage vs. the global limits, for the settings usage panel. The month is Brasília's, like the quotas. */
 export async function getUsageSummary(organizationId: string): Promise<UsageSummary> {
-  const monthStart = startOfMonth();
+  const monthStart = brasiliaMonthStart();
 
   const [seats, connections, dispatch, prospecting, searches, assistant] = await Promise.all([
     countMembers(organizationId),
