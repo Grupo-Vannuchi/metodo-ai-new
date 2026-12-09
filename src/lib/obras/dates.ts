@@ -1,9 +1,9 @@
 /**
  * Calendar dates in Brasília (America/Sao_Paulo), shared by Obras, Suprimentos, the CRM (the opportunity code, the
- * Painel and the goals), Financeiro (the DRE month check) and the monthly quotas (dispatches, prospecting, e-mail): the
- * server runs in UTC, so after 21:00 in Brasília its "today" is already tomorrow. A date-only column (`@db.Date`) holds
- * UTC midnight of the Brasília day (`new Date("AAAA-MM-DDT00:00:00Z")`) and is shown with timeZone "UTC", so it never
- * moves a day.
+ * Painel, the goals and the period of the board and the proposals), the Financeiro months and the monthly quotas
+ * (dispatches, prospecting, e-mail): the server runs in UTC, so after 21:00 in Brasília its "today" is already tomorrow.
+ * A date-only column (`@db.Date`) holds UTC midnight of the Brasília day (`new Date("AAAA-MM-DDT00:00:00Z")`) and is
+ * shown with timeZone "UTC", so it never moves a day.
  * Pure (no server-only): check:obras imports it.
  */
 export const OBRA_TZ = "America/Sao_Paulo";
@@ -114,6 +114,50 @@ export function brasiliaMonthStart(now: Date = new Date()): Date {
 export function brasiliaDayStart(day: string): Date {
   if (!isDay(day)) throw new Error(`invalid day: ${day}`);
   return new Date(`${day}${BRASILIA_MIDNIGHT_UTC}`);
+}
+
+/**
+ * Month "AAAA-MM" of a date-only value (UTC midnight of the day, like `dayToDate`, and like the Financeiro stores
+ * `dueDate`): from day 1 (inclusive) to day 1 of the next month (exclusive). Never depends on the machine's time zone.
+ */
+export function monthDayBounds(month: string): { start: Date; end: Date } {
+  if (!isMonth(month)) throw new Error(`invalid month: ${month}`);
+  return { start: dayToDate(`${month}-01`), end: dayToDate(`${shiftMonth(month, 1)}-01`) };
+}
+
+/**
+ * A range of Brasília days "AAAA-MM-DD" as instants, for a timestamp column such as `createdAt`: from 00:00 of `from` to
+ * the last millisecond of `to`. A side that isn't a real day is left open (an edited URL never throws).
+ */
+export function brasiliaDayRange(from?: string | null, to?: string | null): { gte?: Date; lte?: Date } {
+  const range: { gte?: Date; lte?: Date } = {};
+  if (from && isDay(from)) range.gte = brasiliaDayStart(from);
+  if (to && isDay(to)) range.lte = new Date(brasiliaDayStart(to).getTime() + DAY_MS - 1);
+  return range;
+}
+
+/** The period filter of the CRM board and the proposals list ("ALL" = no filter). */
+export type ListPeriod = "ALL" | "TODAY" | "7D" | "30D" | "MONTH" | "YEAR";
+
+/**
+ * Where a list's period filter starts (null = no lower bound). Today, this month and this year are Brasília's; 7 and 30
+ * days count back from now.
+ */
+export function periodStart(period: ListPeriod | undefined, now: Date = new Date()): Date | null {
+  switch (period) {
+    case "TODAY":
+      return brasiliaDayStart(brasiliaDay(now));
+    case "7D":
+      return new Date(now.getTime() - 7 * DAY_MS);
+    case "30D":
+      return new Date(now.getTime() - 30 * DAY_MS);
+    case "MONTH":
+      return brasiliaMonthStart(now);
+    case "YEAR":
+      return brasiliaYearStart(now);
+    default:
+      return null;
+  }
 }
 
 /**

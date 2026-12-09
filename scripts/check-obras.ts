@@ -41,6 +41,9 @@ import {
   brasiliaYearStart,
   brasiliaDayStart,
   paymentDay,
+  monthDayBounds,
+  brasiliaDayRange,
+  periodStart,
 } from "../src/lib/obras/dates";
 import { photoMimeFromBytes, fitWithin, takenAtFrom } from "../src/lib/obras/photo-rules";
 import { occurrenceSchema, emptyOccurrence } from "../src/lib/validations/occurrence";
@@ -160,6 +163,10 @@ import {
   requestReasonSchema,
 } from "../src/lib/validations/purchase-request";
 import { purchaseItemSchema } from "../src/lib/validations/purchase";
+
+// The server's clock, like production and the CI: on a machine in Brasília, a helper that slipped back to the server's
+// midnight (`setHours(0, 0, 0, 0)`) would pass unnoticed. Nothing above computes a date.
+process.env.TZ = "UTC";
 
 let passed = 0;
 function check(name: string, fn: () => void) {
@@ -350,6 +357,32 @@ check("the Brasília month (Painel and goals): 21:30 on 31/12 and 02:59Z on 01/0
     assert.equal(isMonth(bad), false, bad);
     assert.throws(() => monthStartInstant(bad), bad);
   }
+});
+
+check("Brasília days and months for the CRM lists and the Financeiro: day ranges, period starts, date-only month bounds", () => {
+  // The Financeiro's months are date-only values (UTC midnight of the day), December crossing into January.
+  const dec = monthDayBounds("2026-12");
+  assert.equal(dec.start.toISOString(), "2026-12-01T00:00:00.000Z");
+  assert.equal(dec.end.toISOString(), "2027-01-01T00:00:00.000Z");
+  assert.equal(monthDayBounds("2026-02").end.toISOString(), "2026-03-01T00:00:00.000Z");
+  for (const bad of ["2026-13", "2026-00", ""]) assert.throws(() => monthDayBounds(bad), bad);
+  // A picker range of Brasília days: 00:00 of the first to the last millisecond of the last, as instants.
+  const r = brasiliaDayRange("2026-12-09", "2026-12-09");
+  assert.equal(r.gte?.toISOString(), "2026-12-09T03:00:00.000Z");
+  assert.equal(r.lte?.toISOString(), "2026-12-10T02:59:59.999Z");
+  assert.ok(new Date("2026-12-10T01:00:00Z") <= r.lte!, "22:00 on 09/12 in Brasília is still 09/12");
+  assert.deepEqual(brasiliaDayRange("2026-02-30", "2026-12-09").gte, undefined, "a day that doesn't exist is ignored");
+  assert.deepEqual(brasiliaDayRange(undefined, null), {});
+  assert.equal(brasiliaDayRange("2026-12-01").lte, undefined);
+  // Period starts at 22:00 on 30/11 in Brasília (01:00 on 01/12 in UTC): still November, still the 30th.
+  const now = new Date("2026-12-01T01:00:00Z");
+  assert.equal(periodStart("TODAY", now)?.toISOString(), "2026-11-30T03:00:00.000Z");
+  assert.equal(periodStart("MONTH", now)?.toISOString(), "2026-11-01T03:00:00.000Z");
+  assert.equal(periodStart("YEAR", new Date("2027-01-01T01:00:00Z"))?.toISOString(), "2026-01-01T03:00:00.000Z");
+  assert.equal(periodStart("7D", now)?.toISOString(), "2026-11-24T01:00:00.000Z");
+  assert.equal(periodStart("30D", now)?.toISOString(), "2026-11-01T01:00:00.000Z");
+  assert.equal(periodStart("ALL", now), null);
+  assert.equal(periodStart(undefined, now), null);
 });
 
 check("occurrence validation: kind, text, and each impact only with its switch", () => {

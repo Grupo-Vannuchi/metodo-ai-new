@@ -410,7 +410,12 @@ total em centavos, e o que a gravação faz com a atividade da compra e do lanç
 [src/lib/obras/cost-activity.ts](../../src/lib/obras/cost-activity.ts)). E as contas do custo
 ([src/lib/obras/cost.ts](../../src/lib/obras/cost.ts)): os status que comprometem, cada real uma vez (antes e depois
 de lançar), "Sem atividade" (o id que não é do cronograma inclusive), a soma dos grupos, os centavos, o saldo negativo
-e o % sem previsto.
+e o % sem previsto. Das datas de Brasília que o CRM e o Financeiro usam (`src/lib/obras/dates.ts`): o mês de colunas de
+"dia" (`monthDayBounds`, dezembro virando janeiro), a faixa de dias do calendário como instantes (`brasiliaDayRange`, de
+03:00Z ao último milissegundo do dia; dia inexistente ignorado) e o começo do período das listas (`periodStart`: às
+22:00 de 30/11 em Brasília, "hoje" ainda é 30/11 e "este mês" ainda é novembro). O script roda com `TZ=UTC`, como o
+servidor e o CI: numa máquina em Brasília, um ajudante que voltasse à meia-noite do servidor (`setHours(0, 0, 0, 0)`)
+passaria despercebido.
 Rode sempre que mexer em `src/lib/obras/`, `src/lib/supplies/approval.ts`, `src/lib/supplies/purchase-status.ts`,
 `src/lib/supplies/purchase-request.ts`, `src/lib/supplies/price-history.ts`, `src/lib/supplies/close-partial.ts`,
 `src/lib/validations/purchase-approval.ts`,
@@ -601,6 +606,18 @@ tendência, o "Este mês", o "Este ano" e o mês atual de volta ao fuso do servi
 quando falha; se você matar o script no meio, apague à mão as organizações cujo `slug` começa com `dashboard-funnel-`
 (antes, os dados delas) e esses usuários. Roda só na sua máquina, não no CI. Rode sempre que mexer no Painel, no
 `closedIn` ou no relatório de vendas.
+
+`npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
+([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já
+01/12 em UTC), o "este mês" do resumo do Financeiro ainda é novembro, a janela do fluxo de caixa ainda termina em
+novembro, e o DRE de novembro pega o lançamento com vencimento em 30/11 e não o de 01/12. Uma guarda lê o quadro do CRM,
+a lista de propostas, o DRE e as consultas do Financeiro e exige as chamadas `brasiliaDayRange(`, `periodStart(`,
+`brasiliaMonth(` e `monthDayBounds(`, sem nenhum `new Date(ano, mês, 1)`, `setHours(0` ou dia lido sem fuso. Roda com
+`TZ=UTC`, como o servidor. Cada parte foi conferida com uma mutação: o resumo e o fluxo de caixa pelo mês do servidor (o
+caso do banco pega), o DRE, o quadro e as propostas de volta ao relógio do servidor (a guarda pega) e, de controle, o
+resumo sem o `TZ=UTC`, que passa numa máquina em Brasília. Cria a empresa `DATAS-BR-<carimbo>` e a apaga mesmo quando
+falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `datas-br-` (antes, os
+lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer num período do CRM ou num mês do Financeiro.
 
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em

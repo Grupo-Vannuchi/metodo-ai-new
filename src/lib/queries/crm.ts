@@ -3,6 +3,7 @@ import type { OpportunityStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
 import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
+import { periodStart, type ListPeriod } from "@/lib/obras/dates";
 
 export type BoardCard = {
   id: string;
@@ -44,7 +45,7 @@ async function defaultPipeline(organizationId: string) {
 // ── Board filters (status + period) ─────────────────────────────────────────
 /** "ACTIVE" = the default board (open + on-hold); the rest narrow to one status. */
 export type BoardStatusFilter = "ACTIVE" | "OPEN" | "ON_HOLD" | "WON" | "LOST" | "CANCELED" | "DECLINED";
-export type BoardPeriodFilter = "ALL" | "TODAY" | "7D" | "30D" | "MONTH" | "YEAR";
+export type BoardPeriodFilter = ListPeriod;
 
 export const BOARD_STATUS_FILTERS: BoardStatusFilter[] = ["ACTIVE", "OPEN", "ON_HOLD", "WON", "LOST", "CANCELED", "DECLINED"];
 export const BOARD_PERIOD_FILTERS: BoardPeriodFilter[] = ["ALL", "TODAY", "7D", "30D", "MONTH", "YEAR"];
@@ -72,34 +73,6 @@ function boardSearchWhere(search?: string) {
   return { OR: [{ title: c }, { code: c }, { company: { name: c } }, { contact: { name: c } }] };
 }
 
-/** Start-of-range Date for a period filter (null = no lower bound). */
-function periodCutoff(period?: BoardPeriodFilter): Date | null {
-  const now = new Date();
-  switch (period) {
-    case "TODAY": {
-      const d = new Date(now);
-      d.setHours(0, 0, 0, 0);
-      return d;
-    }
-    case "7D": {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 7);
-      return d;
-    }
-    case "30D": {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 30);
-      return d;
-    }
-    case "MONTH":
-      return new Date(now.getFullYear(), now.getMonth(), 1);
-    case "YEAR":
-      return new Date(now.getFullYear(), 0, 1);
-    default:
-      return null;
-  }
-}
-
 /** The full Kanban board: ordered stages, each with its ordered cards. When
  * `pipelineId` is given (and belongs to the org) that pipeline is shown;
  * otherwise the default (also the fallback when a stale id no longer exists).
@@ -116,7 +89,8 @@ export async function getBoard(
     (await defaultPipeline(organizationId));
   if (!pipeline) return null;
 
-  const cutoff = periodCutoff(filters.period);
+  // Today, this month and this year are Brasília's (periodStart), not the UTC server's.
+  const cutoff = periodStart(filters.period);
   // Explicit date range (from the calendar) wins over the legacy period preset.
   const createdAt =
     filters.from || filters.to

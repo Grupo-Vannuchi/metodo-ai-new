@@ -9,11 +9,9 @@ import { ClientFilter } from "@/components/finance/client-filter";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
-import { isMonth } from "@/lib/obras/dates";
+import { brasiliaMonth, isMonth, monthDayBounds, shiftMonth } from "@/lib/obras/dates";
 
 export const dynamic = "force-dynamic";
-
-const ymKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 export default async function DrePage({
   params,
@@ -28,21 +26,19 @@ export default async function DrePage({
   const t = await getTranslations("finance");
   const { month, contactId, companyId } = await searchParams;
 
-  const base =
-    month && isMonth(month)
-      ? new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1)
-      : new Date();
-  const from = new Date(base.getFullYear(), base.getMonth(), 1);
-  const to = new Date(base.getFullYear(), base.getMonth() + 1, 1);
-  const prev = new Date(base.getFullYear(), base.getMonth() - 1, 1);
-  const next = new Date(base.getFullYear(), base.getMonth() + 1, 1);
+  // Without ?month=, Brasília's month (from 21:00 on the last day the UTC server is already in the next one). The
+  // bounds are date-only values, the way the Financeiro stores dueDate (UTC midnight of the day).
+  const current = month && isMonth(month) ? month : brasiliaMonth();
+  const { start: from, end: to } = monthDayBounds(current);
+  const prev = shiftMonth(current, -1);
+  const next = shiftMonth(current, 1);
 
   const [dre, companies, contacts] = await Promise.all([
     getDre(ctx.organizationId, from, to, { contactId, companyId }),
     companyOptions(ctx.organizationId),
     contactOptions(ctx.organizationId),
   ]);
-  const label = from.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const label = from.toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 
   // Build the month-nav links preserving the client filter.
   const clientQs = contactId ? `&contactId=${contactId}` : companyId ? `&companyId=${companyId}` : "";
@@ -56,11 +52,11 @@ export default async function DrePage({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
-          <Link href={`/app/finance/dre?month=${ymKey(prev)}${clientQs}`} aria-label={t("prevMonth")} className={navCls}>
+          <Link href={`/app/finance/dre?month=${prev}${clientQs}`} aria-label={t("prevMonth")} className={navCls}>
             <ChevronLeft className="size-4" />
           </Link>
           <span className="min-w-40 text-center font-medium capitalize">{label}</span>
-          <Link href={`/app/finance/dre?month=${ymKey(next)}${clientQs}`} aria-label={t("nextMonth")} className={navCls}>
+          <Link href={`/app/finance/dre?month=${next}${clientQs}`} aria-label={t("nextMonth")} className={navCls}>
             <ChevronRight className="size-4" />
           </Link>
         </div>
