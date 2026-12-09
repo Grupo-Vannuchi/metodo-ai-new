@@ -1,6 +1,7 @@
 /**
  * Self-check of the dashboard package's pure parts: the Brasília day (src/lib/obras/dates.ts), the period of the URL
- * (src/lib/dashboard-range.ts) and who owns the opportunity's Valor (src/lib/crm/value-from-product.ts).
+ * (src/lib/dashboard-range.ts), who owns the opportunity's Valor (src/lib/crm/value-from-product.ts), the closed list's
+ * page and address (src/lib/crm/closed-list.ts) and the client's city (src/lib/crm/company-city.ts).
  * No database, network or `.env`. Runs with TZ=UTC, like the production server.
  *
  * Run: npm run check:painel
@@ -9,6 +10,8 @@ import assert from "node:assert/strict";
 import { brasiliaDayEnd, brasiliaDayInterval, brasiliaDayRange } from "../src/lib/obras/dates";
 import { instantFilter, presetRange, resolveDashboardPeriod } from "../src/lib/dashboard-range";
 import { initialValueState, valueFromProduct, valueFromTyping } from "../src/lib/crm/value-from-product";
+import { companyCity } from "../src/lib/crm/company-city";
+import { CLOSED_PAGE_SIZE, closedListHref, parsePage } from "../src/lib/crm/closed-list";
 
 process.env.TZ = "UTC";
 
@@ -137,6 +140,43 @@ const cases: { name: string; fn: () => void }[] = [
       assert.deepEqual(initialValueState(3000), { value: 3000, owner: "user" });
       assert.deepEqual(initialValueState(0), { value: 0, owner: "empty" });
       assert.deepEqual(initialValueState(Number.NaN), { value: 0, owner: "empty" });
+    },
+  },
+  {
+    name: "the client's city: trimmed, UF upper case, one key for any case; no city is null",
+    fn: () => {
+      assert.deepEqual(companyCity({ city: " Santos ", uf: "sp" }), { key: "santos|SP", label: "Santos/SP" });
+      assert.deepEqual(companyCity({ city: "SANTOS", uf: "SP" })?.key, "santos|SP");
+      assert.deepEqual(companyCity({ city: "Campinas" }), { key: "campinas|", label: "Campinas" });
+      assert.equal(companyCity({ city: "  ", uf: "SP" }), null);
+      assert.equal(companyCity({}), null);
+      assert.equal(companyCity(null), null);
+      assert.equal(companyCity({ city: 3, uf: "SP" }), null);
+    },
+  },
+  {
+    name: "?page= is a whole number from 1; text, 0, negative, fraction, repeated or 7+ digits are page 1",
+    fn: () => {
+      assert.equal(CLOSED_PAGE_SIZE, 50);
+      assert.equal(parsePage("2"), 2);
+      assert.equal(parsePage("999999"), 999999);
+      for (const bad of [undefined, "", "abc", "0", "-3", "1.5", "2e3", " 2", "02", "1000000", ["2", "3"]]) {
+        assert.equal(parsePage(bad), 1, JSON.stringify(bad));
+      }
+    },
+  },
+  {
+    name: "the closed list's address keeps status, period and funnel; never page 1; 'Tudo' is the default (left out)",
+    fn: () => {
+      const month = resolveDashboardPeriod({ period: "MONTH" }, "ALL", NOW);
+      const custom = resolveDashboardPeriod({ from: "2026-12-01", to: "2026-12-09" }, "ALL", NOW);
+      const all = resolveDashboardPeriod({}, "ALL", NOW);
+      assert.equal(closedListHref({ status: "WON", period: month, pipelineId: "p1" }), "/app/crm/closed?status=WON&period=MONTH&pipeline=p1");
+      assert.equal(closedListHref({ status: "WON", period: custom, pipelineId: null }), "/app/crm/closed?status=WON&from=2026-12-01&to=2026-12-09");
+      assert.equal(closedListHref({ status: "LOST", period: all }), "/app/crm/closed?status=LOST");
+      assert.equal(closedListHref({ status: "ALL", period: null, pipelineId: null }), "/app/crm/closed?status=ALL");
+      assert.equal(closedListHref({ status: "WON", period: month, page: 1 }), "/app/crm/closed?status=WON&period=MONTH");
+      assert.equal(closedListHref({ status: "WON", period: month, page: 3 }), "/app/crm/closed?status=WON&period=MONTH&page=3");
     },
   },
 ];

@@ -3,6 +3,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
 import { instantFilter, type PeriodRange } from "@/lib/dashboard-range";
 import { closedDate, closedIn, closedInPeriod } from "@/lib/crm/closed-in";
+import { companyCity } from "@/lib/crm/company-city";
 import { brasiliaMonth, monthStartInstant, shiftMonth } from "@/lib/obras/dates";
 
 /**
@@ -192,11 +193,9 @@ export async function getTopLocations(
 
   const acc = new Map<string, TopLocationRow>();
   for (const o of opps) {
-    const address = (o.company?.address ?? {}) as { city?: unknown; uf?: unknown };
-    const city = typeof address.city === "string" ? address.city.trim() : "";
-    const uf = typeof address.uf === "string" ? address.uf.trim().toUpperCase() : "";
-    const key = city ? `${city.toLowerCase()}|${uf}` : "";
-    const label = city ? (uf ? `${city}/${uf}` : city) : null;
+    const c = companyCity(o.company?.address);
+    const key = c?.key ?? "";
+    const label = c?.label ?? null;
     const row = acc.get(key) ?? { key: key || "none", label, count: 0, value: 0 };
     // The same city typed in different cases is one row; show a spelling that starts with a capital.
     if (label && row.label && startsLower(row.label) && !startsLower(label)) row.label = label;

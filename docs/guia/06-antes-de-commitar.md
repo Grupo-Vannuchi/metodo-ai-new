@@ -620,7 +620,9 @@ quando falha; se você matar o script no meio, apague à mão as organizações 
 - os botões fixos;
 - a precedência da URL: `from/to` vencem o `period`, e um par inválido cai no padrão da tela, nunca no `period`;
 - de quem é o Valor da oportunidade (`valueFromProduct`): vazio é preenchido; o preenchido pelo produto troca ou limpa;
-  o digitado nunca muda; um valor salvo maior que 0 é da pessoa.
+  o digitado nunca muda; um valor salvo maior que 0 é da pessoa;
+- a Cidade/UF da empresa cliente (`companyCity`); a página da URL (`parsePage`: texto, 0, negativo, fração e repetido
+  viram 1) e o endereço da lista Fechadas (`closedListHref`: mantém situação, período e funil; nunca leva a página 1).
 
 Roda com `TZ=UTC` e também no CI. Cada caso foi conferido com uma mutação que o quebra: o intervalo sem o `from > to`,
 o fim do dia sem as 24 horas, o `brasiliaDayRange` sem o − 1 ms, o `period` vencendo o `from/to`, o par inválido
