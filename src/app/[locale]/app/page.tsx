@@ -16,7 +16,13 @@ import {
 import { requireOrgContext } from "@/lib/tenant";
 import { getDashboardInsights, getFunnelChart, resolveDashboardFunnel } from "@/lib/queries/insights";
 import { getSalesReport } from "@/lib/queries/sales-report";
-import { getSalesLeaderboard, getMonthlyTrend, getTopProducts, getTopLocations } from "@/lib/queries/dashboard-extra";
+import {
+  getSalesLeaderboard,
+  getMonthlyTrend,
+  getTopProducts,
+  getTopLocations,
+  getWonByRegion,
+} from "@/lib/queries/dashboard-extra";
 import { getGoals, currentMonth } from "@/lib/queries/goals";
 import { availablePieModels } from "@/lib/dashboard-access";
 import { canUseScreen } from "@/lib/access";
@@ -64,7 +70,7 @@ export default async function DashboardPage({
   );
   const { pipelineId } = funnel;
 
-  const [ins, report, leaderboard, goals, trend, chart, topProducts, topLocations] = await Promise.all([
+  const [ins, report, leaderboard, goals, trend, chart, topProducts, topLocations, wonByRegion] = await Promise.all([
     getDashboardInsights(ctx.organizationId, { pipelineId, range }),
     getSalesReport(ctx.organizationId, range, pipelineId),
     getSalesLeaderboard(ctx.organizationId, range, pipelineId),
@@ -74,6 +80,7 @@ export default async function DashboardPage({
     getFunnelChart(ctx.organizationId, funnel),
     getTopProducts(ctx.organizationId, range, pipelineId),
     getTopLocations(ctx.organizationId, range, pipelineId),
+    getWonByRegion(ctx.organizationId, range, pipelineId),
   ]);
   const fmtMonth = (m: string) => {
     const [y, mo] = m.split("-").map(Number);
@@ -109,6 +116,7 @@ export default async function DashboardPage({
   const funnelValue = bars.reduce((a, b) => a + b.value, 0);
   const maxProduct = Math.max(1, ...topProducts.map((p) => p.value));
   const maxLocation = Math.max(1, ...topLocations.map((l) => l.count));
+  const maxRegion = Math.max(1, ...wonByRegion.regions.map((r) => r.value));
   const qtyFmt = new Intl.NumberFormat(locale === "pt" ? "pt-BR" : "en-US", { maximumFractionDigits: 2 });
   const maxLeader = Math.max(1, ...leaderboard.map((r) => r.wonValue));
   const maxTrend = Math.max(1, ...trend.map((p) => p.wonValue));
@@ -453,6 +461,60 @@ export default async function DashboardPage({
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+          {/* Services won by region: the client's city, its top services by value; "Sem cidade" apart (spec §4). */}
+          <div className="lg:col-span-2">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">{t("wonByRegionTitle")}</p>
+            <p className="-mt-1 mb-2 text-[11px] text-muted-foreground">{t("wonByRegionBase")}</p>
+            {wonByRegion.regions.length === 0 && !wonByRegion.noCity ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">{t("wonByRegionEmpty")}</p>
+            ) : (
+              <>
+                <ul className="@container flex flex-col gap-3">
+                  {wonByRegion.regions.map((r) => (
+                    <li key={r.key} className="flex flex-col gap-1">
+                      <div
+                        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 @md:flex @md:gap-2"
+                      >
+                        <span className="truncate text-xs font-medium @md:w-32 @md:shrink-0" title={r.label}>
+                          {r.label}
+                        </span>
+                        <div className="col-span-2 row-start-2 h-4 overflow-hidden rounded-md bg-muted @md:flex-1">
+                          <div
+                            className="h-full rounded-md bg-emerald-500/70"
+                            style={{ width: `${Math.max(6, (r.value / maxRegion) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="text-right text-xs tabular-nums text-muted-foreground @md:w-48 @md:shrink-0">
+                          <span className="font-medium text-foreground">{formatBRL(r.value)}</span>
+                          {" · "}
+                          {t("wonByRegionCount", { count: r.count })}
+                        </span>
+                      </div>
+                      {/* Wide list: the services start under the bar (w-32 + gap-2). Narrow: full width. */}
+                      <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-muted-foreground @md:pl-34">
+                        {r.services.map((s) => (
+                          <li key={s.key} className="min-w-0 max-w-full truncate">
+                            <span className={cn("text-foreground", !s.name && "italic text-muted-foreground")}>
+                              {s.name ?? t("noService")}
+                            </span>{" "}
+                            <span className="tabular-nums">
+                              {formatBRL(s.value)} · {t("wonByRegionCount", { count: s.count })}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+                {wonByRegion.noCity ? (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    <span className="italic">{t("noCity")}</span>: {formatBRL(wonByRegion.noCity.value)} ·{" "}
+                    {t("wonByRegionCount", { count: wonByRegion.noCity.count })}
+                  </p>
+                ) : null}
+              </>
             )}
           </div>
         </div>

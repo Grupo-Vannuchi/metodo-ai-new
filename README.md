@@ -250,7 +250,10 @@ variáveis no hPanel também dispara um rebuild do site, sem merge (visto em 09/
   Brasília com o "até" inteiro; `resolveDashboardPeriod`, em `src/lib/dashboard-range.ts`). Com `from`/`to` na URL, eles
   vencem o `period`, e um par inválido volta a Mês. As metas (do mês) e a tendência (6 meses) não seguem o período, e a
   tela avisa. Os "mais orçados" contam as propostas criadas no período, as "cidades" as oportunidades criadas, e os
-  ganhos pela data de fechamento; cada cartão diz isso. O cartão "Ganhos no período" abre a lista dessas vendas na
+  ganhos pela data de fechamento; cada cartão diz isso. O ranking "Serviços ganhos por região" (`getWonByRegion`, com
+  o agrupamento puro em `src/lib/crm/won-by-region.ts`) mostra as 6 cidades do cliente com mais valor ganho no período
+  e no funil, cada uma com os 3 serviços (o Produto/serviço da oportunidade) de maior valor; "Sem serviço" entra pelo
+  valor, e "Sem cidade" fica numa linha à parte. O cartão "Ganhos no período" abre a lista dessas vendas na
   tela Fechadas (`/app/crm/closed?status=WON&…`, montado por `closedListHref`, em `src/lib/crm/closed-list.ts`), com o
   mesmo período e o mesmo funil; a quantidade bate com a do cartão. A Fechadas resolve o período pela mesma regra
   (padrão "Tudo"), mostra o período e o funil ativos com "Limpar", as colunas Serviço e Cidade (`companyCity`, em
