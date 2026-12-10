@@ -157,9 +157,12 @@ export default async function ClosedOpportunitiesPage({
                     {o.companyName || o.contactName ? (
                       <p className="text-xs text-muted-foreground">{[o.companyName, o.contactName].filter(Boolean).join(" · ")}</p>
                     ) : null}
-                    <p className="text-xs text-muted-foreground">
-                      {t("colService")}: {o.service ?? "—"} · {t("colCity")}: {o.city ?? "—"}
-                    </p>
+                    {/* Only when there is one of the two (lost and canceled deals often have neither). */}
+                    {o.service || o.city ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t("colService")}: {o.service ?? "—"} · {t("colCity")}: {o.city ?? "—"}
+                      </p>
+                    ) : null}
                     {o.outcomeReason ? (
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {to("outcomeReason")}: {o.outcomeReason}
@@ -188,8 +191,9 @@ export default async function ClosedOpportunitiesPage({
               <thead className="border-b border-border text-muted-foreground">
                 <tr>
                   <th className="px-5 py-3 font-medium">{t("colOpp")}</th>
-                  <th className="px-5 py-3 font-medium">{t("colService")}</th>
-                  <th className="px-5 py-3 font-medium">{t("colCity")}</th>
+                  {/* Below xl (the sidebar takes ~260px), the two go under the title: the actions stay in view. */}
+                  <th className="px-5 py-3 font-medium max-xl:hidden">{t("colService")}</th>
+                  <th className="px-5 py-3 font-medium max-xl:hidden">{t("colCity")}</th>
                   <th className="px-5 py-3 font-medium">{t("colValue")}</th>
                   <th className="px-5 py-3 font-medium">{t("colStatus")}</th>
                   <th className="px-5 py-3 font-medium">{t("colClosedAt")}</th>
@@ -218,6 +222,11 @@ export default async function ClosedOpportunitiesPage({
                             {[o.companyName, o.contactName].filter(Boolean).join(" · ")}
                           </span>
                         ) : null}
+                        {o.service || o.city ? (
+                          <span className="text-xs text-muted-foreground xl:hidden">
+                            {t("colService")}: {o.service ?? "—"} · {t("colCity")}: {o.city ?? "—"}
+                          </span>
+                        ) : null}
                         {o.outcomeReason ? (
                           <span className="mt-0.5 text-xs text-muted-foreground">
                             {to("outcomeReason")}: {o.outcomeReason}
@@ -225,8 +234,8 @@ export default async function ClosedOpportunitiesPage({
                         ) : null}
                       </div>
                     </td>
-                    <td className="px-5 py-3 text-muted-foreground">{o.service ?? "—"}</td>
-                    <td className="px-5 py-3 text-muted-foreground">{o.city ?? "—"}</td>
+                    <td className="px-5 py-3 text-muted-foreground max-xl:hidden">{o.service ?? "—"}</td>
+                    <td className="px-5 py-3 text-muted-foreground max-xl:hidden">{o.city ?? "—"}</td>
                     <td className="px-5 py-3 font-semibold tabular-nums text-brand">{formatBRL(o.value)}</td>
                     <td className="px-5 py-3">
                       <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", STATUS_STYLE[o.status])}>

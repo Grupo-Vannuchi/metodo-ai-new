@@ -609,12 +609,13 @@ no lugar do mês de Brasília passaria despercebido. Cada caso foi conferido com
 o funil, a volta para o `updatedAt`, o resolve aceitando o id cru, a pizza juntando pelo nome, o relatório filtrando
 pelo id sem conferir, sem o "Outros", a previsão nunca "não configurada", os produtos sem o funil e, no mês, as metas, a
 tendência, o "Este mês", o "Este ano" e o mês atual de volta ao fuso do servidor; no período personalizado, o fim do
-dia sem o dia "até" inteiro e o `lt` ignorado nos ganhos (`closedInPeriod`), nos "mais orçados" e nas cidades. Cria
-duas empresas
-`DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários `dashboard-funnel-<carimbo>-*@example.test` e apaga tudo, mesmo
-quando falha; se você matar o script no meio, apague à mão as organizações cujo `slug` começa com `dashboard-funnel-`
-(antes, os dados delas) e esses usuários. Roda só na sua máquina, não no CI. Rode sempre que mexer no Painel, no
-`closedIn` ou no relatório de vendas.
+dia sem o dia "até" inteiro e o `lt` ignorado nos ganhos (`closedInPeriod`), nos "mais orçados" e nas cidades; na lista
+Fechadas (`listClosedOpportunities`), sem o `closedInPeriod`, o funil pelo id cru, sem o `nulls: "last"`, sem o
+desempate pelo id, a página além do fim virando a última e o `prisma` cru no lugar do `tenantDb` (na consulta toda e só
+na contagem e nas linhas). Cria duas empresas `DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários
+`dashboard-funnel-<carimbo>-*@example.test` e apaga tudo, mesmo quando falha; se você matar o script no meio, apague à
+mão as organizações cujo `slug` começa com `dashboard-funnel-` (antes, os dados delas) e esses usuários. Roda só na sua
+máquina, não no CI. Rode sempre que mexer no Painel, no `closedIn`, no relatório de vendas ou na lista Fechadas.
 
 `npm run check:painel` testa sem banco as partes puras do pacote do Painel
 ([scripts/check-painel.ts](../../scripts/check-painel.ts)):
@@ -630,8 +631,9 @@ quando falha; se você matar o script no meio, apague à mão as organizações 
 
 Roda com `TZ=UTC` e também no CI. Cada caso foi conferido com uma mutação que o quebra: o intervalo sem o `from > to`,
 o fim do dia sem as 24 horas, o `brasiliaDayRange` sem o − 1 ms, o `period` vencendo o `from/to`, o par inválido
-caindo no `period`, o Valor do produto que não troca de preço e o digitado sem proteção. Rode sempre que mexer em
-`dates.ts`, no período do Painel ou no Valor dos formulários da oportunidade.
+caindo no `period`, o Valor do produto que não troca de preço, o digitado sem proteção, o `parsePage` aceitando
+qualquer número, o `closedListHref` levando a página 1 e a UF sem maiúsculas. Rode sempre que mexer em `dates.ts`, no
+período do Painel, no Valor dos formulários da oportunidade ou na lista Fechadas.
 
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
 ([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já

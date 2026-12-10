@@ -2017,7 +2017,7 @@
       "clearFilters": "Limpar",
       "emptyPage": "Nada nesta página.",
       "lastPage": "Ir para a última página",
-      "approxDate": "Data aproximada: a última alteração (venda anterior ao registro da data de fechamento)",
+      "approxDate": "Data aproximada: a última alteração (fechada antes do registro da data de fechamento)",
       "filter": {
         "ALL": "Todas",
         "LOST": "Perdidas",
