@@ -18,8 +18,11 @@ como módulo pois não é para toda empresa a e específico de civil".
 - os elos sem FK com o CRM (§3 e §6);
 - a trava ao apagar o mês (§2).
 Também entraram os nits: o regime obrigatório em cada orçamento, o registro das duas FKs entre módulos no guia 03 e a
-numeração da proposta anotada para a fila (§9). Os pontos da §10 foram aceitos. Cada seção já tinha passado por ele
+numeração da proposta anotada para a fila. Os pontos da §10 foram aceitos. Cada seção já tinha passado por ele
 durante o desenho.
+
+**Atualização de 10/12:** a numeração da proposta foi corrigida no #355 (09/12), e o "Gerar proposta" usa a mesma
+função da "Nova proposta" (§4). A nota da fila saiu da §9.
 
 ## Como é hoje
 
@@ -338,8 +341,10 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
   - O nome leva o código ("1.2 Estrutura").
   - Uma etapa ou subetapa entra com quantidade 1 e o preço total do nó.
   - Um serviço entra com a quantidade, a unidade e o PU de venda.
-- **A proposta nasce em rascunho**, com o código sequencial das propostas e ligada à oportunidade, à empresa e ao
-  contato do orçamento.
+- **A proposta nasce em rascunho**, ligada à oportunidade, à empresa e ao contato do orçamento.
+  - O código vem do `takeProposalNumber` ([proposal-code.ts](../../../src/lib/crm/proposal-code.ts), #355), o mesmo
+    da "Nova proposta": o ano de Brasília, o maior do ano + 1, sob a trava `prop_code:<org>`, na mesma transação do
+    insert, com o índice único (empresa, ano, número) como segunda rede.
 - **Ao centavo:** Σ qtd × PU da proposta = total do orçamento, em qualquer nível (§3, as contas).
 - **Travada no servidor:**
   - `Proposal.budgetVersionId` (FK com `onDelete: Restrict`) marca a proposta gerada. Com ele preenchido, o
@@ -571,9 +576,6 @@ Cada um segue: plano → auditor → código → ponta a ponta + mutações → 
   sai com Un., Qtd., Valor unit. e Total.
 - Trazer os orçamentos do sistema atual: fica para a migração de dados no fim de Obras, como combinado na etapa 1.
 - O preço na Loja: na saída da prévia.
-- **A numeração da proposta** (`PROP-0001/26`) tem o mesmo defeito antigo da compra antes do 5b: usa o ano UTC
-  (`getFullYear`) e não tem trava, então duas criações ao mesmo tempo podem pegar o mesmo número. A proposta gerada
-  usa essa numeração como está. O defeito fica anotado para a fila, fora deste escopo.
 
 ## 10. Para o auditor
 
