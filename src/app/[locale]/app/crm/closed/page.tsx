@@ -38,7 +38,7 @@ export default async function ClosedOpportunitiesPage({
 
   const raw = (await searchParams)?.status;
   const status = (FILTERS.includes(raw as ClosedStatusFilter) ? raw : "ALL") as ClosedStatusFilter;
-  const opps = await listClosedOpportunities(ctx.organizationId, { status });
+  const { rows: opps } = await listClosedOpportunities(ctx.organizationId, { status });
 
   const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleDateString("pt-BR") : "—");
 

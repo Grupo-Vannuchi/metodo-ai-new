@@ -598,7 +598,11 @@ delas). Roda só na sua máquina, não no CI. Rode sempre que mexer na ordem dos
 - o mês é o de Brasília: uma venda às 23:30 do último dia (já o mês seguinte em UTC) conta no mês dela na tendência,
   nas metas e no período ("Este mês" e "Este ano");
 - um período personalizado conta o dia "até" inteiro, em Brasília: 23:30 entra e 00:00 do dia seguinte fica fora, nos
-  cartões, no relatório, no ranking, nos "mais orçados" e nas cidades.
+  cartões, no relatório, no ranking, nos "mais orçados" e nas cidades;
+- a lista Fechadas conta o mesmo que o cartão "Ganhos no período" (quantidade e valor), com funil e em "Geral"; um
+  funil de outra empresa é ignorado, e uma ganha de outra empresa nunca aparece;
+- a lista Fechadas pagina de 50 em 50 sem repetir nem perder linhas, com 70 ganhas no mesmo instante e 15 antigas sem
+  `closedAt` (sempre no fim); depois da última página, nenhuma linha e o total.
 
 O script roda com `TZ=UTC`, como o servidor de produção: numa máquina no horário de Brasília, um `new Date(ano, mês, 1)`
 no lugar do mês de Brasília passaria despercebido. Cada caso foi conferido com uma mutação que o quebra: os cartões sem
