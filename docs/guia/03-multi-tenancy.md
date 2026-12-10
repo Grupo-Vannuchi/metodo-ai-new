@@ -330,8 +330,11 @@ Postgres faz o que se espera dele.
   lixo) é "Geral" (`null`). A página e a rota da pizza (`/api/dashboard/pie`) passam pela mesma função, e as
   consultas (`getDashboardInsights`, `getFunnelChart`, `dashboardPie`, `getSalesLeaderboard`, `getMonthlyTrend`,
   `getTopProducts`, `getTopLocations`) recebem só o id resolvido. O `getSalesReport`, que o Copiloto também chama,
-  confere o id ele mesmo (`findFirst` no `tenantDb`) antes de filtrar. "Fechou no período" é uma regra só,
-  `closedIn` ([src/lib/crm/closed-in.ts](../../src/lib/crm/closed-in.ts)): o Painel, o relatório, as metas e o
+  confere o id ele mesmo (`findFirst` no `tenantDb`) antes de filtrar. A lista Fechadas
+  (`/app/crm/closed?pipeline=`, aberta pelo cartão "Ganhos no período") faz o mesmo no `listClosedOpportunities`
+  ([src/lib/queries/crm.ts](../../src/lib/queries/crm.ts)): um id de outra empresa é ignorado, e a lista conta todos
+  os funis. "Fechou no período" é uma regra só, `closedIn`
+  ([src/lib/crm/closed-in.ts](../../src/lib/crm/closed-in.ts)): o Painel, o relatório, a lista Fechadas, as metas e o
   conector (`mcp/crm.ts`) a usam. Prova: `check:dashboard-funnel:db` (guia 06).
 - A atividade da compra e do lançamento (`purchase_orders.activityId` e `finance_entries.activityId`, etapa 4) é só
   o id, sem FK, como o `obraId` desses dois modelos. A guarda é a gravação: uma atividade nova é conferida dentro da

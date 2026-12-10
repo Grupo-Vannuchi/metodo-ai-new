@@ -63,8 +63,8 @@ pequena: não exige entender nenhuma regra de negócio, e dá para confirmar soz
 **A tarefa:** mudar o texto do item **Painel** no menu lateral, nos dois idiomas.
 
 1. **Ache a chave.** É `app.nav.dashboard`, em
-   [src/messages/pt.json:322](../../src/messages/pt.json#L322) (hoje `"Painel"`) e
-   [src/messages/en.json:322](../../src/messages/en.json#L322) (hoje `"Dashboard"`). A mesma
+   [src/messages/pt.json:338](../../src/messages/pt.json#L338) (hoje `"Painel"`) e
+   [src/messages/en.json:338](../../src/messages/en.json#L338) (hoje `"Dashboard"`). A mesma
    chave nos dois arquivos é a regra 3 do `CLAUDE.md` (paridade de i18n) na prática, não só na
    teoria.
 2. **Por que esta chave e não outra:** "Painel" é o único item do menu marcado como

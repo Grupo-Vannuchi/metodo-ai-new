@@ -33,6 +33,8 @@ import { getDashboardInsights, getFunnelChart, resolveDashboardFunnel } from "@/
 import { dashboardPie, finalizePie, PIE_OTHER } from "@/lib/queries/dashboard";
 import { getSalesReport } from "@/lib/queries/sales-report";
 import { getMonthlyTrend, getSalesLeaderboard, getTopLocations, getTopProducts } from "@/lib/queries/dashboard-extra";
+import { listClosedOpportunities } from "@/lib/queries/crm";
+import { CLOSED_PAGE_SIZE } from "@/lib/crm/closed-list";
 import { currentMonth, getGoals } from "@/lib/queries/goals";
 import { presetRange, resolveDashboardPeriod } from "@/lib/dashboard-range";
 import { brasiliaDayInterval, brasiliaMonth, shiftMonth } from "@/lib/obras/dates";
@@ -356,6 +358,91 @@ check("9. a custom period counts the whole \"to\" day in Brasília: 23:30 in, 00
     await prisma.proposalItem.deleteMany({ where: { proposal: { opportunityId: { in: ids } } } });
     await prisma.proposal.deleteMany({ where: { opportunityId: { in: ids } } });
     await prisma.opportunity.deleteMany({ where: { id: { in: ids } } });
+  }
+});
+
+check("10. the closed list counts what the won card counts; a foreign funnel is ignored; never another company's", async () => {
+  for (const [pipelineId, range, what] of [
+    [s.vendas, presetRange("MONTH"), "Vendas, mês"],
+    [s.obras, presetRange("MONTH"), "Obras, mês"],
+    [null, presetRange("MONTH"), "Geral, mês"],
+    [s.vendas, presetRange("ALL"), "Vendas, tudo"],
+    [null, presetRange("ALL"), "Geral, tudo"],
+  ] as const) {
+    const card = await getDashboardInsights(s.orgA, { pipelineId, range });
+    const list = await listClosedOpportunities(s.orgA, { status: "WON", range, pipelineId });
+    assert.equal(list.total, card.pipeline.wonCount, `lista = cartão (${what})`);
+    assert.ok(list.total <= CLOSED_PAGE_SIZE, `o caso de valor cabe numa página (${what})`);
+    near(list.rows.reduce((a, r) => a + r.value, 0), card.pipeline.wonValue, `valor (${what})`);
+    assert.equal(list.funnel?.id ?? null, pipelineId, `funil (${what})`);
+  }
+  assert.equal((await listClosedOpportunities(s.orgA, { status: "WON", pipelineId: s.vendas })).funnel?.name, "Vendas");
+
+  const e1 = await prisma.stage.findFirstOrThrow({ where: { organizationId: s.orgB, pipelineId: s.grande, name: "E1" }, select: { id: true } });
+  const foreignWon = await opp(s.orgB, s.grande, e1.id, "Ganha da B", 999, { status: "WON", closedAt: new Date() });
+  try {
+    // A funnel of company B: ignored, the list counts every funnel of A ("Geral").
+    const foreign = await listClosedOpportunities(s.orgA, { status: "WON", pipelineId: s.grande });
+    const geral = await listClosedOpportunities(s.orgA, { status: "WON" });
+    assert.equal(foreign.funnel, null, "funil de fora ignorado");
+    assert.equal(foreign.total, geral.total, "funil de fora conta todos os funis");
+    for (const l of [foreign, geral, await listClosedOpportunities(s.orgA, {})]) {
+      assert.ok(!l.rows.some((r) => r.id === foreignWon), "a ganha da B nunca aparece na A");
+    }
+    assert.ok((await listClosedOpportunities(s.orgB, { status: "WON" })).rows.some((r) => r.id === foreignWon), "aparece na B");
+  } finally {
+    await prisma.opportunity.deleteMany({ where: { id: foreignWon } });
+  }
+});
+
+check("11. the closed list pages by 50 in a stable order: a batch with the same closedAt and the old ones without it", async () => {
+  const lote = await funnel(s.orgA, "Lote", 2);
+  const fim = await stage(s.orgA, lote, "Fim", 0, 100);
+  const same = new Date("2025-06-10T15:00:00Z");
+  const base = { organizationId: s.orgA, pipelineId: lote, stageId: fim, value: 1, status: "WON" as const };
+  try {
+    await prisma.opportunity.createMany({
+      data: [
+        // A batch closed at the same instant, edited at the same instant: only the id tells them apart.
+        ...Array.from({ length: 70 }, (_, i) => ({ ...base, title: `Lote ${i}`, closedAt: same, updatedAt: same })),
+        ...Array.from({ length: 20 }, (_, i) => ({ ...base, title: `Distinta ${i}`, closedAt: new Date(same.getTime() + (i + 1) * 3_600_000) })),
+        // Closed before closedAt existed: they count (and sort) by updatedAt, after every deal with a closedAt.
+        ...Array.from({ length: 15 }, (_, i) => ({ ...base, title: `Antiga ${i}`, closedAt: null, updatedAt: new Date(same.getTime() + (i % 5) * 86_400_000) })),
+      ],
+    });
+    const all = await prisma.opportunity.findMany({ where: { organizationId: s.orgA, pipelineId: lote }, select: { id: true } });
+    assert.equal(all.length, 105);
+
+    const rows: Awaited<ReturnType<typeof listClosedOpportunities>>["rows"] = [];
+    for (let page = 1; page <= 3; page++) {
+      const r = await listClosedOpportunities(s.orgA, { status: "WON", pipelineId: lote, page });
+      assert.equal(r.total, 105);
+      assert.equal(r.pageCount, 3);
+      assert.equal(r.page, page);
+      assert.equal(r.rows.length, page < 3 ? 50 : 5, `página ${page}`);
+      rows.push(...r.rows);
+    }
+    assert.equal(new Set(rows.map((r) => r.id)).size, 105, "nenhuma linha repetida entre as páginas");
+    assert.deepEqual(rows.map((r) => r.id).sort(), all.map((a) => a.id).sort(), "nenhuma linha perdida");
+
+    const firstOld = rows.findIndex((r) => r.closedAt === null);
+    assert.equal(firstOld, 90, "as antigas, sem closedAt, vêm depois de todas as outras");
+    for (let i = 1; i < rows.length; i++) {
+      const [a, b] = [rows[i - 1], rows[i]];
+      if ((a.closedAt === null) !== (b.closedAt === null)) continue;
+      assert.ok(a.closedOn.getTime() >= b.closedOn.getTime(), `ordem pela data em que conta (${i})`);
+      if (a.closedOn.getTime() === b.closedOn.getTime() && a.closedAt?.getTime() === b.closedAt?.getTime()) {
+        assert.ok(a.id > b.id, `empate desfeito pelo id, decrescente (${i})`);
+      }
+    }
+
+    // Past the last page: no rows, the total and the last page to link to.
+    const beyond = await listClosedOpportunities(s.orgA, { status: "WON", pipelineId: lote, page: 4 });
+    assert.deepEqual([beyond.rows.length, beyond.total, beyond.pageCount, beyond.page], [0, 105, 3, 4]);
+  } finally {
+    await prisma.opportunity.deleteMany({ where: { organizationId: s.orgA, pipelineId: lote } });
+    await prisma.stage.deleteMany({ where: { id: fim } });
+    await prisma.pipeline.deleteMany({ where: { id: lote } });
   }
 });
 

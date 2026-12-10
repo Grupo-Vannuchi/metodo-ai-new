@@ -250,7 +250,13 @@ variáveis no hPanel também dispara um rebuild do site, sem merge (visto em 09/
   Brasília com o "até" inteiro; `resolveDashboardPeriod`, em `src/lib/dashboard-range.ts`). Com `from`/`to` na URL, eles
   vencem o `period`, e um par inválido volta a Mês. As metas (do mês) e a tendência (6 meses) não seguem o período, e a
   tela avisa. Os "mais orçados" contam as propostas criadas no período, as "cidades" as oportunidades criadas, e os
-  ganhos pela data de fechamento; cada cartão diz isso. O funil vem do `?funnel=` ou, sem ele, do cookie
+  ganhos pela data de fechamento; cada cartão diz isso. O cartão "Ganhos no período" abre a lista dessas vendas na
+  tela Fechadas (`/app/crm/closed?status=WON&…`, montado por `closedListHref`, em `src/lib/crm/closed-list.ts`), com o
+  mesmo período e o mesmo funil; a quantidade bate com a do cartão. A Fechadas resolve o período pela mesma regra
+  (padrão "Tudo"), mostra o período e o funil ativos com "Limpar", as colunas Serviço e Cidade (`companyCity`, em
+  `src/lib/crm/company-city.ts`, a mesma regra das "cidades" do Painel) e pagina de 50 em 50 (`?page=`, por links no
+  servidor) na ordem `closedAt desc` (as antigas sem `closedAt` no fim, com "≈" na data), `updatedAt` e `id`. A data
+  "Fechada em" é a de Brasília, no idioma da página. O funil vem do `?funnel=` ou, sem ele, do cookie
   `dashboard_funnel` (o último escolhido neste navegador) e é resolvido entre os funis da empresa
   (`resolveDashboardFunnel`, em `src/lib/queries/insights.ts`): id de outra empresa, "all" ou lixo viram "Geral".
   Ele filtra os cartões, as barras (em "Geral", uma por funil), a pizza (a rota `/api/dashboard/pie` resolve de novo),

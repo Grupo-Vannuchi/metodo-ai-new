@@ -4,6 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
 import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
 import { periodStart, type ListPeriod } from "@/lib/obras/dates";
+import { closedDate, closedInPeriod } from "@/lib/crm/closed-in";
+import { companyCity } from "@/lib/crm/company-city";
+import { CLOSED_PAGE_SIZE } from "@/lib/crm/closed-list";
+import type { PeriodRange } from "@/lib/dashboard-range";
 
 export type BoardCard = {
   id: string;
@@ -228,47 +232,116 @@ export async function listMyOpportunities(organizationId: string, userId: string
 
 export type ClosedStatusFilter = "LOST" | "CANCELED" | "DECLINED" | "WON" | "ALL";
 
-/** Closed opportunities (won/lost/canceled/declined) — the "archive" where deals go when
- * they leave the board. Used by the closed-opportunities page so they can be
- * found and reopened. */
+export type ClosedRow = {
+  id: string;
+  code: string | null;
+  title: string;
+  value: number;
+  status: OpportunityStatus;
+  closedAt: Date | null;
+  /** The day it counts at (closedIn): closedAt, or updatedAt for a deal closed before closedAt existed. */
+  closedOn: Date;
+  outcomeReason: string | null;
+  stageName: string | null;
+  companyName: string | null;
+  contactName: string | null;
+  /** The opportunity's product or service (its catalog name). */
+  service: string | null;
+  /** City/UF of the client company (companyCity). */
+  city: string | null;
+};
+
+export type ClosedList = {
+  rows: ClosedRow[];
+  total: number;
+  page: number;
+  pageCount: number;
+  /** The funnel that filtered, once found in this company; null = every funnel. */
+  funnel: { id: string; name: string } | null;
+};
+
+export type ClosedListOpts = {
+  status?: ClosedStatusFilter;
+  range?: PeriodRange;
+  pipelineId?: string | null;
+  page?: number;
+  ownerId?: string;
+};
+
+/**
+ * Closed opportunities (won/lost/canceled/declined) — the "archive" where deals go when they leave the board,
+ * found and reopened on the closed page. With `range`, the ones closed in it (closedInPeriod, the dashboard's won
+ * card rule); with `pipelineId`, that funnel's, once found in this company (an id from elsewhere is ignored: every
+ * funnel). A page of CLOSED_PAGE_SIZE in a stable order (closedAt desc, the old ones without it last; updatedAt;
+ * id), the total and the page count. Past the last page: no rows, and no query with a huge offset. Reads scoped to
+ * the org via `tenantDb`.
+ */
 export async function listClosedOpportunities(
   organizationId: string,
-  opts: { status?: ClosedStatusFilter; ownerId?: string } = {},
-) {
+  opts: ClosedListOpts = {},
+): Promise<ClosedList> {
   const db = tenantDb(organizationId);
   const CLOSED: OpportunityStatus[] = ["LOST", "CANCELED", "DECLINED", "WON"];
   const statusWhere = opts.status && opts.status !== "ALL" ? opts.status : { in: CLOSED };
+  // The funnel only filters once found in this company: the raw id never becomes a filter (like getSalesReport).
+  const funnel = opts.pipelineId
+    ? await db.pipeline.findFirst({ where: { id: opts.pipelineId }, select: { id: true, name: true } })
+    : null;
+  const where = {
+    status: statusWhere,
+    ...closedInPeriod(opts.range ?? {}),
+    ...(funnel ? { pipelineId: funnel.id } : {}),
+    ...(opts.ownerId ? { ownerId: opts.ownerId } : {}),
+  };
 
-  const opps = await db.opportunity.findMany({
-    where: { status: statusWhere, ...(opts.ownerId ? { ownerId: opts.ownerId } : {}) },
-    orderBy: [{ closedAt: "desc" }, { updatedAt: "desc" }],
-    take: 200,
-    select: {
-      id: true,
-      code: true,
-      title: true,
-      value: true,
-      status: true,
-      closedAt: true,
-      outcomeReason: true,
-      stage: { select: { name: true } },
-      company: { select: { name: true } },
-      contact: { select: { name: true } },
-    },
-  });
+  const total = await db.opportunity.count({ where });
+  const pageCount = Math.max(1, Math.ceil(total / CLOSED_PAGE_SIZE));
+  const page = opts.page && opts.page > 0 ? Math.floor(opts.page) : 1;
+  const opps =
+    page > pageCount
+      ? []
+      : await db.opportunity.findMany({
+          where,
+          orderBy: [{ closedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }, { id: "desc" }],
+          skip: (page - 1) * CLOSED_PAGE_SIZE,
+          take: CLOSED_PAGE_SIZE,
+          select: {
+            id: true,
+            code: true,
+            title: true,
+            value: true,
+            status: true,
+            closedAt: true,
+            updatedAt: true,
+            outcomeReason: true,
+            stage: { select: { name: true } },
+            company: { select: { name: true, address: true } },
+            contact: { select: { name: true } },
+            productService: { select: { name: true } },
+          },
+        });
 
-  return opps.map((o) => ({
-    id: o.id,
-    code: o.code,
-    title: o.title,
-    value: Number(o.value),
-    status: o.status,
-    closedAt: o.closedAt,
-    outcomeReason: o.outcomeReason,
-    stageName: o.stage?.name ?? null,
-    companyName: o.company?.name ?? null,
-    contactName: o.contact?.name ?? null,
-  }));
+  return {
+    rows: opps.map((o) => ({
+      id: o.id,
+      code: o.code,
+      title: o.title,
+      value: Number(o.value),
+      status: o.status,
+      closedAt: o.closedAt,
+      closedOn: closedDate(o),
+      outcomeReason: o.outcomeReason,
+      stageName: o.stage?.name ?? null,
+      companyName: o.company?.name ?? null,
+      contactName: o.contact?.name ?? null,
+      service: o.productService?.name ?? null,
+      city: companyCity(o.company?.address)?.label ?? null,
+    })),
+    total,
+    page,
+    pageCount,
+    funnel,
+  };
 }
 
 /** Open opportunities (id + label) for linking tasks/finance. */

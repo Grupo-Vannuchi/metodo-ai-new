@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { formatBRL } from "@/lib/money";
 import { ALL_FUNNELS, DASHBOARD_FUNNEL_COOKIE } from "@/lib/dashboard-funnel";
 import { resolveDashboardPeriod } from "@/lib/dashboard-range";
+import { closedListHref } from "@/lib/crm/closed-list";
 
 export const dynamic = "force-dynamic";
 
@@ -137,6 +138,7 @@ export default async function DashboardPage({
     value: string;
     hint?: string;
     note?: { text: string; href: string | null } | null;
+    href?: string;
   }[] = [
     { icon: TrendingUp, label: t("openCount"), value: String(ins.pipeline.openCount) },
     { icon: CircleDollarSign, label: t("openValue"), value: formatBRL(ins.pipeline.openValue) },
@@ -151,6 +153,7 @@ export default async function DashboardPage({
       label: t("wonPeriod"),
       value: formatBRL(ins.pipeline.wonValue),
       hint: t("wonLost", { won: ins.pipeline.wonCount, lost: ins.pipeline.lostCount }),
+      href: closedListHref({ status: "WON", period, pipelineId }),
     },
   ];
 
@@ -204,29 +207,43 @@ export default async function DashboardPage({
       </div>
 
       <section className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((k) => (
-          <div key={k.label} className="hover-lift glass rounded-xl border border-border p-5 shadow-sm">
-            <div className="flex items-center gap-2 text-muted-foreground">
-              <k.icon className="size-4" />
-              <span className="text-sm">{k.label}</span>
+        {kpis.map((k) => {
+          const body = (
+            <>
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <k.icon className="size-4" />
+                <span className="text-sm">{k.label}</span>
+                {k.href ? <ArrowRight className="ml-auto size-4" aria-hidden /> : null}
+              </div>
+              <p className="mt-2 text-2xl font-bold">{k.value}</p>
+              {k.hint ? <p className="mt-1 text-xs text-muted-foreground">{k.hint}</p> : null}
+              {k.note ? (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {k.note.text}
+                  {k.note.href ? (
+                    <>
+                      {" · "}
+                      <Link href={k.note.href} className="font-medium text-brand hover:underline">
+                        {t("configure")}
+                      </Link>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+            </>
+          );
+          const cls = "hover-lift glass rounded-xl border border-border p-5 shadow-sm";
+          // The won card opens the list of those deals (closed page), same period and funnel (spec §3).
+          return k.href ? (
+            <Link key={k.label} href={k.href} className={cn(cls, "block hover:border-brand/40")}>
+              {body}
+            </Link>
+          ) : (
+            <div key={k.label} className={cls}>
+              {body}
             </div>
-            <p className="mt-2 text-2xl font-bold">{k.value}</p>
-            {k.hint ? <p className="mt-1 text-xs text-muted-foreground">{k.hint}</p> : null}
-            {k.note ? (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {k.note.text}
-                {k.note.href ? (
-                  <>
-                    {" · "}
-                    <Link href={k.note.href} className="font-medium text-brand hover:underline">
-                      {t("configure")}
-                    </Link>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
-          </div>
-        ))}
+          );
+        })}
       </section>
 
       {goalsWithTarget.length > 0 ? (
