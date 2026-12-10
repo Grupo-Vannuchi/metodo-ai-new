@@ -33,7 +33,7 @@ export type ImportErrorCode =
   | "dateRange"
   | "endBeforeStart"
   | "valueInvalid";
-export type ImportWarningCode = "groupFieldsIgnored" | "renumbered";
+export type ImportWarningCode = "groupFieldsIgnored" | "renumbered" | "undatedLeaf";
 /** `line` is the spreadsheet line (1 = the first line of the file); `count` only for "renumbered". */
 export type ImportIssue<C extends string = ImportErrorCode | ImportWarningCode> = { line: number; code: C; count?: number };
 
@@ -246,7 +246,9 @@ export function parseScheduleRows(rows: readonly (readonly ScheduleCell[])[]): S
       if (it.raw.start || it.raw.end || it.raw.value) warnings.push({ line: it.line, code: "groupFieldsIgnored" });
       continue;
     }
-    if (!it.raw.start || !it.raw.end) errors.push({ line: it.line, code: "dateMissing" });
+    // Orçamentos §5.1: a leaf with neither date is an undated item (it may have a value); with only one, an error.
+    if (!it.raw.start && !it.raw.end) warnings.push({ line: it.line, code: "undatedLeaf" });
+    else if (!it.raw.start || !it.raw.end) errors.push({ line: it.line, code: "dateMissing" });
     else {
       const start = parseImportDay(cells[n].start);
       const end = parseImportDay(cells[n].end);

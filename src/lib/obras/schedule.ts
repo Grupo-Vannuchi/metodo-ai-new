@@ -2,11 +2,13 @@
  * The schedule (cronograma) of an obra, pure (no server-only): check:obras, the actions and the screen use it. An item
  * without children is an activity when it has both dates, or an "undated" item (a group still empty, or one that lost
  * its last child); an item with children is a group, whose dates and value come from its descendants (spec etapa 2 §1).
+ * An undated item may have a planned value (Orçamentos §5.1): it adds to its group and to the Custos tab, never to the
+ * weights, the % nor the S curve, which read dated activities only.
  * The code ("1.2.3") is never stored: it comes from the order among siblings. The stored position only orders: gaps do
  * not matter, and ties fall back to createdAt, then id. The progress (4b) comes from the RDOs (src/lib/obras/progress.ts):
  * an activity's % is the one of its latest approved RDO; a group's is the weighted mean of its activities (spec etapa 2 §3).
  */
-import { dateToDay, isDay } from "@/lib/obras/dates";
+import { dateToDay, dayToDate, isDay } from "@/lib/obras/dates";
 
 export const SCHEDULE_MAX_ITEMS = 500;
 export const SCHEDULE_MAX_DEPTH = 4;
@@ -167,7 +169,12 @@ export function buildSchedule(
     });
     const children = (kids.get(r.id) ?? []).filter((c) => !seen.has(c.id));
     if (children.length === 0) {
-      if (!r.startDate || !r.endDate) return { start: null, end: null, budget: null, height: 1 };
+      if (!r.startDate || !r.endDate) {
+        // Orçamentos §5.1: an undated item may have a planned value. It adds to its group and to the Custos tab, never
+        // to the weights, the % nor the S curve (they read dated activities only).
+        out[index] = { ...out[index], budget: r.budget };
+        return { start: null, end: null, budget: r.budget, height: 1 };
+      }
       const start = dateToDay(r.startDate);
       const end = dateToDay(r.endDate);
       const official = progress.official.get(r.id);
@@ -238,13 +245,32 @@ export function buildSchedule(
   return out;
 }
 
+/**
+ * Whether turning this item into a group clears something (spec etapa 2 §1; Orçamentos §5.1): an activity loses its
+ * dates and value, an undated item its value. A sub-item or a move into it then asks first (needs_confirm).
+ */
+export function clearsAsParent(row: Pick<ScheduleRow, "kind" | "budget">): boolean {
+  return row.kind === "activity" || (row.kind === "undated" && row.budget !== null);
+}
+
+/** Dates and value as stored: both dates or none; the value with or without dates (Orçamentos §5.1); 0 = none. */
+export function activityFields(v: { startDate?: string; endDate?: string; budget?: number | null }) {
+  const dated = Boolean(v.startDate && v.endDate);
+  return {
+    startDate: dated ? dayToDate(v.startDate!) : null,
+    endDate: dated ? dayToDate(v.endDate!) : null,
+    budget: v.budget != null && v.budget > 0 ? Math.round(v.budget * 100) / 100 : null,
+  };
+}
+
 export type MoveTarget = { parentId: string | null; converts: boolean };
 
 /**
  * Where an item may go (spec §1, "Mover"): the first level (when it is not there) or any item outside its own subtree,
  * other than its current parent, as long as the moved subtree still fits in SCHEDULE_MAX_DEPTH levels. `converts` = the
- * new parent is an activity, which becomes a group (its dates and value are cleared, after a confirmation). `rows` in
- * display order, as buildSchedule returns them (parents before children: one pass finds the subtree).
+ * new parent loses something when it becomes a group (clearsAsParent: its dates and value are cleared, after a
+ * confirmation). `rows` in display order, as buildSchedule returns them (parents before children: one pass finds the
+ * subtree).
  */
 export function moveTargets(rows: readonly ScheduleRow[], id: string): MoveTarget[] {
   const self = rows.find((r) => r.id === id);
@@ -256,7 +282,7 @@ export function moveTargets(rows: readonly ScheduleRow[], id: string): MoveTarge
   for (const r of rows) {
     if (inside.has(r.id) || r.id === self.parentId) continue;
     if (r.depth + self.height > SCHEDULE_MAX_DEPTH) continue;
-    targets.push({ parentId: r.id, converts: r.kind === "activity" });
+    targets.push({ parentId: r.id, converts: clearsAsParent(r) });
   }
   return targets;
 }

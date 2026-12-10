@@ -9,8 +9,8 @@ const day = z
 
 /**
  * An item of the schedule (spec etapa 2 §1): both dates or none (none = a group, or an item waiting for dates), the
- * end not before the start, the value only with dates. Whether this item may have dates (a group may not; an activity
- * keeps them) is checked by the action, which knows the item.
+ * end not before the start, the value with or without dates (Orçamentos §5.1). Whether this item may have dates (a
+ * group may not; an activity keeps them) is checked by the action, which knows the item.
  */
 export const activitySchema = z
   .object({
@@ -20,8 +20,7 @@ export const activitySchema = z
     budget: z.number().min(0).max(ACTIVITY_BUDGET_MAX).nullable().optional(),
   })
   .refine((v) => !v.startDate === !v.endDate, { path: ["endDate"] })
-  .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, { path: ["endDate"] })
-  .refine((v) => v.budget == null || Boolean(v.startDate), { path: ["budget"] });
+  .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, { path: ["endDate"] });
 
 export type ActivityInput = z.input<typeof activitySchema>;
 

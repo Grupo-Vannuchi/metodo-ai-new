@@ -131,6 +131,8 @@ export type SCurve = {
   financial: boolean;
   /** Dated activities without a value: they count zero in the financial curve, and the screen says how many. */
   withoutBudget: number;
+  /** Orçamentos §5.1: the planned value of undated items, out of this curve until they get dates (0 without values). */
+  undatedValue: number;
   /** The paid line exists (finance screen and a financial chart). */
   paid: boolean;
   points: SCurvePoint[];
@@ -182,7 +184,8 @@ const actualWhole = (at: { actual: number; done: boolean }) => (at.done ? 100 : 
  * The S curve (spec §3). `rows` = buildSchedule's rows WITH the values (the weights and the financial curve use them;
  * withoutValues takes them out for whoever may not see them). `payments` = null without the finance screen. Each
  * point's actual, measured and paid use min(its day, asOf); a period starting after asOf has none. The last point that
- * has them adds every payment, so the paid line ends at the Geral's "Pago".
+ * has them adds every payment, so the paid line ends at the Geral's "Pago". Undated items never enter the curve, even
+ * with a value (Orçamentos §5.1): their sum comes apart, in undatedValue, so the screen says how much is out.
  */
 export function buildSCurve(input: {
   rows: readonly ScheduleRow[];
@@ -238,6 +241,7 @@ export function buildSCurve(input: {
     now: { planned: floor0(now.planned), actual: actualWhole(now) },
     financial,
     withoutBudget: acts.filter((a) => !(a.budget !== null && a.budget > 0)).length,
+    undatedValue: cents(input.rows.reduce((s, r) => s + (r.kind === "undated" && r.budget !== null ? r.budget : 0), 0)),
     paid: payments !== null,
     points,
   };
@@ -250,6 +254,7 @@ export function withoutValues(curve: SCurveResult): SCurveResult {
     ...curve,
     financial: false,
     withoutBudget: 0,
+    undatedValue: 0,
     paid: false,
     points: curve.points.map((x) => ({ ...x, plannedValue: null, measuredValue: null, paidValue: null })),
   };
