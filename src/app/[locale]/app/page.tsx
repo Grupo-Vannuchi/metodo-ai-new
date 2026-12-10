@@ -382,7 +382,7 @@ export default async function DashboardPage({
       <section className="glass rounded-xl border border-border p-5 shadow-sm">
         <h2 className="text-sm font-semibold">{tr("title")}</h2>
         <p className="mb-4 mt-0.5 text-xs text-muted-foreground">{t("wonBase")}</p>
-        {/* Side by side only from xl: at 1024 px a half leaves ~72 px for each of the 3 values. */}
+        {/* Side by side only from xl: below it, a half fits 3 mini cards at 14 px but not 7 digits (~1218-1263 px). */}
         <div className="grid gap-4 xl:grid-cols-2">
           <div className="@container">
             {/* 3 per row only when the block has room (26rem): at 768 px they stack. */}

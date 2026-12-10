@@ -236,7 +236,8 @@ const REPORT_VALUE_CLASS =
 ```
 
 - A grade do bloco: `grid gap-4 lg:grid-cols-2` → `grid gap-4 xl:grid-cols-2`, com o comentário
-  `{/* Side by side only from xl: at 1024 px a half leaves ~72 px for each of the 3 values. */}`.
+  `{/* Side by side only from xl: below it, a half fits 3 mini cards at 14 px but not 7 digits (~1218-1263 px). */}`
+  (texto corrigido depois da opção b: a 1024 px os mini-cartões empilham na metade; o `xl` age em ~1218–1263 px).
 - A grade dos 3 mini-cartões (decisão do auditor para os 768 px, opção b): ela ganha um `<div className="@container">`
   em volta e passa de `grid grid-cols-3 gap-3` para `grid grid-cols-1 gap-3 @min-[26rem]:grid-cols-3`, com o
   comentário `{/* 3 per row only when the block has room (26rem): at 768 px they stack. */}`. Motivo do auditor:
