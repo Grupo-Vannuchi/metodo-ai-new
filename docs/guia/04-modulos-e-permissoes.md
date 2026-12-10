@@ -303,8 +303,8 @@ valor (num item sem datas com valor, ele perde o valor, com a mesma confirmaçã
 `convertParent` igual a `true` (`needs_confirm` sem ela, nada muda), e a tela pergunta antes. Item sem datas pode ter
 valor orçado (Orçamentos §5.1): soma no grupo e no previsto da aba Custos, e fica fora do %, dos pesos e da curva S. A
 "Nova atividade" sem datas nasce como item sem datas e pode ter valor. Na planilha, a folha sem as duas datas vira item
-sem datas, com um único aviso `undatedLeaf` para todas (com a contagem); com uma só data, é erro. Compra, lançamento e RDO
-continuam só em atividade com datas.
+sem datas, com um único aviso `undatedLeaf` para todas (com a contagem); com uma só data, é erro. Compra, lançamento
+e RDO continuam só em atividade com datas.
 Trocar um cronograma que já existe pela planilha pede `replace` igual a `true` do mesmo jeito. Até 500 itens por obra
 (`limit`) e 4 níveis. O % de cada atividade e a situação (Concluída, Atrasada, No prazo) são calculados na leitura,
 só de RDO **aprovado** (o de dia mais recente; um enviado mais novo aparece como "aguardando aprovação"), por
@@ -321,8 +321,9 @@ tabela"). A curva física (previsto × realizado, em %) aparece para quem tem a 
 do grupo e só com RDO **aprovado**. A financeira (planejado × medido, em R$; o medido é o valor de cada atividade vezes
 o % aprovado, nunca o peso) segue a regra do valor orçado (OWNER/ADMIN ou tela `finance`) e só aparece quando alguma
 atividade tem valor. O valor dos itens sem datas fica fora dela, com o aviso "R$ X em itens sem datas" (`undatedValue`,
-zerado pelo `withoutValues`; sem a curva financeira, o aviso vai para a física). A linha do **pago** (despesas quitadas da obra) pede a tela `finance`, que exige o Financeiro
-instalado: a página passa `withPaid: canFinance`, e sem ela as despesas nem são lidas. Sem a permissão do valor,
+zerado pelo `withoutValues`; sem a curva financeira, o aviso vai para a física). A linha do **pago** (despesas
+quitadas da obra) pede a tela `finance`, que exige o Financeiro instalado: a página passa `withPaid: canFinance`, e
+sem ela as despesas nem são lidas. Sem a permissão do valor,
 `withoutValues` tira todo R$ da curva na consulta, antes de devolver. O dia de cada pagamento é o `settledAt` (ou o
 vencimento, em dado antigo) por `paymentDay`: meia-noite UTC exata é a data que o formulário gravou; qualquer outro
 instante vira o dia de Brasília. O eixo tem um ponto por semana (segunda a domingo, valor do domingo); passando de 104
