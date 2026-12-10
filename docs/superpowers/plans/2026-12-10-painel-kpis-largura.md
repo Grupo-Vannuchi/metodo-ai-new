@@ -274,7 +274,7 @@ recebe "R$ 1.234.567,89" e depois "R$ 123.456.789,00" no DOM. Ele confere:
 |---|---|---|---|
 | M5 | o valor volta a `text-lg` (sem o `clamp`) | 1280 | 18 px: os 7 dígitos (144,5) quebram em 115 úteis |
 | M6 | o mini-cartão perde o `@container` (o `cqi` mede a grade, ~447 px) | 1280 | 18 px: os 7 dígitos quebram |
-| M7 | a grade do bloco volta a `lg:grid-cols-2` | 1024 | 72 px úteis: os 7 dígitos quebram |
+| M7 | a grade do bloco volta a `lg:grid-cols-2` | 1240 | metade de 426 px, 3 colunas com 108 úteis: quebram |
 | M8 | o valor perde o `[overflow-wrap:anywhere]`, com 9 dígitos | 1280 | 130 px em 115: o valor sai do mini-cartão |
 | M9 | a grade dos mini-cartões volta a `grid-cols-3` (sem o `@min-[26rem]`) | 768 | 103 úteis: os 7 dígitos quebram |
 
@@ -282,7 +282,19 @@ Além das 4 larguras, a medida passa a 780 px (3 colunas, 7 dígitos podem quebr
 numa linha).
 
 O auditor sugeriu a M5 a 1024. Com o bloco empilhado a 1024, os mini-cartões têm ~184 px úteis e o `clamp` fica no
-teto: lá ele não age. O piso age a 1280, então a M5 e a M6 rodam a 1280, e a M7 cobre a 1024.
+teto: lá ele não age. O piso age a 1280, então a M5 e a M6 rodam a 1280.
+
+**A M7 saiu de 1024 para 1240** (medido; decisão do auditor, opção i):
+- Na medida, a M7 a 1024 não acusou. Com a grade dos mini-cartões pelo `@min-[26rem]`, a metade esquerda tem 318 px
+  a 1024. É menos que 416, então os 3 empilham sozinhos dentro dela (292 úteis, uma linha).
+- O `xl` age em outra faixa. Com `lg:grid-cols-2`, a metade cresce 0,5 px por pixel de tela: chega a 416 px por
+  volta de 1218 e só tem 112,4 úteis por volta de 1264. No meio, ficam 3 colunas no piso, e os 7 dígitos quebram.
+- A varredura de 1200 a 1260 (`$S/fix/mini-m7.txt`) mostra isso:
+  - não acusa a 1200 (metade de 406 px, 1 coluna);
+  - acusa a 1220 (105 úteis), 1240 (108) e 1260 (111);
+  - com o `xl`, as mesmas larguras empilham o bloco e ficam com 242 a 262 úteis, numa linha.
+- Sem o `xl`, haveria uma 2ª faixa estreita, ~1218–1263, em janelas comuns de notebook. Com ele, sobra só a de
+  ~772–795.
 
 - [ ] **Step 3: validações e commit**
 
