@@ -32,6 +32,7 @@ import { RdoPeriodPdf } from "@/components/obras/rdo-period-pdf";
 import { TasksManager } from "@/components/tasks/tasks-manager";
 import { OBRA_STATUS_STYLE } from "@/components/obras/status-style";
 import { buttonVariants } from "@/components/ui/button";
+import { KPI_CARD, KPI_VALUE } from "@/components/ui/kpi";
 import { Link } from "@/i18n/navigation";
 import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -198,10 +199,13 @@ export default async function ObraPage({
                   <Link
                     href={`/app/obras/${obra.id}?tab=custos`}
                     data-card="cost"
-                    className="flex flex-col rounded-xl border border-border bg-card p-4 hover:bg-muted/40"
+                    className={cn(
+                      KPI_CARD,
+                      "flex flex-col rounded-xl border border-border bg-card p-4 hover:bg-muted/40",
+                    )}
                   >
                     <span className="text-xs text-muted-foreground">{t("general.cost")}</span>
-                    <span className="text-xl font-semibold tabular-nums">
+                    <span className={cn("font-semibold", KPI_VALUE.xl)}>
                       {formatBRL((costTotal.committed + costTotal.spent) / 100)}
                     </span>
                     {costTotal.usedPercent !== null ? (
@@ -246,9 +250,9 @@ export default async function ObraPage({
                     ...(links?.openTasks != null ? [[t("general.tasksOpen"), String(links.openTasks)]] : []),
                   ] as [string, string][]
                 ).map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-border bg-card p-4">
+                  <div key={label} className={cn(KPI_CARD, "rounded-xl border border-border bg-card p-4")}>
                     <p className="text-xs text-muted-foreground">{label}</p>
-                    <p className="text-xl font-semibold tabular-nums">{value}</p>
+                    <p className={cn("font-semibold", KPI_VALUE.xl)}>{value}</p>
                   </div>
                 ))}
               </div>

@@ -4,6 +4,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { getFinanceSummary } from "@/lib/queries/finance";
 import { formatBRL } from "@/lib/money";
 import { buttonVariants } from "@/components/ui/button";
+import { KPI_CARD, KPI_VALUE } from "@/components/ui/kpi";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
@@ -31,11 +32,12 @@ export default async function FinanceOverview({
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 4 per row only from xl: at 1024 px a quarter leaves ~120 px, and "-R$ 1.234.567,89" needs ~155 at 18 px. */}
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c) => (
-          <div key={c.label} className="rounded-xl border border-border bg-card p-5">
+          <div key={c.label} className={cn(KPI_CARD, "rounded-xl border border-border bg-card p-5")}>
             <p className="text-sm text-muted-foreground">{c.label}</p>
-            <p className={cn("mt-1 text-2xl font-bold tabular-nums", c.tone)}>{formatBRL(c.value)}</p>
+            <p className={cn("mt-1 font-bold", KPI_VALUE["2xl"], c.tone)}>{formatBRL(c.value)}</p>
           </div>
         ))}
       </section>

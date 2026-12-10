@@ -14,6 +14,7 @@ import { requireOrgContext } from "@/lib/tenant";
 import { getSupplyIndicators } from "@/lib/queries/supply-indicators";
 import { resolveLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
+import { KPI_CARD, KPI_VALUE } from "@/components/ui/kpi";
 import { guardArea } from "@/lib/page-guards";
 
 export const dynamic = "force-dynamic";
@@ -47,11 +48,11 @@ function Tile({
         <span className="text-xs text-muted-foreground">{label}</span>
         {Icon ? <Icon className={cn("size-4", tone === "default" ? "text-muted-foreground" : toneCls)} /> : null}
       </div>
-      <div className={cn("mt-1 text-2xl font-bold tabular-nums", toneCls)}>{value}</div>
+      <div className={cn("mt-1 font-bold", KPI_VALUE["2xl"], toneCls)}>{value}</div>
       {sub ? <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div> : null}
     </>
   );
-  const base = "block rounded-xl border border-border bg-card p-4";
+  const base = cn(KPI_CARD, "block rounded-xl border border-border bg-card p-4");
   return href ? (
     <Link href={href} className={cn(base, "hover-lift hover:border-brand/40")}>
       {inner}
