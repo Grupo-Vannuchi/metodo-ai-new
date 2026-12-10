@@ -25,6 +25,8 @@ export const GATEABLE_SCREENS = [
   "hr",
   "supplies",
   "obras",
+  "orcamentos",
+  "sinapi",
   "downloader",
 ] as const;
 

@@ -364,6 +364,8 @@
       "supplyRegistries": "Registries",
       "suppliers": "Suppliers",
       "obras": "Construction",
+      "orcamentos": "Budgets",
+      "sinapi": "SINAPI tables",
       "loja": "Store",
       "connections": "Connections",
       "settings": "Settings",
@@ -375,6 +377,7 @@
         "hr": "People",
         "supplies": "Supplies",
         "obras": "Construction",
+        "orcamentos": "Budgets",
         "system": "System"
       },
       "signOut": "Sign out",
@@ -5136,6 +5139,17 @@
       "error": "Could not load the activities. Reload the page to try again.",
       "empty": "This obra has no activity with dates in its schedule."
     }
+  },
+  "orcamentos": {
+    "title": "Budgets",
+    "subtitle": "Construction budgets with the compositions and prices of the SINAPI table.",
+    "empty": "No budgets yet.",
+    "goSinapi": "See the SINAPI tables"
+  },
+  "sinapi": {
+    "title": "SINAPI tables",
+    "subtitle": "SINAPI prices and compositions, by month, state and regime.",
+    "empty": "No SINAPI tables yet."
   },
   "emailUnsubscribe": {
     "title": "Unsubscribe",

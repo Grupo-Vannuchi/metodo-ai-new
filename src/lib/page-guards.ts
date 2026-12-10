@@ -25,8 +25,10 @@ export const AREA_GUARDS = {
   finance: { screen: "finance", module: "finance" },
   hr: { screen: "hr", module: "hr" },
   obras: { screen: "obras", module: "obras" },
+  orcamentos: { screen: "orcamentos", module: "orcamentos" },
   proposals: { screen: "proposals", module: "crm" },
   prospecting: { screen: "prospecting", module: "marketing" },
+  sinapi: { screen: "sinapi", module: "orcamentos" },
   supplies: { screen: "supplies", module: "supplies" },
   tasks: { screen: "tasks", module: "tasks" },
 } as const satisfies Record<string, { screen: Screen; module: ModuleId }>;

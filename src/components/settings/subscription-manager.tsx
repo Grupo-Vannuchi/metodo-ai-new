@@ -12,6 +12,7 @@ import {
   CheckSquare,
   Download,
   HardHat,
+  Calculator,
   Boxes,
   Plus,
   Loader2,
@@ -39,6 +40,7 @@ const ICONS: Record<string, LucideIcon> = {
   CheckSquare,
   Download,
   HardHat,
+  Calculator,
 };
 
 /** Per-module gradient (mirrors the store banner) for a consistent identity. */
@@ -53,6 +55,7 @@ const THEME: Record<string, string> = {
   tasks: "from-slate-500 to-slate-700",
   downloader: "from-red-500 to-rose-600",
   obras: "from-yellow-500 to-amber-600",
+  orcamentos: "from-lime-500 to-green-600",
 };
 
 export type BillingModule = {

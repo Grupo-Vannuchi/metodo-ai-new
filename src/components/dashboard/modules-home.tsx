@@ -9,6 +9,7 @@ import {
   Sparkles,
   CheckSquare,
   HardHat,
+  Calculator,
   Boxes,
   Store,
   ArrowRight,
@@ -28,6 +29,7 @@ const ICONS: Record<string, LucideIcon> = {
   Sparkles,
   CheckSquare,
   HardHat,
+  Calculator,
 };
 
 /** Screens whose page is not at `/app/<screen>` (see components/app/app-nav.tsx). */

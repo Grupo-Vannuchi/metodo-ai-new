@@ -21,6 +21,8 @@ import {
   Target,
   Boxes,
   HardHat,
+  Calculator,
+  Sheet,
   Download,
   ChevronDown,
   ChevronRight,
@@ -59,11 +61,13 @@ type NavKey =
   | "supplyRegistries"
   | "suppliers"
   | "obras"
+  | "orcamentos"
+  | "sinapi"
   | "downloader"
   | "loja"
   | "settings";
 type Item = { href: string; key: NavKey; icon: typeof LayoutDashboard };
-type GroupKey = "general" | "crm" | "comms" | "finance" | "hr" | "supplies" | "obras" | "system";
+type GroupKey = "general" | "crm" | "comms" | "finance" | "hr" | "supplies" | "obras" | "orcamentos" | "system";
 type Group = { key: GroupKey; items: Item[] };
 
 /** Nav items grouped into collapsible sections. */
@@ -115,6 +119,13 @@ const GROUPS: Group[] = [
   {
     key: "obras",
     items: [{ href: "/app/obras", key: "obras", icon: HardHat }],
+  },
+  {
+    key: "orcamentos",
+    items: [
+      { href: "/app/orcamentos", key: "orcamentos", icon: Calculator },
+      { href: "/app/sinapi", key: "sinapi", icon: Sheet },
+    ],
   },
 ];
 
