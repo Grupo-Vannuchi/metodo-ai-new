@@ -43,7 +43,7 @@ período e no funil, cada uma com os seus 3 serviços de maior valor, e "Sem cid
 5. **O teto `RANKING_SCAN` lê as mais recentes primeiro**: `closedAt desc` com `nulls: "last"`, `updatedAt desc`, `id
    desc`, a mesma ordem da lista Fechadas. Só importa com mais de 20.000 ganhas no período.
 6. **Empates:** valor desc, depois quantidade desc, depois a chave (cidade sem maiúsculas; id do serviço). A ordem não
-   muda entre uma visita e outra.
+   muda entre uma visita e outra. O caso puro prova os dois desempates, nas cidades e nos serviços (nit a do auditor).
 7. **Sem link por cidade.** A lista Fechadas não filtra por cidade; fica fora deste PR.
 
 ## Arquivos
@@ -108,25 +108,23 @@ O comentário do topo do arquivo ganha "and the won deals by region (src/lib/crm
     fn: () => {
       assert.deepEqual([REGION_LIMIT, REGION_SERVICE_LIMIT], [6, 3]);
       assert.deepEqual(rankWonByRegion([]), { regions: [], noCity: null });
-      const d = (value: number, address: unknown, serviceId: string | null = null, serviceName: string | null = null) => ({
-        value,
-        address,
-        serviceId,
-        serviceName,
-      });
+      const d = (value: number, address: unknown, serviceId: string | null = null, serviceName: string | null = null) =>
+        ({ value, address, serviceId, serviceName });
       const at = (city: string, uf = "SP") => ({ city, uf });
       const r = rankWonByRegion([
         d(50_000, at("santos", "sp"), "reforma", "Reforma"),
         d(30_000, at("Santos"), "reforma", "Reforma"),
-        d(10_000, at("Santos"), "pintura", "Pintura"),
-        d(8_000, at("Santos"), "telhado", "Telhado"),
+        // Out of value order on purpose: a sort by count alone (stable) would keep Elétrica in the top 3.
         d(2_000, at("Santos"), "eletrica", "Elétrica"),
         d(5_000, at("Santos")),
+        d(8_000, at("Santos"), "telhado", "Telhado"),
+        d(10_000, at("Santos"), "pintura", "Pintura"),
         d(25_000, at("Campinas")),
         d(15_000, at("Campinas"), "pintura", "Pintura"),
-        d(30_000, at("Cidade 3", "MG")),
-        d(0.1, at("Cidade 3", "MG")),
-        d(0.2, at("Cidade 3", "MG")),
+        // 10.000,10 three times is 30000.300000000003 in floating point: the cents make it 30000.3.
+        d(10_000.1, at("Cidade 3", "MG")),
+        d(10_000.1, at("Cidade 3", "MG")),
+        d(10_000.1, at("Cidade 3", "MG")),
         d(20_000, at("Cidade 4", "MG")),
         d(10_000, at("Cidade 5", "MG")),
         d(2_000, at("Cidade 6", "MG")),
@@ -134,8 +132,8 @@ O comentário do topo do arquivo ganha "and the won deals by region (src/lib/crm
         d(2_000, at("Cidade 6", "MG")),
         d(1_000, at("Cidade 7", "MG")),
         // No city: larger than any city, and still apart.
-        d(200_000, {}),
-        d(100_000, null),
+        d(200_000.2, {}),
+        d(100_000.1, null),
       ]);
       const row = (x: { label: string; value: number; count: number }) => `${x.label}:${x.value}:${x.count}`;
       assert.deepEqual(r.regions.map(row), [
@@ -151,8 +149,26 @@ O comentário do topo do arquivo ganha "and the won deals by region (src/lib/crm
       assert.deepEqual(services(0), ["Reforma:80000:2", "Pintura:10000:1", "Telhado:8000:1"]);
       // "Sem serviço" ranks by value like any service.
       assert.deepEqual(services(1), ["null:25000:1", "Pintura:15000:1"]);
+      assert.deepEqual(services(2), ["null:30000.3:3"]);
       assert.deepEqual(services(5), ["null:6000:3"]);
-      assert.deepEqual(r.noCity, { value: 300_000, count: 2 });
+      assert.deepEqual(r.noCity, { value: 300_000.3, count: 2 });
+
+      // Ties (the same value): more deals first, then the key. Inserted out of order, so a missing rule shows.
+      const tiedCities = rankWonByRegion([
+        d(1_000, at("Beta")),
+        d(1_000, at("Alfa")),
+        d(500, at("Gama")),
+        d(500, at("Gama")),
+        d(1_000, at("Delta")),
+      ]).regions.map(row);
+      assert.deepEqual(tiedCities, ["Gama/SP:1000:2", "Alfa/SP:1000:1", "Beta/SP:1000:1", "Delta/SP:1000:1"]);
+      const tiedServices = rankWonByRegion([
+        d(800, at("Santos"), "b", "B"),
+        d(800, at("Santos"), "a", "A"),
+        d(400, at("Santos"), "c", "C"),
+        d(400, at("Santos"), "c", "C"),
+      ]).regions[0].services.map((s) => s.name);
+      assert.deepEqual(tiedServices, ["C", "A", "B"]);
     },
   },
 ```
@@ -247,15 +263,22 @@ function byValue(a: { value: number; count: number; key: string }, b: { value: n
 export function rankWonByRegion(deals: WonDeal[]): WonByRegion {
   type City = { label: string; value: number; count: number; services: Map<string, RegionService> };
   const cities = new Map<string, City>();
-  let noCity: { value: number; count: number } | null = null;
+  let noCityValue = 0;
+  let noCityCount = 0;
 
   for (const d of deals) {
     const c = companyCity(d.address);
     if (!c) {
-      noCity = { value: (noCity?.value ?? 0) + d.value, count: (noCity?.count ?? 0) + 1 };
+      noCityValue += d.value;
+      noCityCount += 1;
       continue;
     }
-    const city = cities.get(c.key) ?? { label: c.label, value: 0, count: 0, services: new Map<string, RegionService>() };
+    const city = cities.get(c.key) ?? {
+      label: c.label,
+      value: 0,
+      count: 0,
+      services: new Map<string, RegionService>(),
+    };
     city.label = betterCityLabel(city.label, c.label);
     city.value += d.value;
     city.count += 1;
@@ -280,7 +303,7 @@ export function rankWonByRegion(deals: WonDeal[]): WonByRegion {
     }))
     .sort(byValue)
     .slice(0, REGION_LIMIT);
-  return { regions, noCity: noCity ? { value: cents(noCity.value), count: noCity.count } : null };
+  return { regions, noCity: noCityCount ? { value: cents(noCityValue), count: noCityCount } : null };
 }
 ```
 
@@ -297,7 +320,7 @@ Expected: `✅ Dashboard by funnel (database): 12 checks passed.` (o caso 5 prov
 No item do `check:painel`, depois de "a Cidade/UF da empresa cliente (`companyCity`);": "o rótulo da mesma cidade
 digitada de jeitos diferentes (`betterCityLabel`, o de maiúscula); o agrupamento dos serviços ganhos por região
 (`rankWonByRegion`): as 6 cidades de maior valor, 3 serviços em cada, 'Sem serviço' entre eles pelo valor, 'Sem cidade'
-à parte mesmo quando é a maior, e os centavos;".
+à parte mesmo quando é a maior, os centavos e os empates (mais vendas primeiro, depois a chave);".
 
 - [ ] **Step 7: commit**
 
@@ -632,7 +655,9 @@ demonstração local, com o prefixo `TESTE-REGIOES`:
 - 8 cidades com ganhas neste mês, uma delas escrita de dois jeitos ("santos"/"sp" e "Santos"/"SP");
 - numa cidade, 4 serviços e uma ganha sem serviço; um serviço inativo;
 - 2 ganhas sem cidade (uma empresa sem endereço e uma sem empresa);
-- uma perdida e uma ganha no mês passado, que não entram.
+- uma perdida e uma ganha no mês passado, que não entram;
+- uma cidade com valor de 8 dígitos e mais de 100 vendas (por exemplo "R$ 12.345.678,90 · 123 vendas"), para a
+  coluna `@md:w-48` (nit c do auditor).
 
 O `down` apaga tudo o que começa com `TESTE-REGIOES` e mostra a contagem que sobrou.
 
@@ -640,7 +665,9 @@ No Chrome de automação, servidor local, sem nenhum clique que grave:
 - o cartão com 6 cidades pela ordem do valor, "Santos/SP" uma vez só, 3 serviços por cidade e "Sem cidade" no fim;
 - o serviço inativo com o nome; "Sem serviço" em itálico;
 - com um funil escolhido e com um intervalo personalizado, os números mudam junto com o cartão "Ganhos no período";
-- 375, 1024 e 1440 px, sem estouro horizontal, com a janela à frente; os serviços quebram linha sem sair do cartão.
+- 375, 1024 e 1440 px, sem estouro horizontal, com a janela à frente; os serviços quebram linha sem sair do cartão;
+- a 1024 e a 1440 px, o "R$ 12.345.678,90 · 123 vendas" pode quebrar em duas linhas, mas não sai do cartão nem empurra a
+  barra.
 
 Depois, `down`.
 
@@ -654,12 +681,17 @@ Depois, `down`.
 | R4 | os serviços pela quantidade, não pelo valor | check:painel (os serviços de Santos: os de 1 venda empatam e vão pela chave) |
 | R5 | a cidade pelo rótulo, não pela chave | check:painel (Santos em duas linhas) |
 | R6 | `betterCityLabel` sempre com o primeiro | check:painel (o rótulo) |
-| R7 | sem o `cents` na cidade | check:painel (30000.3) |
+| R7 | sem o `cents` na cidade | check:painel (30000.300000000003) |
+| R7b | sem o `cents` nos serviços | check:painel (os serviços da Cidade 3) |
+| R7c | sem o `cents` no "Sem cidade" | check:painel (300000.30000000005) |
 | R8 | `getWonByRegion` sem o `status: "WON"` | caso 12 (Santos) |
 | R9 | `getWonByRegion` sem o `closedInPeriod` | caso 12 (Santos) |
 | R10 | `getWonByRegion` sem o `inFunnel` | caso 12 (Vitória) |
 | R11 | `getWonByRegion` com o `lt` ignorado | caso 12 (a borda) |
 | R12 | `getWonByRegion` com `prisma` cru no lugar do `tenantDb` | caso 12 (a cidade da B) |
+| R13 | `byValue` sem o desempate pela quantidade | check:painel (os empates) |
+| R14 | o serviço inativo vira "Sem serviço" (o nome só quando `active`) | caso 12 ("Telhado antigo") |
+| R15 | `byValue` sem o desempate pela chave | check:painel (os empates) |
 
 - [ ] **Step 3: PR em rascunho**
 
