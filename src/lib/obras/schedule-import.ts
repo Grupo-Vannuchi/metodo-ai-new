@@ -239,6 +239,7 @@ export function parseScheduleRows(rows: readonly (readonly ScheduleCell[])[]): S
   if (items.length > SCHEDULE_MAX_ITEMS) errors.push({ line: items[SCHEDULE_MAX_ITEMS].line, code: "tooMany" });
 
   const parents = new Set(items.flatMap((it) => (it.parentKey === null ? [] : [it.parentKey])));
+  const undated: number[] = [];
   for (const [n, it] of items.entries()) {
     if (it.parentKey !== null && !keys.has(it.parentKey)) errors.push({ line: it.line, code: "parentMissing" });
     if (parents.has(it.key)) {
@@ -247,7 +248,7 @@ export function parseScheduleRows(rows: readonly (readonly ScheduleCell[])[]): S
       continue;
     }
     // Orçamentos §5.1: a leaf with neither date is an undated item (it may have a value); with only one, an error.
-    if (!it.raw.start && !it.raw.end) warnings.push({ line: it.line, code: "undatedLeaf" });
+    if (!it.raw.start && !it.raw.end) undated.push(it.line);
     else if (!it.raw.start || !it.raw.end) errors.push({ line: it.line, code: "dateMissing" });
     else {
       const start = parseImportDay(cells[n].start);
@@ -266,6 +267,9 @@ export function parseScheduleRows(rows: readonly (readonly ScheduleCell[])[]): S
       else it.budget = budget > 0 ? budget : null;
     }
   }
+
+  // One warning for all of them, like "renumbered": a budget sheet may have hundreds, and the screen lists a few.
+  if (undated.length > 0) warnings.push({ line: Math.min(...undated), code: "undatedLeaf", count: undated.length });
 
   items.sort(byNumber);
   const count = new Map<string | null, number>();

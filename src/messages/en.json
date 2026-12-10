@@ -5107,7 +5107,7 @@
         "valueInvalid": "invalid amount",
         "groupFieldsIgnored": "it is a group: this line's dates and amount were ignored (they come from the sub-items)",
         "renumbered": "{n, plural, one {# code was renumbered} other {# codes were renumbered}} to follow the sequence; the preview shows the old code",
-        "undatedLeaf": "no dates: the item stays out of the progress and the S curve until it gets a start and an end (its amount counts in the planned value)"
+        "undatedLeaf": "{n, plural, one {# item without dates stays} other {# items without dates stay}} out of the progress and the S curve until they get a start and an end (their amount counts in the planned value)"
       }
     },
     "curve": {

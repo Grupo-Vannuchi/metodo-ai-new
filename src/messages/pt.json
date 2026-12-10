@@ -5107,7 +5107,7 @@
         "valueInvalid": "valor inválido",
         "groupFieldsIgnored": "é um grupo: as datas e o valor desta linha foram ignorados (vêm dos subitens)",
         "renumbered": "{n, plural, one {# código foi renumerado} other {# códigos foram renumerados}} para seguir a sequência; a prévia mostra o código antigo",
-        "undatedLeaf": "sem datas: o item fica fora do avanço e da curva S até receber início e fim (o valor entra no previsto)"
+        "undatedLeaf": "{n, plural, one {# item sem datas fica} other {# itens sem datas ficam}} fora do avanço e da curva S até receber início e fim (o valor entra no previsto)"
       }
     },
     "curve": {

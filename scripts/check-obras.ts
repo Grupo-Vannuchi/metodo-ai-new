@@ -1245,11 +1245,22 @@ check("schedule sheet: a leaf with neither date is an undated item that keeps it
     ["4", "Sem início", "", "02/12/2026", ""],
   ]);
   assert.deepEqual(r.errors.map((e) => [e.line, e.code]), [[5, "dateMissing"], [6, "dateMissing"]]);
-  assert.deepEqual(r.warnings.map((w) => [w.line, w.code]), [[3, "undatedLeaf"], [4, "undatedLeaf"]]);
+  assert.deepEqual(r.warnings, [{ line: 3, code: "undatedLeaf", count: 2 }]);
   const by = new Map(r.items.map((i) => [i.original, i]));
   assert.deepEqual([by.get("1.1")!.start, by.get("1.1")!.end, by.get("1.1")!.budget], [null, null, 1000]);
   assert.deepEqual([by.get("2")!.start, by.get("2")!.end, by.get("2")!.budget], [null, null, null]);
   assert.equal(by.get("1")!.group, true);
+  // A whole budget sheet without dates is one warning, so the next one (here a renumbered code) is never hidden.
+  const sheet = parseScheduleRows([
+    ["codigo", "nome", "inicio", "fim", "valor"],
+    ...Array.from({ length: 40 }, (_, i) => [String(i + 1), `Item ${i + 1}`, "", "", "10"]),
+    ["42", "Último", "01/12/2026", "02/12/2026", ""],
+  ]);
+  assert.deepEqual(sheet.errors, []);
+  assert.deepEqual(sheet.warnings, [
+    { line: 2, code: "undatedLeaf", count: 40 },
+    { line: 42, code: "renumbered", count: 1 },
+  ]);
 });
 
 check("schedule sheet: no header, nothing below it, more than 500 items", () => {
