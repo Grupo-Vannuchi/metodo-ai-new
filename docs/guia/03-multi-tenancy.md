@@ -329,8 +329,8 @@ Postgres faz o que se espera dele.
   funis da empresa pelo `tenantDb` e só devolve um id que esteja entre eles; o resto ("all", id de outra empresa,
   lixo) é "Geral" (`null`). A página e a rota da pizza (`/api/dashboard/pie`) passam pela mesma função, e as
   consultas (`getDashboardInsights`, `getFunnelChart`, `dashboardPie`, `getSalesLeaderboard`, `getMonthlyTrend`,
-  `getTopProducts`, `getTopLocations`) recebem só o id resolvido. O `getSalesReport`, que o Copiloto também chama,
-  confere o id ele mesmo (`findFirst` no `tenantDb`) antes de filtrar. A lista Fechadas
+  `getTopProducts`, `getTopLocations`, `getWonByRegion`) recebem só o id resolvido. O `getSalesReport`, que o
+  Copiloto também chama, confere o id ele mesmo (`findFirst` no `tenantDb`) antes de filtrar. A lista Fechadas
   (`/app/crm/closed?pipeline=`, aberta pelo cartão "Ganhos no período") faz o mesmo no `listClosedOpportunities`
   ([src/lib/queries/crm.ts](../../src/lib/queries/crm.ts)): um id de outra empresa é ignorado, e a lista conta todos
   os funis. "Fechou no período" é uma regra só, `closedIn`

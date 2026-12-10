@@ -32,7 +32,13 @@ import { assertLocalDatabase, assertLocalRedis } from "./lib/local-db";
 import { getDashboardInsights, getFunnelChart, resolveDashboardFunnel } from "@/lib/queries/insights";
 import { dashboardPie, finalizePie, PIE_OTHER } from "@/lib/queries/dashboard";
 import { getSalesReport } from "@/lib/queries/sales-report";
-import { getMonthlyTrend, getSalesLeaderboard, getTopLocations, getTopProducts } from "@/lib/queries/dashboard-extra";
+import {
+  getMonthlyTrend,
+  getSalesLeaderboard,
+  getTopLocations,
+  getTopProducts,
+  getWonByRegion,
+} from "@/lib/queries/dashboard-extra";
 import { listClosedOpportunities } from "@/lib/queries/crm";
 import { CLOSED_PAGE_SIZE } from "@/lib/crm/closed-list";
 import { currentMonth, getGoals } from "@/lib/queries/goals";
@@ -446,6 +452,123 @@ check("11. the closed list pages by 50 in a stable order: a batch with the same 
   }
 });
 
+check("12. won by region: period, funnel, never another company's; an inactive service keeps its name", async () => {
+  const regioes = await funnel(s.orgA, "Regiões", 3);
+  const fim = await stage(s.orgA, regioes, "Fim", 0, 100);
+  const proposta = await prisma.stage.findFirstOrThrow({
+    where: { organizationId: s.orgA, pipelineId: s.vendas, name: "Proposta" },
+    select: { id: true },
+  });
+  const e1 = await prisma.stage.findFirstOrThrow({
+    where: { organizationId: s.orgB, pipelineId: s.grande, name: "E1" },
+    select: { id: true },
+  });
+  const company = async (org: string, name: string, address?: { city: string; uf: string }) =>
+    (await prisma.company.create({ data: { organizationId: org, name, ...(address ? { address } : {}) } })).id;
+  const companies = [
+    await company(s.orgA, "Região Santos", { city: "Santos", uf: "SP" }),
+    await company(s.orgA, "Região Vitória", { city: "Vitória", uf: "ES" }),
+    await company(s.orgA, "Região sem endereço"),
+    await company(s.orgB, "Região da B", { city: "Cidade da B", uf: "RJ" }),
+  ];
+  const [santos, vitoria, semEndereco, daB] = companies;
+  const reforma = (await prisma.productService.create({ data: { organizationId: s.orgA, name: "Reforma" } })).id;
+  const telhado = (
+    await prisma.productService.create({ data: { organizationId: s.orgA, name: "Telhado antigo", active: false } })
+  ).id;
+  type Place = { organizationId: string; pipelineId: string; stageId: string };
+  const inRegioes: Place = { organizationId: s.orgA, pipelineId: regioes, stageId: fim };
+  const inVendas: Place = { organizationId: s.orgA, pipelineId: s.vendas, stageId: proposta.id };
+  const inB: Place = { organizationId: s.orgB, pipelineId: s.grande, stageId: e1.id };
+  const deal = (
+    title: string,
+    value: number,
+    extra: {
+      status?: "WON" | "LOST" | "OPEN";
+      closedAt?: Date | null;
+      updatedAt?: Date;
+      companyId?: string;
+      productServiceId?: string;
+    },
+    place: Place = inRegioes,
+  ) => ({
+    ...place,
+    title: `Região ${title}`,
+    value,
+    status: extra.status ?? "WON",
+    // Won now unless told otherwise (the month is Brasília's; "now" is inside it, like the seed's).
+    closedAt: extra.closedAt === undefined ? now : extra.closedAt,
+    ...(extra.updatedAt ? { updatedAt: extra.updatedAt } : {}),
+    companyId: extra.companyId ?? null,
+    productServiceId: extra.productServiceId ?? null,
+  });
+  try {
+    await prisma.opportunity.createMany({
+      data: [
+        deal("Santos reforma 1", 50_000, { companyId: santos, productServiceId: reforma }),
+        deal("Santos reforma 2", 30_000, { companyId: santos, productServiceId: reforma }),
+        deal("Santos telhado", 8_000, { companyId: santos, productServiceId: telhado }),
+        deal("Vitória", 4_000, { companyId: vitoria }),
+        // Closed before closedAt existed: counts by updatedAt (now).
+        deal("Vitória antiga", 600, { companyId: vitoria, closedAt: null, updatedAt: now }),
+        deal("Sem endereço", 3_000, { companyId: semEndereco }),
+        deal("Sem empresa", 1_000, {}),
+        // Out: won last month, lost, open.
+        deal("Santos mês passado", 999_999, { companyId: santos, closedAt: lastMonth }),
+        deal("Santos perdida", 777_777, { companyId: santos, status: "LOST" }),
+        deal("Santos aberta", 555_555, { companyId: santos, status: "OPEN", closedAt: null }),
+        // Another funnel: out with a funnel, in "Geral".
+        deal("Vitória em Vendas", 20_000, { companyId: vitoria, productServiceId: reforma }, inVendas),
+        // Company B: never in A.
+        deal("da B", 123, { companyId: daB }, inB),
+        // The custom period's edge (01/05 → 10/05/2025): 23:30 of 10/05 in Brasília is in, 00:00 of 11/05 is out.
+        deal("Borda dentro", 111, { companyId: santos, closedAt: new Date("2025-05-11T02:30:00Z") }),
+        deal("Borda fora", 222, { companyId: santos, closedAt: new Date("2025-05-11T03:00:00Z") }),
+      ],
+    });
+
+    const flat = (r: Awaited<ReturnType<typeof getWonByRegion>>) => ({
+      regions: r.regions.map((x) => [
+        x.label,
+        x.value,
+        x.count,
+        x.services.map((v) => `${v.name}:${v.value}:${v.count}`),
+      ]),
+      noCity: r.noCity,
+    });
+    assert.deepEqual(flat(await getWonByRegion(s.orgA, presetRange("MONTH"), regioes)), {
+      regions: [
+        ["Santos/SP", 88_000, 3, ["Reforma:80000:2", "Telhado antigo:8000:1"]],
+        ["Vitória/ES", 4_600, 2, ["null:4600:2"]],
+      ],
+      noCity: { value: 4_000, count: 2 },
+    });
+
+    // "Geral": every funnel of A (the seed's "Obra ganha", 900 in Santos, and Vendas' 20.000 in Vitória), never B's.
+    const geral = await getWonByRegion(s.orgA, presetRange("MONTH"), null);
+    near(geral.regions.find((x) => x.label === "Santos/SP")?.value ?? -1, 88_900, "Geral, Santos");
+    near(geral.regions.find((x) => x.label === "Vitória/ES")?.value ?? -1, 24_600, "Geral, Vitória");
+    assert.ok(!geral.regions.some((x) => x.label === "Cidade da B/RJ"), "a cidade da B nunca aparece na A");
+    const inCompanyB = await getWonByRegion(s.orgB, presetRange("MONTH"), null);
+    assert.deepEqual(inCompanyB.regions.map((x) => x.label), ["Cidade da B/RJ"], "aparece na B");
+
+    const edge = brasiliaDayInterval("2025-05-01", "2025-05-10");
+    assert.ok(edge);
+    assert.deepEqual(flat(await getWonByRegion(s.orgA, edge, regioes)), {
+      regions: [["Santos/SP", 111, 1, ["null:111:1"]]],
+      noCity: null,
+    });
+  } finally {
+    await prisma.opportunity.deleteMany({
+      where: { organizationId: { in: [s.orgA, s.orgB] }, title: { startsWith: "Região " } },
+    });
+    await prisma.productService.deleteMany({ where: { id: { in: [reforma, telhado] } } });
+    await prisma.company.deleteMany({ where: { id: { in: companies } } });
+    await prisma.stage.deleteMany({ where: { id: fim } });
+    await prisma.pipeline.deleteMany({ where: { id: regioes } });
+  }
+});
+
 async function seed() {
   const a = await prisma.organization.create({
     data: { name: `DASHBOARD-FUNNEL-A-${stamp}`, slug: `dashboard-funnel-a-${stamp}` },
@@ -528,6 +651,8 @@ async function main() {
       await prisma.proposalItem.deleteMany({ where });
       await prisma.proposal.deleteMany({ where });
       await prisma.opportunity.deleteMany({ where });
+      // Case 12 deletes its own products; this catches one left behind when it fails before its try block.
+      await prisma.productService.deleteMany({ where });
       await prisma.stage.deleteMany({ where });
       await prisma.pipeline.deleteMany({ where });
       await prisma.company.deleteMany({ where });

@@ -602,7 +602,10 @@ delas). Roda só na sua máquina, não no CI. Rode sempre que mexer na ordem dos
 - a lista Fechadas conta o mesmo que o cartão "Ganhos no período" (quantidade e valor), com funil e em "Geral"; um
   funil de outra empresa é ignorado, e uma ganha de outra empresa nunca aparece;
 - a lista Fechadas pagina de 50 em 50 sem repetir nem perder linhas, com 70 ganhas no mesmo instante e 15 antigas sem
-  `closedAt` (sempre no fim); depois da última página, nenhuma linha e o total.
+  `closedAt` (sempre no fim); depois da última página, nenhuma linha e o total;
+- os serviços ganhos por região (`getWonByRegion`) contam só as ganhas do período (a antiga sem `closedAt` pelo
+  `updatedAt`) e do funil, somam todos os funis em "Geral", nunca mostram a cidade de outra empresa, mostram o nome de
+  um serviço inativo e, no período personalizado, contam o dia "até" inteiro.
 
 O script roda com `TZ=UTC`, como o servidor de produção: numa máquina no horário de Brasília, um `new Date(ano, mês, 1)`
 no lugar do mês de Brasília passaria despercebido. Cada caso foi conferido com uma mutação que o quebra: os cartões sem
@@ -615,7 +618,8 @@ desempate pelo id, a página além do fim virando a última e o `prisma` cru no 
 na contagem e nas linhas). Cria duas empresas `DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários
 `dashboard-funnel-<carimbo>-*@example.test` e apaga tudo, mesmo quando falha; se você matar o script no meio, apague à
 mão as organizações cujo `slug` começa com `dashboard-funnel-` (antes, os dados delas) e esses usuários. Roda só na sua
-máquina, não no CI. Rode sempre que mexer no Painel, no `closedIn`, no relatório de vendas ou na lista Fechadas.
+máquina, não no CI. Rode sempre que mexer no Painel, no `closedIn`, no relatório de vendas, na lista Fechadas ou nos
+serviços ganhos por região.
 
 `npm run check:painel` testa sem banco as partes puras do pacote do Painel
 ([scripts/check-painel.ts](../../scripts/check-painel.ts)):
