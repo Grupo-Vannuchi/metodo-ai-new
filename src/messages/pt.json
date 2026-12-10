@@ -5149,7 +5149,22 @@
   "sinapi": {
     "title": "Tabelas SINAPI",
     "subtitle": "Os preços e as composições do SINAPI, por mês, estado e regime.",
-    "empty": "Nenhuma tabela SINAPI ainda."
+    "empty": "Nenhuma tabela SINAPI ainda.",
+    "col": {
+      "uf": "Estado",
+      "month": "Mês",
+      "regime": "Regime",
+      "inputs": "Insumos",
+      "compositions": "Composições",
+      "noCost": "Sem custo",
+      "createdBy": "Enviada por",
+      "createdAt": "Em"
+    },
+    "regime": {
+      "ONERADO": "Onerado (sem desoneração)",
+      "DESONERADO": "Desonerado (com desoneração)"
+    },
+    "truncated": "Mostrando as {n} tabelas mais recentes."
   },
   "emailUnsubscribe": {
     "title": "Descadastrar",

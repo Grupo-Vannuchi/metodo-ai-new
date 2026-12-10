@@ -5149,7 +5149,22 @@
   "sinapi": {
     "title": "SINAPI tables",
     "subtitle": "SINAPI prices and compositions, by month, state and regime.",
-    "empty": "No SINAPI tables yet."
+    "empty": "No SINAPI tables yet.",
+    "col": {
+      "uf": "State",
+      "month": "Month",
+      "regime": "Regime",
+      "inputs": "Inputs",
+      "compositions": "Compositions",
+      "noCost": "No cost",
+      "createdBy": "Uploaded by",
+      "createdAt": "On"
+    },
+    "regime": {
+      "ONERADO": "Standard (no payroll relief)",
+      "DESONERADO": "With payroll relief"
+    },
+    "truncated": "Showing the {n} most recent tables."
   },
   "emailUnsubscribe": {
     "title": "Unsubscribe",

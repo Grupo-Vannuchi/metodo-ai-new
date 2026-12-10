@@ -354,11 +354,11 @@ Postgres faz o que se espera dele.
   `organizationId` e em `TENANT_MODELS`. Entre elas vai só o id, sem FK: as linhas em massa (o cadastro e a receita do
   mês) são gravadas em lotes e, se a importação falhar, limpas pelo `importId`. Fora disso, o cadastro e a receita
   ficam, porque servem a todas as tabelas do mês. A exceção à falta de FK é o preço → tabela (`Cascade`: apagar a
-  tabela leva os preços dela). O preço tem o próprio `organizationId` e é sempre lido pelo `tenantDb`, nunca só pelo `tableId`. A
-  tabela só aparece com `ready`, que liga junto com o READY da importação; a lista é `listSinapiTables`
-  ([src/lib/queries/sinapi.ts](../../src/lib/queries/sinapi.ts)). As travas da importação e da exclusão (empresa +
-  mês) e a da fatia (global, só para limitar a memória) chegam com o envio, no 7b-2. Prova: caso 28 do
-  `check:isolation`.
+  tabela leva os preços dela). O preço tem o próprio `organizationId` e é sempre lido pelo `tenantDb`, nunca só
+  pelo `tableId`. A tabela só aparece com `ready`, que liga junto com o READY da importação; a lista é
+  `listSinapiTables` ([src/lib/queries/sinapi.ts](../../src/lib/queries/sinapi.ts)). As travas da importação e da
+  exclusão (empresa + mês) e a da fatia (global, só para limitar a memória) chegam com o envio, no 7b-2. Prova:
+  caso 28 do `check:isolation`.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.
