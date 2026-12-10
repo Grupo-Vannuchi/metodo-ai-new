@@ -78,6 +78,8 @@ import {
   SCHEDULE_MAX_DEPTH,
   SCHEDULE_CELL_MAX,
   activityWeights,
+  activityFields,
+  clearsAsParent,
   type ActivityRecord,
   type ScheduleRow,
 } from "../src/lib/obras/schedule";
@@ -663,16 +665,23 @@ check("schedule: a group takes the first start, the last end, the sum of values 
   );
 });
 
-check("schedule: an activity is late only after its end day; an undated item stays out of the group values", () => {
+check("schedule: an activity is late only after its end day; an undated item adds its value to the group, never its dates nor its %", () => {
   const rows = buildSchedule(
-    [act("g", null, 1), act("x", "g", 1, dated("2026-12-01", "2026-12-03", 50)), act("u", "g", 2)],
+    [
+      act("g", null, 1),
+      act("x", "g", 1, dated("2026-12-01", "2026-12-03", 50)),
+      act("u", "g", 2, { budget: 30 }),
+      act("v", "g", 3),
+    ],
     "2026-12-03",
   );
   const by = new Map(rows.map((r) => [r.id, r]));
   assert.equal(by.get("x")!.situation, "onTime");
-  assert.deepEqual([by.get("u")!.kind, by.get("u")!.situation, by.get("u")!.budget], ["undated", "noDates", null]);
+  const u = by.get("u")!;
+  assert.deepEqual([u.kind, u.situation, u.start, u.end, u.budget, u.percent], ["undated", "noDates", null, null, 30, null]);
+  assert.deepEqual([by.get("v")!.kind, by.get("v")!.budget], ["undated", null]);
   const g = by.get("g")!;
-  assert.deepEqual([g.start, g.end, g.budget, g.situation], ["2026-12-01", "2026-12-03", 50, "onTime"]);
+  assert.deepEqual([g.start, g.end, g.budget, g.situation], ["2026-12-01", "2026-12-03", 80, "onTime"]);
 });
 
 check("schedule: an empty group, or one with only undated items, has no dates and asks for them", () => {
@@ -728,6 +737,37 @@ check("schedule: never into its own subtree nor past 4 levels; into an activity 
   assert.deepEqual(where("c"), ["root", "a", "d*", "e", "f", "g"]); // not b (its parent), not h (5 levels)
   assert.deepEqual(where("e"), []); // height 4 and already at the root
   assert.equal(SCHEDULE_MAX_DEPTH, 4);
+});
+
+check("schedule: a move into an undated item with a value converts it (its value goes); without a value it does not", () => {
+  const rows = buildSchedule(
+    [act("m", null, 1, dated("2026-12-01", "2026-12-02")), act("u", null, 2, { budget: 30 }), act("w", null, 3)],
+    "2026-12-03",
+  );
+  const where = moveTargets(rows, "m").map((t) => `${t.parentId ?? "root"}${t.converts ? "*" : ""}`);
+  assert.deepEqual(where, ["u*", "w"]);
+});
+
+check("schedule: turning an item into a group clears something only for an activity or an undated item with a value", () => {
+  assert.equal(clearsAsParent({ kind: "activity", budget: null }), true);
+  assert.equal(clearsAsParent({ kind: "undated", budget: 30 }), true);
+  assert.equal(clearsAsParent({ kind: "undated", budget: null }), false);
+  assert.equal(clearsAsParent({ kind: "group", budget: 80 }), false);
+});
+
+check("schedule item: stored with both dates or none, the value with or without dates, 0 or less as no value", () => {
+  assert.deepEqual(activityFields({ budget: 12.345 }), { startDate: null, endDate: null, budget: 12.35 });
+  assert.equal(activityFields({ budget: 0 }).budget, null);
+  assert.equal(activityFields({ budget: -5 }).budget, null);
+  assert.equal(activityFields({ budget: null }).budget, null);
+  assert.deepEqual(activityFields({}), { startDate: null, endDate: null, budget: null });
+  assert.deepEqual(activityFields({ startDate: "2026-12-01", endDate: "2026-12-03", budget: 10 }), {
+    startDate: dd("2026-12-01"),
+    endDate: dd("2026-12-03"),
+    budget: 10,
+  });
+  // Only one date never reaches here (the zod refuses it); if it did, no date is stored.
+  assert.deepEqual(activityFields({ startDate: "2026-12-01", budget: 10 }), { startDate: null, endDate: null, budget: 10 });
 });
 
 const pe = (activityId: string, day: string, status: ProgressEntry["status"], percent: number): ProgressEntry => ({
@@ -1042,6 +1082,25 @@ check("curve: without permission every amount goes, the physical curve stays", (
   assert.deepEqual(withoutValues({ tooLong: true }), { tooLong: true });
 });
 
+check("curve: an undated item with a value stays out of the weights and of the curve, which tells how much is out", () => {
+  const records = [...curveRecords(), act("u", null, 3, { budget: 1000 })];
+  const w = activityWeights(buildSchedule(records, "2026-11-18", scheduleProgress(curveEntries)));
+  assert.equal(w.by, "budget");
+  assert.deepEqual([...w.weight.keys()], ["x", "y"]);
+  const c = curveOf(curveEntries, "2026-11-18", curvePayments, records);
+  assert.equal(c.undatedValue, 1000);
+  assert.equal(c.withoutBudget, 0);
+  assert.deepEqual(c.points.map((p) => p.planned), [70, 100, 100]);
+  assert.deepEqual(c.points.map((p) => p.plannedValue), [700, 1000, 1000]);
+  assert.equal((withoutValues(c) as SCurve).undatedValue, 0);
+  assert.equal(curveOf(curveEntries, "2026-11-18").undatedValue, 0);
+});
+
+check("curve: no value on the dated activities, one only on an undated item: no financial curve, the amount still told", () => {
+  const c = curveOf(curveEntries, "2026-11-18", curvePayments, [...curveRecords(null, null), act("u", null, 3, { budget: 250.5 })]);
+  assert.deepEqual([c.financial, c.paid, c.weightsBy, c.undatedValue], [false, false, "duration", 250.5]);
+});
+
 check("curve today: today for an open obra; a closed one stops at its last end or last approved RDO, never after today", () => {
   const rows = buildSchedule([act("c", null, 1, dated("2025-01-06", "2025-01-12", 100))], "2026-12-04");
   assert.equal(curveToday("2026-12-04", false, null, rows), "2026-12-04");
@@ -1176,6 +1235,34 @@ check("schedule sheet: each problem points at its line", () => {
   assert.ok(r.warnings.some((w) => w.line === 13 && w.code === "groupFieldsIgnored"));
 });
 
+check("schedule sheet: a leaf with neither date is an undated item that keeps its value, with a warning; only one date is an error", () => {
+  const r = parseScheduleRows([
+    ["codigo", "nome", "inicio", "fim", "valor"],
+    ["1", "Grupo", "", "", ""],
+    ["1.1", "Sem datas", "", "", "1.000,00"],
+    ["2", "Sem nada", "", "", ""],
+    ["3", "Sem fim", "01/12/2026", "", "10"],
+    ["4", "Sem início", "", "02/12/2026", ""],
+  ]);
+  assert.deepEqual(r.errors.map((e) => [e.line, e.code]), [[5, "dateMissing"], [6, "dateMissing"]]);
+  assert.deepEqual(r.warnings, [{ line: 3, code: "undatedLeaf", count: 2 }]);
+  const by = new Map(r.items.map((i) => [i.original, i]));
+  assert.deepEqual([by.get("1.1")!.start, by.get("1.1")!.end, by.get("1.1")!.budget], [null, null, 1000]);
+  assert.deepEqual([by.get("2")!.start, by.get("2")!.end, by.get("2")!.budget], [null, null, null]);
+  assert.equal(by.get("1")!.group, true);
+  // A whole budget sheet without dates is one warning, so the next one (here a renumbered code) is never hidden.
+  const sheet = parseScheduleRows([
+    ["codigo", "nome", "inicio", "fim", "valor"],
+    ...Array.from({ length: 40 }, (_, i) => [String(i + 1), `Item ${i + 1}`, "", "", "10"]),
+    ["42", "Último", "01/12/2026", "02/12/2026", ""],
+  ]);
+  assert.deepEqual(sheet.errors, []);
+  assert.deepEqual(sheet.warnings, [
+    { line: 2, code: "undatedLeaf", count: 40 },
+    { line: 42, code: "renumbered", count: 1 },
+  ]);
+});
+
 check("schedule sheet: no header, nothing below it, more than 500 items", () => {
   assert.deepEqual(parseScheduleRows([["nome", "inicio"], ["A", "01/12/2026"]]).errors, [{ line: 1, code: "header" }]);
   assert.deepEqual(parseScheduleRows([[], [null, ""]]).errors, [{ line: 1, code: "empty" }]);
@@ -1245,14 +1332,15 @@ check("schedule sheet: a cell over 500 characters reads as its first 500; the pr
   assert.equal(parsed.items.find((it) => it.key === "2")!.name, "Muro");
 });
 
-check("schedule item: both dates or none, end not before start, value only with dates; at most 5 cells travel", () => {
+check("schedule item: both dates or none, end not before start, a value with or without dates; at most 5 cells travel", () => {
   const valid = (v: unknown) => activitySchema.safeParse(v).success;
   assert.ok(valid({ name: "A", startDate: "2026-12-01", endDate: "2026-12-01", budget: 10 }));
   assert.ok(valid({ name: "Grupo" }));
   assert.ok(valid({ name: "Grupo", startDate: "", endDate: "", budget: null }));
   assert.ok(!valid({ name: "A", startDate: "2026-12-01" }));
   assert.ok(!valid({ name: "A", startDate: "2026-12-02", endDate: "2026-12-01" }));
-  assert.ok(!valid({ name: "A", budget: 10 }));
+  assert.ok(valid({ name: "A", budget: 10 })); // Orçamentos §5.1: an undated item may have a value
+  assert.ok(!valid({ name: "A", endDate: "2026-12-01", budget: 10 }));
   assert.ok(!valid({ name: "A", startDate: "1999-12-31", endDate: "2026-12-01" }));
   assert.ok(!valid({ name: "   " }));
   assert.ok(!valid({ name: "x".repeat(161) }));
@@ -1676,6 +1764,15 @@ check('cost: "Sem atividade" takes what has no activity, an id that is not of th
   // Without a schedule: only "Sem atividade" and the total.
   const bare = obraCost([], [buy("n1", "APPROVED", "t11", 100)], [pay("n4", "SETTLED", null, 20)]);
   assert.deepEqual([bare.lines, costTable(bare).total], [[], [0, 10000, 2000, -12000, null]]);
+});
+
+check("cost: the value of an undated item, read from the schedule, is planned on its line, its group and the total", () => {
+  const rows = buildSchedule(
+    [act("g", null, 1), act("x", "g", 1, dated("2026-12-01", "2026-12-03", 50)), act("u", "g", 2, { budget: 30 })],
+    "2026-12-03",
+  );
+  const t = costTable(obraCost(rows, [], []));
+  assert.deepEqual([t.u[0], t.g[0], t.total[0]], [3000, 8000, 8000]);
 });
 
 check("cost: each amount becomes cents once, as it comes in, and only integers are summed (0.29, 1.13 and 4.35 times 100 are 28.999…, 112.999… and 434.999… in floats)", () => {

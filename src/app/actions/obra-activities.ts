@@ -6,7 +6,15 @@ import { getOrgContext, hasRole } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
 import { tenantDb, type TenantDb } from "@/lib/tenant-db";
 import { activitySchema, scheduleRowsSchema, type ActivityInput } from "@/lib/validations/obra-activity";
-import { buildSchedule, moveTargets, SCHEDULE_MAX_DEPTH, SCHEDULE_MAX_ITEMS, type ScheduleRow } from "@/lib/obras/schedule";
+import {
+  activityFields,
+  buildSchedule,
+  clearsAsParent,
+  moveTargets,
+  SCHEDULE_MAX_DEPTH,
+  SCHEDULE_MAX_ITEMS,
+  type ScheduleRow,
+} from "@/lib/obras/schedule";
 import { parseScheduleRows, type ImportErrorCode, type ImportIssue, type ScheduleCell } from "@/lib/obras/schedule-import";
 import { lockObraSchedule, readActivityRecords } from "@/lib/queries/obra-activities";
 import { brasiliaDay, dayToDate } from "@/lib/obras/dates";
@@ -73,16 +81,6 @@ async function underLock(
   });
 }
 
-/** Dates and value as stored: both dates or none; the value only with dates, and 0 counts as none. */
-function datesOf(v: { startDate?: string; endDate?: string; budget?: number | null }) {
-  const dated = Boolean(v.startDate && v.endDate);
-  return {
-    startDate: dated ? dayToDate(v.startDate!) : null,
-    endDate: dated ? dayToDate(v.endDate!) : null,
-    budget: dated && v.budget != null && v.budget > 0 ? Math.round(v.budget * 100) / 100 : null,
-  };
-}
-
 const CLEARED = { startDate: null, endDate: null, budget: null };
 const nextPosition = (rows: ScheduleRow[], parentId: string | null) =>
   Math.max(0, ...rows.filter((r) => r.parentId === parentId).map((r) => r.position)) + 1;
@@ -112,9 +110,10 @@ async function hasCosts(tx: Tx, org: string, activityId: string): Promise<boolea
 }
 
 /**
- * A new item at the end of its parent (spec §1). With dates it is an activity; without, a group waiting for children.
- * Under an activity, that activity becomes a group and loses its dates and value: only with `convertParent` exactly
- * true (needs_confirm otherwise, nothing changed).
+ * A new item at the end of its parent (spec §1). With dates it is an activity; without, an undated item (a group
+ * waiting for children, or an item that may have a value: Orçamentos §5.1). Under an activity, that activity becomes a
+ * group and loses its dates and value; under an undated item with a value, it loses the value (clearsAsParent). Both
+ * only with `convertParent` exactly true (needs_confirm otherwise, nothing changed).
  */
 export async function createActivity(
   obraId: string,
@@ -135,8 +134,9 @@ export async function createActivity(
       if (rows.length >= SCHEDULE_MAX_ITEMS) return fail("limit");
       const parent = parentId === null ? null : rows.find((r) => r.id === parentId);
       if (parent === undefined || (parent !== null && parent.depth >= SCHEDULE_MAX_DEPTH)) return fail("invalid");
-      if (parent?.kind === "activity") {
-        // Checked before asking, so the screen never asks to confirm something refused anyway.
+      if (parent && clearsAsParent(parent)) {
+        // Checked before asking, so the screen never asks to confirm something refused anyway. For an undated item
+        // they find nothing (RDO, purchase and entry point at dated activities only): kept as a defense.
         if (await hasProgress(tx, org, parent.id)) return fail("has_progress");
         if (await hasRequests(tx, org, parent.id)) return fail("has_requests");
         if (await hasCosts(tx, org, parent.id)) return fail("has_costs");
@@ -150,7 +150,7 @@ export async function createActivity(
           parentId: parent?.id ?? null,
           position: nextPosition(rows, parent?.id ?? null),
           name: parsed.data.name,
-          ...datesOf(parsed.data),
+          ...activityFields(parsed.data),
         },
       });
       return { ok: true };
@@ -163,7 +163,10 @@ export async function createActivity(
   }
 }
 
-/** Name, dates and value. A group keeps only its name; an activity keeps both dates; an undated item: both or none. */
+/**
+ * Name, dates and value. A group keeps only its name; an activity keeps both dates; an undated item: both or none, and
+ * a value with or without them (Orçamentos §5.1).
+ */
 export async function updateActivity(id: string, input: ActivityInput): Promise<ActivityResult> {
   const gate = await adminContext();
   if (!gate.ctx) return fail(gate.error);
@@ -176,7 +179,7 @@ export async function updateActivity(id: string, input: ActivityInput): Promise<
     const out = await underLock(org, obra.id, async (tx, rows) => {
       const row = rows.find((r) => r.id === id);
       if (!row) return fail("not_found");
-      const dates = datesOf(parsed.data);
+      const dates = activityFields(parsed.data);
       if (row.kind === "group" && (dates.startDate !== null || dates.budget !== null)) return fail("invalid");
       if (row.kind === "activity" && dates.startDate === null) return fail("invalid");
       await tx.obraActivity.updateMany({
@@ -194,8 +197,8 @@ export async function updateActivity(id: string, input: ActivityInput): Promise<
 }
 
 /**
- * To the end of another parent (or the first level), within the moveTargets rules; into an activity only with
- * `convertParent` exactly true.
+ * To the end of another parent (or the first level), within the moveTargets rules; into an activity, or an undated
+ * item with a value (target.converts), only with `convertParent` exactly true.
  */
 export async function moveActivity(id: string, parentId: string | null, convertParent = false): Promise<ActivityResult> {
   const gate = await adminContext();

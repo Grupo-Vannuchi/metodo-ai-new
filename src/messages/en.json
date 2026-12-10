@@ -5037,8 +5037,9 @@
       "cancel": "Cancel",
       "days": "{n, plural, one {# day} other {# days}}",
       "groupHint": "A group's dates and amount come from its sub-items.",
-      "undatedHint": "Without dates, the item stays out of the schedule's numbers until it gets a start and an end, or a sub-item.",
+      "undatedHint": "Without dates, the item stays out of the progress and the S curve until it gets a start and an end. Its budgeted amount already counts in the Costs tab's planned value.",
       "confirmConvert": "{code} will become a group: its dates and amount will be cleared. Continue?",
+      "confirmConvertValue": "{code} will become a group: its amount will be cleared. Continue?",
       "confirmConvertAction": "Make it a group",
       "confirmDelete": "Delete {code} {name}?",
       "situation": {
@@ -5106,7 +5107,8 @@
         "endBeforeStart": "end before start",
         "valueInvalid": "invalid amount",
         "groupFieldsIgnored": "it is a group: this line's dates and amount were ignored (they come from the sub-items)",
-        "renumbered": "{n, plural, one {# code was renumbered} other {# codes were renumbered}} to follow the sequence; the preview shows the old code"
+        "renumbered": "{n, plural, one {# code was renumbered} other {# codes were renumbered}} to follow the sequence; the preview shows the old code",
+        "undatedLeaf": "{n, plural, one {# item without dates stays} other {# items without dates stay}} out of the progress and the S curve until they get a start and an end (their amount counts in the planned value)"
       }
     },
     "curve": {
@@ -5121,6 +5123,7 @@
       "measured": "Measured",
       "paid": "Paid",
       "withoutBudget": "{n, plural, one {# activity without a budget counts as zero in this curve.} other {# activities without a budget count as zero in this curve.}}",
+      "undatedValue": "{value} in items without dates, still out of this curve.",
       "tooLong": "The schedule spans more than 20 years, so the curve is not drawn. Check the activity dates.",
       "table": "View as table",
       "week": "Week",

@@ -168,6 +168,7 @@ export function ScheduleImport({
                   <li key={k}>{issueText(w)}</li>
                 ))}
               </ul>
+              {warnings.length > ISSUES_SHOWN ? <p className="mt-1">{t("more", { n: warnings.length - ISSUES_SHOWN })}</p> : null}
             </div>
           ) : null}
           {items.length > 0 ? (

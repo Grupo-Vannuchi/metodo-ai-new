@@ -12,6 +12,7 @@ import {
   SCHEDULE_FIRST_DAY,
   SCHEDULE_LAST_DAY,
   SCHEDULE_MAX_ITEMS,
+  clearsAsParent,
   type ScheduleRow,
 } from "@/lib/obras/schedule";
 
@@ -19,8 +20,9 @@ export type ItemFormMode = { kind: "new"; parent: ScheduleRow | null; group: boo
 
 /**
  * A new item or an edit, inline under its line (no drawer). Only OWNER/ADMIN see it, and they always see the value. A
- * group edits only its name; an activity keeps both dates; an undated item takes both or none. A sub-item of an
- * activity asks first, because the activity becomes a group and loses its dates and value (the server asks again:
+ * group edits only its name; an activity keeps both dates; an undated item takes both or none, and a value with or
+ * without them (Orçamentos §5.1). A sub-item of an activity, or of an undated item with a value, asks first
+ * (clearsAsParent), because the parent becomes a group and loses its dates and value (the server asks again:
  * needs_confirm without the flag).
  */
 export function ScheduleItemForm({
@@ -41,11 +43,12 @@ export function ScheduleItemForm({
   const [name, setName] = useState(editing?.name ?? "");
   const [start, setStart] = useState(editing?.kind === "activity" ? (editing.start ?? "") : "");
   const [end, setEnd] = useState(editing?.kind === "activity" ? (editing.end ?? "") : "");
-  const [budget, setBudget] = useState(editing?.kind === "activity" ? (editing.budget ?? 0) : 0);
+  const [budget, setBudget] = useState(editing && editing.kind !== "group" ? (editing.budget ?? 0) : 0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const withDates = editing ? editing.kind !== "group" : !group;
-  const datesRequired = editing ? editing.kind === "activity" : !group;
+  // A new item that is not a group takes both dates or none (none = an undated item, which may have a value).
+  const datesRequired = editing ? editing.kind === "activity" : false;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,12 +56,14 @@ export function ScheduleItemForm({
       name,
       startDate: withDates ? start : "",
       endDate: withDates ? end : "",
-      budget: withDates && start && budget > 0 ? budget : null,
+      budget: withDates && budget > 0 ? budget : null,
     };
     let convert = false;
-    if (mode.kind === "new" && mode.parent?.kind === "activity") {
+    if (mode.kind === "new" && mode.parent && clearsAsParent(mode.parent)) {
       convert = await confirm({
-        description: t("confirmConvert", { code: mode.parent.code }),
+        description: t(mode.parent.kind === "activity" ? "confirmConvert" : "confirmConvertValue", {
+          code: mode.parent.code,
+        }),
         confirmLabel: t("confirmConvertAction"),
         variant: "danger",
       });
@@ -134,7 +139,9 @@ export function ScheduleItemForm({
       ) : (
         <p className="text-xs text-muted-foreground">{t("groupHint")}</p>
       )}
-      {editing?.kind === "undated" ? <p className="text-xs text-muted-foreground">{t("undatedHint")}</p> : null}
+      {editing?.kind === "undated" || (mode.kind === "new" && !group && !start && !end) ? (
+        <p className="text-xs text-muted-foreground">{t("undatedHint")}</p>
+      ) : null}
       {message ? (
         <p role="alert" className="text-sm text-red-500">
           {message}
