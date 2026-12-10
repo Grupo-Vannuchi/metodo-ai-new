@@ -237,6 +237,11 @@ const REPORT_VALUE_CLASS =
 
 - A grade do bloco: `grid gap-4 lg:grid-cols-2` → `grid gap-4 xl:grid-cols-2`, com o comentário
   `{/* Side by side only from xl: at 1024 px a half leaves ~72 px for each of the 3 values. */}`.
+- A grade dos 3 mini-cartões (decisão do auditor para os 768 px, opção b): ela ganha um `<div className="@container">`
+  em volta e passa de `grid grid-cols-3 gap-3` para `grid grid-cols-1 gap-3 @min-[26rem]:grid-cols-3`, com o
+  comentário `{/* 3 per row only when the block has room (26rem): at 768 px they stack. */}`. Motivo do auditor:
+  com o NBSP, o `overflow-wrap` quebra no meio do número ("R$ 1.234.567,8" / "9"), o que pode ser lido errado.
+  A quebra serve de rede para valores extremos, não de caminho normal para 7 dígitos a 768.
 - O mini-cartão: `className="rounded-lg border border-border bg-card p-3"` → `className={REPORT_CARD_CLASS}`.
 - O valor: `<p className="mt-1 text-lg font-bold">` → `<p className={REPORT_VALUE_CLASS}>`.
 - Por que 12cqi: 7 dígitos ocupam 8,03 × 0,12 = 0,96 da largura útil, então cabem sempre que a fonte não está no
@@ -244,20 +249,18 @@ const REPORT_VALUE_CLASS =
 
 **Esperado depois** (estimativa; a prova é a medida):
 
-| Tela | Útil | Fonte | 7 dígitos | 9 dígitos |
-|---|---|---|---|---|
-| 768 | 103 | 14 | 112 px: 2 linhas (não cabe) | 2 linhas, dentro |
-| 1024 | ~184 (bloco empilhado) | 18 | 144,5 px: 1 linha | 167 px: 1 linha |
-| 1280 | 115 | 14 (piso) | 112,4 px: 1 linha, folga de 2,6 px | 130 px: 2 linhas, dentro |
-| 1440 | 141 | 16,9 | 136 px: 1 linha, folga de 5 px | 157 px: 2 linhas, dentro |
+| Tela | Grade dos mini-cartões | Útil | Fonte | 7 dígitos | 9 dígitos |
+|---|---|---|---|---|---|
+| 768 | 1 coluna (412 < 416) | ~386 | 18 | 1 linha | 1 linha |
+| 1024 | 3 colunas (bloco empilhado) | ~184 | 18 | 144,5 px: 1 linha | 167 px: 1 linha |
+| 1280 | 3 colunas (metade do bloco) | 115 | 14 (piso) | 112,4 px: 1 linha, folga de 2,6 px | 130 px: 2 linhas, dentro |
+| 1440 | 3 colunas | 141 | 16,9 | 136 px: 1 linha, folga de 5 px | 157 px: 2 linhas, dentro |
 
-- A 1280 px a folga é de 2,6 px, no ponto mais estreito: tela de exatamente 1280 e menu aberto. Com o
-  `tabular-nums`, nenhum valor de 7 dígitos é mais largo que o medido. Se ainda assim faltar, o valor quebra; não
-  sai do cartão.
-- **768 px, para o auditor decidir:** 7 dígitos não cabem em 103 px úteis com 14 px de fonte. As opções:
-  - (a) aceitar 2 linhas a 768: nada sai do cartão. É a que eu recomendo;
-  - (b) os 3 mini-cartões em 1 coluna quando o bloco for estreito: um `@container` em volta da grade, com
-    `grid-cols-1 @min-[26rem]:grid-cols-3`. A folga seria de 4 px a 768 (412 contra 416) e de 31 px a 1280.
+- **Ponto mais estreito do PR** (vai assim para o corpo): a 1280 px, 7 dígitos no piso de 14 px, com 2,6 px de folga
+  medidos; com outra fonte de sistema, pode quebrar em 2 linhas, dentro do cartão. O piso não desce.
+- **Faixa estreita** (vai para o corpo): a grade dos mini-cartões tem 412 px a 768 e cresce 1 px por pixel de tela
+  até 1279. De ~772 px (416, o `26rem`) até ~795 px (cada útil chega a 112,4), ficam 3 colunas no piso de 14 px, e os
+  7 dígitos podem quebrar em 2 linhas, dentro do cartão. O auditor aceitou. A medida confere a 780 e a 800 px.
 
 - [ ] **Step 2: a medida DEPOIS e as mutações**
 
@@ -270,9 +273,13 @@ recebe "R$ 1.234.567,89" e depois "R$ 123.456.789,00" no DOM. Ele confere:
 | Mutação | O que desfaz | Largura | Esperado |
 |---|---|---|---|
 | M5 | o valor volta a `text-lg` (sem o `clamp`) | 1280 | 18 px: os 7 dígitos (144,5) quebram em 115 úteis |
-| M6 | o mini-cartão perde o `@container` (o `cqi` mede a tela) | 1280 | 18 px: os 7 dígitos quebram |
+| M6 | o mini-cartão perde o `@container` (o `cqi` mede a grade, ~447 px) | 1280 | 18 px: os 7 dígitos quebram |
 | M7 | a grade do bloco volta a `lg:grid-cols-2` | 1024 | 72 px úteis: os 7 dígitos quebram |
 | M8 | o valor perde o `[overflow-wrap:anywhere]`, com 9 dígitos | 1280 | 130 px em 115: o valor sai do mini-cartão |
+| M9 | a grade dos mini-cartões volta a `grid-cols-3` (sem o `@min-[26rem]`) | 768 | 103 úteis: os 7 dígitos quebram |
+
+Além das 4 larguras, a medida passa a 780 px (3 colunas, 7 dígitos podem quebrar, nada sai) e a 800 px (7 dígitos
+numa linha).
 
 O auditor sugeriu a M5 a 1024. Com o bloco empilhado a 1024, os mini-cartões têm ~184 px úteis e o `clamp` fica no
 teto: lá ele não age. O piso age a 1280, então a M5 e a M6 rodam a 1280, e a M7 cobre a 1024.
@@ -282,7 +289,8 @@ teto: lá ele não age. O piso age a 1280, então a M5 e a M6 rodam a 1280, e a 
 Run: `bash $S/cinco.sh && npm run check:obras && npm run check:page-guards && npm run check:painel` (com `</dev/null`)
 
 Commit: `[Painel] - Faz os valores dos Relatórios de vendas caberem no cartão`, com a medida antes e depois no corpo.
-O PR (Step 6 da Task 1) sai depois deste commit, e o corpo leva o "antes" do Ticket médio e as mutações M5–M8.
+O PR (Step 6 da Task 1) sai depois deste commit. O corpo leva o "antes" do Ticket médio, as mutações M5–M9, o
+ponto mais estreito e a faixa estreita.
 
 ## Self-review
 
