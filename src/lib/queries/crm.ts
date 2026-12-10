@@ -260,6 +260,14 @@ export type ClosedList = {
   funnel: { id: string; name: string } | null;
 };
 
+export type ClosedListOpts = {
+  status?: ClosedStatusFilter;
+  range?: PeriodRange;
+  pipelineId?: string | null;
+  page?: number;
+  ownerId?: string;
+};
+
 /**
  * Closed opportunities (won/lost/canceled/declined) — the "archive" where deals go when they leave the board,
  * found and reopened on the closed page. With `range`, the ones closed in it (closedInPeriod, the dashboard's won
@@ -270,7 +278,7 @@ export type ClosedList = {
  */
 export async function listClosedOpportunities(
   organizationId: string,
-  opts: { status?: ClosedStatusFilter; range?: PeriodRange; pipelineId?: string | null; page?: number; ownerId?: string } = {},
+  opts: ClosedListOpts = {},
 ): Promise<ClosedList> {
   const db = tenantDb(organizationId);
   const CLOSED: OpportunityStatus[] = ["LOST", "CANCELED", "DECLINED", "WON"];
