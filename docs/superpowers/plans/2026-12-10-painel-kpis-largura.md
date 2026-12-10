@@ -3,7 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** os 4 cartões do topo do Painel (`/app`) mostram valores de até 9 dígitos ("R$ 123.456.789,00") inteiros,
-numa linha, sem sobrepor o vizinho e sem rolagem horizontal, em qualquer largura.
+numa linha, sem sobrepor o vizinho e sem rolagem horizontal, em qualquer largura. Nenhum valor do Painel sai do
+cartão: a Task 2 leva a mesma receita aos 3 mini-cartões dos "Relatórios de vendas" (o Ticket médio estoura hoje).
 
 **Architecture:**
 - A grade passa de `lg:grid-cols-4` para `xl:grid-cols-4`: de 1024 a 1279 px, 2 colunas.
@@ -176,7 +177,7 @@ git add "src/app/[locale]/app/page.tsx"
 git commit -m "[Painel] - Faz os valores dos KPIs do topo caberem no cartão" -m "<corpo: o defeito medido, a mudança, a medida antes e depois>" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-- [ ] **Step 6: PR em rascunho**
+- [ ] **Step 6: PR em rascunho (depois da Task 2)**
 
 Com o APROVADO do auditor e o OK do Eduardo pela caixa (avisando o auditor antes):
 `git push -u origin fix/painel-kpis-largura` e
@@ -187,6 +188,101 @@ O corpo leva:
 - "Sem migration".
 
 O `gh pr ready` só com o APROVADO do auditor e o validate verde.
+
+### Task 2: os 3 mini-cartões dos "Relatórios de vendas" (Ticket médio)
+
+Achado na medida do "antes" da Task 1. O auditor decidiu: entra neste fix, porque o PR é "nenhum valor do Painel
+sai do cartão".
+
+**Files:**
+- Modify: `src/app/[locale]/app/page.tsx`: 2 constantes novas no topo; a grade do bloco (`lg:grid-cols-2`, hoje na
+  linha 380) e os 3 mini-cartões (`:387` e o valor em `:389`). A `section` da linha 531 é outro bloco e fica.
+
+**O "antes" (código atual, 9 dígitos no Ticket médio, varredura do `main`):** o valor passa da borda do
+mini-cartão nas 4 larguras: +48 px a 768, +79 a 1024, +37 a 1280 e +10 a 1440.
+
+**As medidas** (útil = `clientWidth` − 24 do `p-3`; textos em negrito com `tabular-nums`, medidos no Chrome):
+
+| Tela | Grade do bloco hoje | Mini-cartão | Útil |
+|---|---|---|---|
+| 768 | 1 coluna (3 mini-cartões dividem ~412 px) | 129 | 103 |
+| 1024 | 2 metades (`lg:grid-cols-2`) | 98 | 72 |
+| 1280 | 2 metades | 141 | 115 |
+| 1440 | 2 metades | 167 | 141 |
+
+- "R$ 1.234.567,89" (7 dígitos) ocupa ~8,03 × a fonte: 144,5 px a 18 px e 112,4 px a 14 px.
+- "R$ 123.456.789,00" (9 dígitos) ocupa ~9,3 × a fonte: 167,4 px a 18 px.
+- Com o `tabular-nums`, todo valor de 7 dígitos tem a mesma largura.
+
+A 1024 px, 72 px úteis não cabem 7 dígitos com fonte de 14 px ou mais (precisaria de ~9 px). Por isso a grade do
+bloco muda como a do topo: as duas metades só a partir de `xl`.
+
+**Critérios do auditor:**
+- a receita vale para os 3 mini-cartões (Taxa de ganho, Ticket médio, Ciclo de vendas), que ficam iguais;
+- com 9 dígitos, nada sai do mini-cartão nas 4 larguras e nos 2 idiomas; os 9 dígitos podem quebrar em 2 linhas;
+- "R$ 1.234.567,89" fica numa linha a 1024, 1280 e 1440. A 768, se não couber, a medida vai a ele para decidir;
+- o mínimo do `clamp` não fica abaixo de 14 px.
+
+- [ ] **Step 1: a mudança**
+
+Duas constantes novas, logo abaixo das do topo (o tamanho é outro, então não reaproveito a `KPI_VALUE_CLASS`):
+
+```tsx
+// A sales-report mini card: the same recipe in a narrower card (3 per row): 18 px when it fits, down to 14 px; past
+// that it wraps. 12cqi is about the largest factor that keeps "R$ 1.234.567,89" (~8 × the font) on one line.
+const REPORT_CARD_CLASS = "@container rounded-lg border border-border bg-card p-3";
+const REPORT_VALUE_CLASS =
+  "mt-1 text-[length:clamp(0.875rem,12cqi,1.125rem)] leading-snug font-bold tabular-nums [overflow-wrap:anywhere]";
+```
+
+- A grade do bloco: `grid gap-4 lg:grid-cols-2` → `grid gap-4 xl:grid-cols-2`, com o comentário
+  `{/* Side by side only from xl: at 1024 px a half leaves ~72 px for each of the 3 values. */}`.
+- O mini-cartão: `className="rounded-lg border border-border bg-card p-3"` → `className={REPORT_CARD_CLASS}`.
+- O valor: `<p className="mt-1 text-lg font-bold">` → `<p className={REPORT_VALUE_CLASS}>`.
+- Por que 12cqi: 7 dígitos ocupam 8,03 × 0,12 = 0,96 da largura útil, então cabem sempre que a fonte não está no
+  piso. No piso (14 px), cabem com 112,4 px úteis ou mais.
+
+**Esperado depois** (estimativa; a prova é a medida):
+
+| Tela | Útil | Fonte | 7 dígitos | 9 dígitos |
+|---|---|---|---|---|
+| 768 | 103 | 14 | 112 px: 2 linhas (não cabe) | 2 linhas, dentro |
+| 1024 | ~184 (bloco empilhado) | 18 | 144,5 px: 1 linha | 167 px: 1 linha |
+| 1280 | 115 | 14 (piso) | 112,4 px: 1 linha, folga de 2,6 px | 130 px: 2 linhas, dentro |
+| 1440 | 141 | 16,9 | 136 px: 1 linha, folga de 5 px | 157 px: 2 linhas, dentro |
+
+- A 1280 px a folga é de 2,6 px, no ponto mais estreito: tela de exatamente 1280 e menu aberto. Com o
+  `tabular-nums`, nenhum valor de 7 dígitos é mais largo que o medido. Se ainda assim faltar, o valor quebra; não
+  sai do cartão.
+- **768 px, para o auditor decidir:** 7 dígitos não cabem em 103 px úteis com 14 px de fonte. As opções:
+  - (a) aceitar 2 linhas a 768: nada sai do cartão. É a que eu recomendo;
+  - (b) os 3 mini-cartões em 1 coluna quando o bloco for estreito: um `@container` em volta da grade, com
+    `grid-cols-1 @min-[26rem]:grid-cols-3`. A folga seria de 4 px a 768 (412 contra 416) e de 31 px a 1280.
+
+- [ ] **Step 2: a medida DEPOIS e as mutações**
+
+O roteiro `$S/fix/kpi_medida.py` ganha a medida dos 3 mini-cartões nas 4 larguras, em pt e en. O Ticket médio
+recebe "R$ 1.234.567,89" e depois "R$ 123.456.789,00" no DOM. Ele confere:
+- o `scrollWidth` contra o `clientWidth` de cada mini-cartão;
+- o texto contra a borda;
+- o número de linhas e a fonte, que é igual nos 3.
+
+| Mutação | O que desfaz | Largura | Esperado |
+|---|---|---|---|
+| M5 | o valor volta a `text-lg` (sem o `clamp`) | 1280 | 18 px: os 7 dígitos (144,5) quebram em 115 úteis |
+| M6 | o mini-cartão perde o `@container` (o `cqi` mede a tela) | 1280 | 18 px: os 7 dígitos quebram |
+| M7 | a grade do bloco volta a `lg:grid-cols-2` | 1024 | 72 px úteis: os 7 dígitos quebram |
+| M8 | o valor perde o `[overflow-wrap:anywhere]`, com 9 dígitos | 1280 | 130 px em 115: o valor sai do mini-cartão |
+
+O auditor sugeriu a M5 a 1024. Com o bloco empilhado a 1024, os mini-cartões têm ~184 px úteis e o `clamp` fica no
+teto: lá ele não age. O piso age a 1280, então a M5 e a M6 rodam a 1280, e a M7 cobre a 1024.
+
+- [ ] **Step 3: validações e commit**
+
+Run: `bash $S/cinco.sh && npm run check:obras && npm run check:page-guards && npm run check:painel` (com `</dev/null`)
+
+Commit: `[Painel] - Faz os valores dos Relatórios de vendas caberem no cartão`, com a medida antes e depois no corpo.
+O PR (Step 6 da Task 1) sai depois deste commit, e o corpo leva o "antes" do Ticket médio e as mutações M5–M8.
 
 ## Self-review
 
