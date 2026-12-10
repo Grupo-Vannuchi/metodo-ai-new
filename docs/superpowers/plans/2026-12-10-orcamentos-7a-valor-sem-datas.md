@@ -30,8 +30,11 @@ depende das datas no banco), next-intl.
   - "Virar grupo (`CLEARED`) continua limpando as datas e o valor";
   - "Compra e lançamento continuam ligados só a atividade com datas (o 6a não muda)".
 - Sem migration, sem rota nova, sem dependência nova. O nome do ERP de referência não aparece em lugar nenhum.
-- i18n: 2 chaves novas por idioma (`obras.schedule.confirmConvertValue` e `obras.curve.undatedValue`) e 1 texto
-  revisto (`obras.schedule.undatedHint`): de 4394 para 4396 chaves, com o `CLAUDE.md` atualizado.
+- i18n: 3 chaves novas por idioma e 1 texto revisto, de 4394 para 4397 chaves, com o `CLAUDE.md` atualizado em cada
+  commit:
+  - Task 1: `obras.scheduleImport.issue.undatedLeaf` (4395);
+  - Task 2: `obras.schedule.confirmConvertValue` e `obras.curve.undatedValue` (4397), e o texto revisto de
+    `obras.schedule.undatedHint`.
 - Guia 04: os parágrafos "Cronograma" e "Curva S" no mesmo commit da regra (CLAUDE.md: "Mexeu numa fonte de verdade,
   atualize o guia no mesmo commit").
 - Antes de cada commit: `bash $S/cinco.sh && npm run check:obras && npm run check:page-guards && npm run check:painel`
@@ -45,7 +48,8 @@ depende das datas no banco), next-intl.
 | `buildSchedule` | item sem datas: `budget: null`, e não soma no grupo | leva o `r.budget`, e o grupo soma |
 | `datesOf` (action) | zera o valor sem datas | vira `activityFields` em `schedule.ts` e guarda o valor |
 | zod (`activitySchema`) | recusa valor sem data de início | aceita; as duas datas ou nenhuma, como hoje |
-| importação | folha sem as duas datas = `dateMissing` | sem nenhuma data: item sem datas; com uma só: `dateMissing` |
+| importação | folha sem as duas datas = `dateMissing` | sem data: item sem datas, com aviso; com uma: `dateMissing` |
+| "Nova atividade" | exige as duas datas | as duas datas ou nenhuma (sem datas, nasce item sem datas) |
 | virar grupo | só a atividade pede confirmação | também o item sem datas com valor (`clearsAsParent`) |
 | aba Custos (`obraCost`) | já lê o valor de toda linha que não é grupo | nada muda no código: o valor passa a chegar |
 | pesos, %, curva | só atividades datadas | igual; a curva ganha `undatedValue` e o aviso |
@@ -111,7 +115,10 @@ Novos:
 6. Curva sem valor nas datadas e com valor só no item sem datas: `financial` false e `undatedValue` maior que 0 (a tela
    mostra o aviso fora da seção financeira, Task 2).
 7. Importação:
-   - a folha "Sem datas" com valor "1.000,00" e sem datas vira item com `start`/`end` `null` e `budget` 1000, sem erro;
+   - a folha "Sem datas" com valor "1.000,00" e sem datas vira item com `start`/`end` `null` e `budget` 1000, sem erro,
+     e com o aviso `undatedLeaf` na linha dela (pedido do auditor: numa planilha grande, a folha que esqueceu as datas
+     não pode entrar calada);
+   - o grupo não ganha o aviso (ele já tem o `groupFieldsIgnored` quando a linha traz datas);
    - "Sem fim" (só o início) continua `dateMissing`;
    - a lista de erros do caso de hoje não muda.
 
@@ -170,11 +177,19 @@ comentário troca "the value only with dates" por "the value with or without dat
 ```ts
     // Orçamentos §5.1: a leaf with neither date is an undated item (it may have a value); with only one, an error.
     const someDate = Boolean(it.raw.start || it.raw.end);
-    if (someDate && (!it.raw.start || !it.raw.end)) errors.push({ line: it.line, code: "dateMissing" });
-    else if (someDate) {
+    if (!someDate) warnings.push({ line: it.line, code: "undatedLeaf" });
+    else if (!it.raw.start || !it.raw.end) errors.push({ line: it.line, code: "dateMissing" });
+    else {
       // (the same block of today: parseImportDay, dateInvalid, dateRange, endBeforeStart, it.start/it.end)
     }
 ```
+
+e `export type ImportWarningCode = "groupFieldsIgnored" | "renumbered" | "undatedLeaf";`. A chave nova:
+- `obras.scheduleImport.issue.undatedLeaf`:
+  - pt: "sem datas: o item fica fora do avanço e da curva S até receber início e fim (o valor entra no previsto)"
+  - en: "no dates: the item stays out of the progress and the S curve until it gets a start and an end (its amount
+    counts in the planned value)"
+- `CLAUDE.md`: "(4394 hoje)" → "(4395 hoje)", conferido no Node antes.
 
 `scurve.ts`:
 
@@ -195,6 +210,8 @@ Run: `npm run check:obras`. Esperado: PASS.
 
 - [ ] **Step 3: validações e commit** — `[Obras] - Deixa o item sem datas ter valor previsto (regra pura)`
 
+Os arquivos da Task 1 ganham `src/messages/pt.json`, `src/messages/en.json` e `CLAUDE.md` (a chave do aviso).
+
 ### Task 2: a action, a tela, o i18n e o guia 04
 
 **Files:**
@@ -203,7 +220,7 @@ Run: `npm run check:obras`. Esperado: PASS.
 - Modify: `src/components/obras/schedule-view.tsx`
 - Modify: `src/components/obras/obra-curves.tsx`
 - Modify: `src/messages/pt.json` e `src/messages/en.json`
-- Modify: `CLAUDE.md` (4394 → 4396)
+- Modify: `CLAUDE.md` (4395 → 4397)
 - Modify: `docs/guia/04-modulos-e-permissoes.md` (os parágrafos "Cronograma" e "Curva S")
 
 **Interfaces:**
@@ -243,6 +260,24 @@ Run: `npm run check:obras`. Esperado: PASS.
 
 O comentário do topo troca "A sub-item of an activity asks first" por "A sub-item of an activity, or of an undated
 item with a value, asks first (clearsAsParent)".
+
+A1 do auditor: hoje a "Nova atividade" e o "Adicionar subitem" exigem as duas datas pelo `required` do HTML
+(`datesRequired = editing ? editing.kind === "activity" : !group`), e o "Novo grupo" esconde o campo de valor. Sem
+a troca abaixo, não haveria como criar um item novo sem datas com valor (Task 3, Step 3.2).
+
+```tsx
+  // A new item that is not a group takes both dates or none (none = an undated item, which may have a value).
+  const datesRequired = editing ? editing.kind === "activity" : false;
+```
+
+O `required={datesRequired || end !== ""}` de cada data continua cuidando do "só uma". O `undatedHint` aparece
+também no item novo sem as duas datas:
+
+```tsx
+      {editing?.kind === "undated" || (mode.kind === "new" && !group && !start && !end) ? (
+        <p className="text-xs text-muted-foreground">{t("undatedHint")}</p>
+      ) : null}
+```
 
 - [ ] **Step 3: a lista e a curva**
 
@@ -290,12 +325,13 @@ Isso vale para o item sem datas e para o grupo cujos filhos são todos sem datas
   - en: "Without dates, the item stays out of the progress and the S curve until it gets a start and an end. Its
     budgeted amount already counts in the Costs tab's planned value."
 
-- `CLAUDE.md`: "(4394 hoje)" → "(4396 hoje)". Antes de trocar, a contagem é conferida no Node (4396 e 4396).
+- `CLAUDE.md`: "(4395 hoje)" → "(4397 hoje)". Antes de trocar, a contagem é conferida no Node (4397 e 4397).
 - Guia 04, "Cronograma": depois de "...faz a atividade virar grupo e perder datas e valor", entra "(num item sem datas
   com valor, ele perde o valor, com a mesma confirmação: `clearsAsParent`)". E entra uma frase nova: "Item sem datas
   pode ter valor orçado (Orçamentos §5.1): soma no grupo e no previsto da aba Custos, e fica fora do %, dos pesos e da
-  curva S. Na planilha, a folha sem as duas datas vira item sem datas; com uma só, é erro. Compra, lançamento e RDO
-  continuam só em atividade com datas."
+  curva S. A "Nova atividade" sem datas nasce como item sem datas e pode ter valor. Na planilha, a folha sem as
+  duas datas vira item sem datas, com o aviso `undatedLeaf`; com uma só, é erro. Compra, lançamento e RDO continuam
+  só em atividade com datas."
 - Guia 04, "Curva S": "...e só aparece quando alguma atividade tem valor" ganha "O valor dos itens sem datas fica fora
   dela, com o aviso 'R$ X em itens sem datas' (`undatedValue`, zerado pelo `withoutValues`)."
 
@@ -347,6 +383,8 @@ Isso vale para o item sem datas e para o grupo cujos filhos são todos sem datas
 | M6 | `withoutValues` sem zerar o `undatedValue` | check:obras (caso 5) |
 | M7 | `undatedValue` somando também as datadas | check:obras (caso 5) |
 | M8 | `createActivity` volta a `parent?.kind === "activity"` | Step 3.3: o `info` mostra o valor do pai guardado |
+| M9 | a importação sem o aviso `undatedLeaf` | check:obras (caso 7) |
+| M10 | o `datesRequired` do item novo volta a `!group` | Step 3.2: o navegador não deixa salvar sem as datas |
 
 - [ ] **Step 5:** o `down` (contagem 0), o servidor parado (`taskkill` depois de conferir a linha de comando) e a
   pasta de volta à `main`.
