@@ -7,6 +7,8 @@ import { GoalsClient } from "@/components/crm/goals-client";
 import { GoalsMonthNav } from "@/components/crm/goals-month-nav";
 import { resolveLocale } from "@/i18n/routing";
 import { isMonth } from "@/lib/obras/dates";
+import { cn } from "@/lib/utils";
+import { KPI_CARD, KPI_VALUE } from "@/components/ui/kpi";
 
 export const dynamic = "force-dynamic";
 
@@ -59,12 +61,12 @@ export default async function GoalsPage({
 
       <section className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((k) => (
-          <div key={k.label} className="hover-lift glass rounded-xl border border-border p-5 shadow-sm">
+          <div key={k.label} className={cn(KPI_CARD, "hover-lift glass rounded-xl border border-border p-5 shadow-sm")}>
             <div className="flex items-center gap-2 text-muted-foreground">
               <k.icon className="size-4" />
               <span className="text-sm">{k.label}</span>
             </div>
-            <p className="mt-2 text-2xl font-bold">{k.value}</p>
+            <p className={cn("mt-2 font-bold", KPI_VALUE["2xl"])}>{k.value}</p>
           </div>
         ))}
       </section>
