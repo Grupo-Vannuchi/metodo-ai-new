@@ -539,13 +539,15 @@ model BudgetSettings { organizationId @unique, bdi, tax, lastUfs String[], lastR
 - **A medição** com o arquivo real, local, foi feita antes do plano (ver "Medições"). O plano do 7b mede de novo a
   fatia.
 
-## 8. Entrega em 5 PRs
+## 8. Entrega em 6 PRs
 
 Cada um segue: plano → auditor → código → ponta a ponta + mutações → PR em rascunho → auditor → o Eduardo junta.
 
 - **7a — valor sem datas no cronograma** (§5.1): só Obras, sem migration. Pode ir ao ar antes, porque é útil sozinho.
-- **7b — o módulo e as Tabelas SINAPI** (§1 e §2): o módulo em prévia, as telas e guardas, a rota de envio, as fatias
-  e as travas. Com migration.
+- **7b — o módulo e as Tabelas SINAPI** (§1 e §2), em dois PRs, por sugestão do auditor (10/12):
+  - **7b-1:** o módulo em prévia, as telas e guardas, a migration de todas as tabelas do SINAPI e a lista das
+    tabelas. Com migration.
+  - **7b-2:** a rota de envio, as fatias, as travas, a importação abandonada e a exclusão de tabela. Sem migration.
 - **7c — o orçamento** (§3): montar, buscar, calcular, ajustar insumo, item livre, versões, aprovar, atualizar o mês
   e o padrão da empresa. Com migration.
 - **7d — gerar a Proposta** (§4): a migration no CRM, a trava no `updateProposal`, a coluna "Un.", a aba "Orçamento",
