@@ -58,7 +58,7 @@ Os números são estimativas; a prova é a medida na tela (Step 4).
 ### Task 1: a grade e o valor pelo cartão, com a prova na tela
 
 **Files:**
-- Modify: `src/app/[locale]/app/page.tsx:217`, `:226` e `:243` (a grade, o `<p>` do valor e o `cls` do cartão)
+- Modify: `src/app/[locale]/app/page.tsx`: as 2 constantes no topo; `:217` (a grade), `:226` (o valor), `:243` (o `cls`)
 
 A branch `fix/painel-kpis-largura` já parte da `main` com o #359 (139266d): não há rebase a fazer.
 
@@ -68,20 +68,30 @@ O script `$S/fix/seed-kpi.js` (`info`/`up`/`down`) recusa banco que não seja lo
 demonstração local, com o prefixo `TESTE-KPI`:
 - um funil "TESTE-KPI Funil" com um estágio "TESTE-KPI Fechamento" a 100%;
 - uma aberta de R$ 123.456.789,00 nesse funil;
-- uma ganha de R$ 123.456.789,00 nesse funil, fechada agora.
+- uma ganha de R$ 123.456.789,00 nesse funil, fechada agora;
+- um segundo funil "TESTE-KPI Sem %", com um estágio a 0% e uma aberta e uma ganha de R$ 123.456.789,00. Nele a
+  Previsão mostra "—" com a nota "As etapas deste funil estão sem % · Configurar" (en: "… have no % · Set up").
 
-Com `?funnel=<esse funil>&period=MONTH`, os três cartões de dinheiro mostram "R$ 123.456.789,00": Valor em
+Com `?funnel=<o primeiro funil>&period=MONTH`, os três cartões de dinheiro mostram "R$ 123.456.789,00": Valor em
 aberto, Previsão ponderada (100%) e Ganhos no período. O cartão "Oportunidades abertas" é uma contagem (1).
 Para medir esse cartão com 9 dígitos, a medida troca o texto dele por "123.456.789" no DOM, só durante a medida.
 
 O roteiro `$S/fix/kpi_medida.py` faz o seguinte, a 768, 1024, 1280 e 1440 px, em `/pt/app` e `/en/app`:
 - Mede `main.scrollWidth` e `main.clientWidth`.
-- Mede cada cartão: `scrollWidth` contra `clientWidth`, e se o `<p>` do valor passa da borda direita.
-- Conta em quantas linhas o valor ficou (altura ÷ `line-height`).
+- Mede cada um dos 4 cartões: `scrollWidth` contra `clientWidth`, e se algum elemento de dentro (o valor, a seta do
+  cartão de ganhos, o "Configurar") passa da borda do cartão.
+- Conta em quantas linhas o valor ficou (altura ÷ `line-height`) e lê o tamanho da fonte.
 - Tira o print da fileira.
 
-Esperado antes da mudança: o `main` rola a 1024 px, e os cartões estouram a 768, 1024 e 1280 px. Essa é a prova de
-que a medida acusa o defeito.
+Esperado antes da mudança:
+- a 768 px, o cartão de ganhos estoura: no achado, ele media 225 contra 219 com R$ 12.590.678,90;
+- a 1024 px, os cartões estouram e o `main` rola;
+- a 1280 px, os cartões de 9 dígitos estouram.
+
+Essa é a prova de que a medida acusa o defeito. Se o "antes" não acusar, eu paro e reviso a medida.
+
+O espaço do `formatBRL` depois do "R$" é sem quebra (U+00A0). Por isso, sem o `overflow-wrap`, o valor nunca quebra
+a linha: ele sai do cartão.
 
 - [ ] **Step 2: a mudança**
 
@@ -90,25 +100,21 @@ que a medida acusa o defeito.
       <section className="stagger-children grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 ```
 
-```tsx
-              {/* The value sizes by this card's width (@container): 24 px when it fits, down to 18 px; past that
-                  it wraps (overflow-wrap), never clipped. */}
-              <p
-                className={cn(
-                  "mt-2 text-[length:clamp(1.125rem,9.5cqi,1.5rem)] leading-snug font-bold tabular-nums",
-                  "[overflow-wrap:anywhere]",
-                )}
-              >
-                {k.value}
-              </p>
-```
-
-O `cn` já é importado no `page.tsx` (linha 36). Hoje a fileira está nas linhas 217 (a `section`), 226 (o valor) e
-243 (o `cls`). A `section` da linha 573 é a segunda fileira e fica como está.
+As classes do cartão e do valor vão para duas constantes com nome, no topo do arquivo, depois do
+`export const dynamic`. Assim o PR seguinte (o cartão de KPI comum) só precisa movê-las:
 
 ```tsx
-          const cls = "@container hover-lift glass rounded-xl border border-border p-5 shadow-sm";
+// A top KPI card is a size container, so its value sizes by the card's own width (cqi), and a long value can't
+// widen its grid track. The value: 24 px when it fits, down to 18 px; past that it wraps (formatBRL's space is
+// non-breaking, so without overflow-wrap it would leave the card). Never clipped, never an ellipsis.
+const KPI_CARD_CLASS = "@container hover-lift glass rounded-xl border border-border p-5 shadow-sm";
+const KPI_VALUE_CLASS =
+  "mt-2 text-[length:clamp(1.125rem,9.5cqi,1.5rem)] leading-snug font-bold tabular-nums [overflow-wrap:anywhere]";
 ```
+
+Na fileira, `:226` vira `<p className={KPI_VALUE_CLASS}>{k.value}</p>` e `:243` vira
+`const cls = KPI_CARD_CLASS;`. Hoje a fileira está nas linhas 217 (a `section`), 226 (o valor) e 243 (o `cls`).
+A `section` da linha 573 é a segunda fileira e fica como está.
 
 - O `@container` (Tailwind 4: `container-type: inline-size`) faz o `cqi` medir a largura do próprio cartão.
 - Como efeito colateral, o conteúdo do cartão deixa de alargar a coluna da grade (as 4 ficam iguais).
@@ -128,7 +134,10 @@ Expected: um arquivo, ou seja, o Tailwind gerou a classe.
 Esperado nas 4 larguras, em pt e em en:
 - `main.scrollWidth === main.clientWidth`;
 - nenhum cartão com `scrollWidth > clientWidth`;
-- "R$ 123.456.789,00" e "123.456.789" numa linha só, inteiros, sem reticências.
+- "R$ 123.456.789,00" e "123.456.789" numa linha só, inteiros, sem reticências;
+- no funil "TESTE-KPI Sem %", a 1024 px (2 colunas): o "Configurar" / "Set up" da nota da Previsão fica dentro do
+  cartão;
+- a 1280 px (4 colunas): a seta do cartão de ganhos (o `Link`) fica dentro do cartão, em pt e en.
 
 Duas sondas a mais:
 - a 768 e a 1280 px, troca no DOM um valor por "R$ 1.234.567.890,00" (10 dígitos): ele pode quebrar em duas linhas,
@@ -145,13 +154,18 @@ novo e devolve a classe original:
 
 | Mutação | O que desfaz | Largura | Esperado |
 |---|---|---|---|
-| M1 | a grade volta a `lg:grid-cols-4` | 1024 | cartão estoura e o `main` rola |
-| M2 | o valor volta a `text-2xl` (sem o `clamp`) | 1280 | o cartão de 9 dígitos estoura |
-| M3 | o cartão perde o `@container` (o `cqi` passa a medir a tela) | 1280 | a fonte vai a 24 px e estoura |
-| M4 | o valor perde o `[overflow-wrap:anywhere]` | 768, com 10 dígitos | o valor sai do cartão |
+| M1 | a grade volta a `lg:grid-cols-4` | 1024 | os 9 dígitos quebram em 2+ linhas |
+| M2 | o valor volta a `text-2xl` (sem o `clamp`) | 1280 | a fonte vai a 24 px e os 9 dígitos quebram |
+| M3 | o cartão perde o `@container` (o `cqi` mede a tela) | 1280 | a fonte vai a 24 px e os 9 dígitos quebram |
+| M4 | o valor perde o `[overflow-wrap:anywhere]` | 768, com 12 dígitos | o valor sai do cartão |
 
-Cada uma precisa acusar o defeito; se alguma não acusar, a peça é desnecessária ou a medida é fraca, e eu paro
-para revisar antes do commit. Depois: `down` (contagem 0) e o servidor parado.
+- Em M1–M3 as outras peças continuam lá: o `overflow-wrap` segura o valor dentro do cartão. Então o defeito que
+  aparece é a quebra de linha, que o Step 4 proíbe para 9 dígitos, e não o estouro.
+- Em M4, o valor de teste é "R$ 123.456.789.012,00" (12 dígitos, ~200 px a 18 px, contra ~179 px úteis). Com 10
+  dígitos a sobra seria de 2 px, dentro do erro da estimativa.
+- Cada mutação precisa acusar o defeito. Se alguma não acusar, a peça é desnecessária ou a medida é fraca, e eu
+  paro para revisar antes do commit.
+- Depois: `down` (contagem 0) e o servidor parado.
 
 - [ ] **Step 5: validações e commit**
 
