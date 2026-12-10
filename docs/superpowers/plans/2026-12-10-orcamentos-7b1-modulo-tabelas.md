@@ -60,6 +60,14 @@ O auditor sugeriu partir o 7b em dois PRs, e este plano segue a sugestão:
   tabela, o `BudgetSettings` lembrando a última escolha, o `check:orcamentos` com o xlsx sintético (guia 06) e a
   medição de RSS e tempo da fatia no local.
 
+Notas do auditor para o plano do 7b-2 (parecer de 10/12 sobre `72023a4`):
+- (a) `BudgetSettings` tem `organizationId @unique`. A gravação de `lastUfs`/`lastRegimes` não usa `upsert` (guia 03):
+  usa `findFirst` + `updateMany` ou `create`, com nova tentativa no P2002.
+- (b) A exclusão de tabela não limpa `SinapiItem`/`SinapiRecipeLine` pelo `importId`: o cadastro e a receita do mês
+  são da 1ª importação e servem às outras tabelas do mês. Pelo `importId`, só quando a importação falha.
+- (c) As gravações em lote contam com os índices únicos como 2ª rede: o plano diz como o lote reage ao P2002
+  (`skipDuplicates`, ou erro com a aba e a linha).
+
 **Nota para o Eduardo (pelo auditor):** a §8 da spec dizia "Entrega em 5 PRs". Com a divisão, são 6 (7a, 7b-1, 7b-2,
 7c, 7d, 7e). O commit deste plano atualiza a §8 com uma linha, e nada mais da spec muda.
 
@@ -409,6 +417,8 @@ model BudgetSettings {
 Run: `npm run db:migrate -- --name orcamentos_sinapi`
 Esperado: `Your database is now in sync with your schema.` e a pasta `prisma/migrations/<carimbo>_orcamentos_sinapi/`.
 O `migrate dev` também roda o `prisma generate`.
+**Se o `migrate dev` acusar drift no banco local e pedir reset: PARAR e avisar o auditor.** Não resetar o banco
+local nem rodar `migrate reset` (ajuste do auditor, 10/12).
 
 - [ ] **Step 6: conferir que o SQL gerado é o deste plano**
 
