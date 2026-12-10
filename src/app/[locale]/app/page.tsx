@@ -31,6 +31,7 @@ import { ModulesHome } from "@/components/dashboard/modules-home";
 import { PieCard } from "@/components/dashboard/pie-card";
 import { DashboardPeriod } from "@/components/dashboard/dashboard-period";
 import { DashboardFunnelSelect } from "@/components/dashboard/dashboard-funnel-select";
+import { KPI_CARD, KPI_VALUE } from "@/components/ui/kpi";
 import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
@@ -41,17 +42,11 @@ import { closedListHref } from "@/lib/crm/closed-list";
 
 export const dynamic = "force-dynamic";
 
-// A top KPI card is a size container, so its value sizes by the card's own width (cqi), and a long value can't
-// widen its grid track. The value: 24 px when it fits, down to 18 px; past that it wraps (formatBRL's space is
-// non-breaking, so without overflow-wrap it would leave the card). Never clipped, never an ellipsis.
-const KPI_CARD_CLASS = "@container hover-lift glass rounded-xl border border-border p-5 shadow-sm";
-const KPI_VALUE_CLASS =
-  "mt-2 text-[length:clamp(1.125rem,9.5cqi,1.5rem)] leading-snug font-bold tabular-nums [overflow-wrap:anywhere]";
-// A sales-report mini card: the same recipe in a narrower card (3 per row): 18 px when it fits, down to 14 px; past
-// that it wraps. 12cqi is about the largest factor that keeps "R$ 1.234.567,89" (~8 × the font) on one line.
-const REPORT_CARD_CLASS = "@container rounded-lg border border-border bg-card p-3";
-const REPORT_VALUE_CLASS =
-  "mt-1 text-[length:clamp(0.875rem,12cqi,1.125rem)] leading-snug font-bold tabular-nums [overflow-wrap:anywhere]";
+// The top KPIs and the sales-report mini cards use the shared KPI recipe (components/ui/kpi.ts).
+const KPI_CARD_CLASS = `${KPI_CARD} hover-lift glass rounded-xl border border-border p-5 shadow-sm`;
+const KPI_VALUE_CLASS = `mt-2 font-bold ${KPI_VALUE["2xl"]}`;
+const REPORT_CARD_CLASS = `${KPI_CARD} rounded-lg border border-border bg-card p-3`;
+const REPORT_VALUE_CLASS = `mt-1 font-bold ${KPI_VALUE.lg}`;
 
 export default async function DashboardPage({
   params,

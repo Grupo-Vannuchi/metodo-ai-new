@@ -15,6 +15,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { KPI_CARD, KPI_VALUE } from "@/components/ui/kpi";
 import { formatBRL } from "@/lib/money";
 import { togglePin } from "@/app/actions/hub";
 import { HubCalendar, dayKey } from "@/components/hub/hub-calendar";
@@ -87,7 +88,8 @@ export function MyHub({
         <p className="mt-1 text-muted-foreground">{t("subtitle")}</p>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 4 per row only from xl: at 1024 px a quarter leaves ~131 px for the forecast. */}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat icon={CalendarClock} label={t("statDueToday")} value={String(stats.dueToday)} />
         <Stat
           icon={AlertTriangle}
@@ -206,12 +208,12 @@ function Stat({
   tone?: "danger";
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
+    <div className={cn(KPI_CARD, "rounded-xl border border-border bg-card p-4")}>
       <div className="flex items-center gap-2 text-muted-foreground">
         <Icon className={cn("size-4", tone === "danger" ? "text-red-500" : "")} />
         <span className="text-sm">{label}</span>
       </div>
-      <p className={cn("mt-2 text-2xl font-bold tabular-nums", tone === "danger" ? "text-red-600 dark:text-red-400" : "")}>
+      <p className={cn("mt-2 font-bold", KPI_VALUE["2xl"], tone === "danger" ? "text-red-600 dark:text-red-400" : "")}>
         {value}
       </p>
     </div>

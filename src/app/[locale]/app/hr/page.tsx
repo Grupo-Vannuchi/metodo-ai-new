@@ -5,6 +5,8 @@ import { hrDashboard } from "@/lib/queries/hr";
 import { awayToday } from "@/lib/queries/time-off";
 import { Link } from "@/i18n/navigation";
 import { formatBRL } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { KPI_CARD, KPI_VALUE } from "@/components/ui/kpi";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
 
@@ -24,12 +26,12 @@ function Stat({
   accent?: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
+    <div className={cn(KPI_CARD, "rounded-xl border border-border bg-card p-5")}>
       <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         <Icon className="size-4" />
         {label}
       </div>
-      <p className={`mt-2 text-2xl font-bold tabular-nums ${accent ? "text-brand" : ""}`}>{value}</p>
+      <p className={cn("mt-2 font-bold", KPI_VALUE["2xl"], accent && "text-brand")}>{value}</p>
     </div>
   );
 }
@@ -51,7 +53,8 @@ export default async function HrOverviewPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 4 per row only from xl: at 1024 px a quarter leaves ~120 px for the monthly cost. */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat icon={Users} label={t("stat.headcount")} value={String(d.headcount)} />
         <Stat icon={Wallet} label={t("stat.monthlyCost")} value={formatBRL(d.monthlyCost)} accent />
         <Stat icon={UserPlus} label={t("stat.hiredThisMonth")} value={String(d.hiredThisMonth)} />
