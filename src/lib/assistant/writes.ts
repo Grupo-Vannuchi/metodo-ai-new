@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import type { OrgContext } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
 import { prisma } from "@/lib/prisma";
-import { canAccessScreen } from "@/lib/access";
+import { canAccessScreen, canUseScreen } from "@/lib/access";
 import { hasFeatureByModules } from "@/config/modules";
 import { formatBRL } from "@/lib/money";
 import { audit } from "@/lib/audit";
@@ -15,6 +15,8 @@ import { createRule } from "@/app/actions/automations";
 import { ACTION_TYPES, TRIGGERS } from "@/lib/automation/types";
 import { sendTeamMessage } from "@/app/actions/team-chat";
 import { OPPORTUNITY_STATUSES, isOpportunityStatus, needsOutcomeReason } from "@/lib/crm/opportunity-status";
+import { memberName } from "@/lib/queries/organizations";
+import { createOpportunityFromAssistant, describeCreateOpportunity } from "@/lib/assistant/create-opportunity";
 
 const DAY = 86_400_000;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
@@ -194,8 +196,35 @@ const AUTOMATION_WRITE_TOOL: Anthropic.Tool = {
   } as Anthropic.Tool.InputSchema,
 };
 
+const CREATE_OPPORTUNITY_TOOL: Anthropic.Tool = {
+  name: "create_opportunity",
+  description:
+    "Cria uma oportunidade (negócio) no CRM, após confirmação do usuário, já com etapa, valor, empresa, contato, responsável, previsão e notas. A etapa define o funil: obtenha o id em list_pipeline_stages e, se mais de um funil servir ou o funil não estiver claro, PERGUNTE ao usuário antes de propor. Empresa e contato: ids via search_crm; responsável: id via list_members. Nunca invente um id. Não use num plan_actions junto com passos que precisem do id da oportunidade nova: crie primeiro e faça o resto depois.",
+  input_schema: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: "Título da oportunidade." },
+      stageId: { type: "string", description: "Id da etapa (de list_pipeline_stages); ela define o funil." },
+      value: {
+        type: "number",
+        description: "Valor em reais, como número, sem símbolo nem separador de milhar (ex.: 1500000 ou 1500000.50). Padrão 0.",
+      },
+      companyId: { type: "string", description: "Id da empresa (cliente), de search_crm (opcional)." },
+      contactId: { type: "string", description: "Id do contato, de search_crm (opcional)." },
+      ownerId: {
+        type: "string",
+        description: "Id do responsável, de list_members (opcional; padrão: o próprio usuário). Um membro comum é sempre o responsável.",
+      },
+      expectedCloseDate: { type: "string", description: "Previsão de fechamento, no formato AAAA-MM-DD (opcional)." },
+      notes: { type: "string", description: "Observações (opcional)." },
+    },
+    required: ["title", "stageId"],
+  },
+};
+
 const WRITE_TOOL_NAMES = new Set([
   "create_task",
+  "create_opportunity",
   "move_opportunity",
   "set_expected_close",
   "set_opportunity_status",
@@ -217,6 +246,7 @@ export function isWriteTool(name: string): boolean {
 /** Write tools available to this org (finance + messaging are access gated). */
 export function writeToolsFor(ctx: OrgContext): Anthropic.Tool[] {
   const tools = [...BASE_WRITE_TOOLS];
+  if (canUseScreen(ctx, "crm")) tools.push(CREATE_OPPORTUNITY_TOOL);
   if (hasFeatureByModules(ctx.modules, "finance") && canAccessScreen(ctx, "finance")) {
     tools.push(FINANCE_WRITE_TOOL);
   }
@@ -267,6 +297,8 @@ export function summarizeWrite(tool: string, args: Record<string, unknown>): str
       const d = num(args.dueInDays);
       return `Criar tarefa: "${str(args.title)}"${d != null ? ` — vence em ${d} dia(s)` : ""}`;
     }
+    case "create_opportunity":
+      return `Criar oportunidade: "${str(args.title)}"`;
     case "move_opportunity":
       return "Mover a oportunidade para outra etapa do funil";
     case "set_expected_close":
@@ -292,6 +324,26 @@ export function summarizeWrite(tool: string, args: Record<string, unknown>): str
     default:
       return "Executar ação";
   }
+}
+
+/**
+ * The confirmation card's text, read from this company where a wrong id would otherwise go unnoticed: the new
+ * opportunity shows its funnel, stage, company, contact and owner by name, and set_owner the owner's name. The other
+ * tools keep summarizeWrite. Never throws (a failed read falls back to summarizeWrite).
+ */
+export async function describeWrite(ctx: OrgContext, tool: string, args: Record<string, unknown>): Promise<string> {
+  try {
+    if (tool === "create_opportunity") return await describeCreateOpportunity(ctx, args);
+    if (tool === "set_owner") {
+      const name = await memberName(ctx.organizationId, str(args.userId));
+      return name
+        ? `Definir ${name} como responsável da oportunidade`
+        : "Definir o responsável da oportunidade (usuário não encontrado nesta empresa)";
+    }
+  } catch (e) {
+    console.error(`[assistant] describeWrite ${tool} failed`, e);
+  }
+  return summarizeWrite(tool, args);
 }
 
 export type WriteResult = { ok: boolean; message: string };
@@ -330,6 +382,12 @@ export async function executeWrite(
       await audit(ctx, { action: "assistant.task_created", entity: "Task", entityId: task.id, meta: { title } });
       revalidatePath("/app/tasks");
       return { ok: true, message: `Tarefa "${title}" criada.` };
+    }
+
+    if (tool === "create_opportunity") {
+      const res = await createOpportunityFromAssistant(ctx, args);
+      if (res.ok) revalidatePath("/app/crm");
+      return res;
     }
 
     if (tool === "move_opportunity") {

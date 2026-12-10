@@ -111,7 +111,7 @@ export function ContactForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-semibold">{t("sectionBasics")}</legend>
+        <legend className="text-sm font-semibold">{t("sectionBasics")}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Label htmlFor="name">{t("name")}</Label>

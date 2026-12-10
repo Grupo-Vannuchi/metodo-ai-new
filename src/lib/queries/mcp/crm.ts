@@ -3,6 +3,8 @@ import type { OpportunityStatus, Prisma, ProposalStatus } from "@prisma/client";
 import { money, type Period } from "@/lib/mcp/core";
 import { userNames } from "@/lib/queries/mcp/shared";
 import { tenantDb } from "@/lib/tenant-db";
+import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
+import { closedIn } from "@/lib/crm/closed-in";
 
 /**
  * CRM reads of the MCP server — explicit `select`s only, through
@@ -254,21 +256,19 @@ function monthsOf(period: Period): string[] {
 
 /**
  * Sales over a period. "Closed in the period" uses `closedAt` and, for deals
- * closed before that field existed, `updatedAt` (the app's sales report uses
- * `updatedAt` for all). The open funnel is a snapshot of one pipeline now,
+ * closed before that field existed, `updatedAt` (closedIn, the same rule as the
+ * app's dashboard and sales report). The open funnel is a snapshot of one pipeline now,
  * picked like the app does: the given one, else the default, else the first.
  */
 export async function salesSummary(organizationId: string, period: Period, pipelineId?: string) {
   const db = tenantDb(organizationId);
   const inPeriod = { gte: period.gte, lt: period.lt };
-  const closedInPeriod: Prisma.OpportunityWhereInput = {
-    OR: [{ closedAt: inPeriod }, { closedAt: null, updatedAt: inPeriod }],
-  };
+  const closedInPeriod = closedIn(inPeriod);
   const pipelineSelect = { id: true, name: true } as const;
   const pipeline =
     (pipelineId ? await db.pipeline.findFirst({ where: { id: pipelineId }, select: pipelineSelect }) : null) ??
-    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: { order: "asc" }, select: pipelineSelect })) ??
-    (await db.pipeline.findFirst({ orderBy: { order: "asc" }, select: pipelineSelect }));
+    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: PIPELINE_ORDER, select: pipelineSelect })) ??
+    (await db.pipeline.findFirst({ orderBy: PIPELINE_ORDER, select: pipelineSelect }));
 
   const [created, won, lost, canceled, declined, lossGroups, stages, openGroups, goals, proposalGroups] = await Promise.all([
     db.opportunity.aggregate({ where: { createdAt: inPeriod }, _count: { _all: true }, _sum: { value: true } }),
@@ -290,7 +290,7 @@ export async function salesSummary(organizationId: string, period: Period, pipel
       _count: { _all: true },
     }),
     pipeline
-      ? db.stage.findMany({ where: { pipelineId: pipeline.id }, orderBy: { order: "asc" }, select: { id: true, name: true } })
+      ? db.stage.findMany({ where: { pipelineId: pipeline.id }, orderBy: STAGE_ORDER, select: { id: true, name: true } })
       : Promise.resolve([]),
     pipeline
       ? db.opportunity.groupBy({

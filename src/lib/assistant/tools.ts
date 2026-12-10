@@ -2,14 +2,17 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { OrgContext } from "@/lib/tenant";
 import { prisma } from "@/lib/prisma";
-import { canAccessScreen, resolveAllowedScreens } from "@/lib/access";
+import { canAccessScreen, canUseScreen, resolveAllowedScreens } from "@/lib/access";
 import { hasFeatureByModules, hasModule } from "@/config/modules";
 import { listAccountCompanies } from "@/lib/queries/accounts";
 import { orgModuleIds } from "@/lib/queries/modules";
 import { formatBRL } from "@/lib/money";
 import { globalSearch } from "@/lib/queries/search";
-import { getSalesReport, type SalesPeriod } from "@/lib/queries/sales-report";
-import { getOpportunity, stageOptions } from "@/lib/queries/crm";
+import { getSalesReport } from "@/lib/queries/sales-report";
+import { isDashboardPreset, presetRange, type DashboardPreset } from "@/lib/dashboard-range";
+import { getOpportunity } from "@/lib/queries/crm";
+import { listPipelinesWithStages } from "@/lib/queries/pipelines";
+import { memberRoster } from "@/lib/queries/organizations";
 import { listTasks, type TaskScope } from "@/lib/queries/tasks";
 import { listQuickReplies } from "@/lib/queries/quick-replies";
 import { getContact } from "@/lib/queries/contacts";
@@ -31,7 +34,7 @@ export const assistantTools: Anthropic.Tool[] = [
   {
     name: "search_crm",
     description:
-      "Busca no CRM por contatos, empresas, oportunidades, conversas do WhatsApp e lançamentos financeiros a partir de um termo. Retorna itens com tipo, título, subtítulo, detalhes e link (o link de oportunidade contém o id: /app/crm/<id>). Use para localizar registros reais antes de responder.",
+      "Busca no CRM por contatos, empresas, oportunidades, conversas do WhatsApp e lançamentos financeiros a partir de um termo. Retorna itens com tipo, id, título, subtítulo, detalhes e link. Use para localizar registros reais antes de responder, e o id para get_contact/get_company/get_opportunity ou para criar uma oportunidade com create_opportunity.",
     input_schema: {
       type: "object",
       properties: {
@@ -94,7 +97,13 @@ export const assistantTools: Anthropic.Tool[] = [
   {
     name: "list_pipeline_stages",
     description:
-      "Lista as etapas do funil (id + nome), na ordem. Use para obter o id de uma etapa antes de mover uma oportunidade ou de criar automações por etapa (stage_entered / move_stage).",
+      "Lista os funis da empresa (o padrão marcado) e as etapas de cada um (id + nome), na ordem. Use para obter o id de uma etapa antes de criar ou mover uma oportunidade ou de criar automações por etapa (stage_entered / move_stage). Se mais de um funil servir para o pedido, ou o funil não estiver claro, pergunte ao usuário qual antes de propor.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "list_members",
+    description:
+      "Lista os membros (usuários) desta empresa: id, nome, papel e voce=true no próprio usuário. Use para obter o id do responsável de uma oportunidade (ex.: 'coloca comigo', 'deixa com a Ana'). Se dois nomes servirem, pergunte ao usuário.",
     input_schema: { type: "object", properties: {} },
   },
   {
@@ -184,8 +193,10 @@ for (const tool of assistantTools) {
   (tool.input_schema.properties as Record<string, unknown>).companyId = COMPANY_PARAM;
 }
 
-function asPeriod(v: unknown): SalesPeriod {
-  return v === "30D" || v === "YEAR" || v === "ALL" ? v : "MONTH";
+const ROLE_LABEL: Record<string, string> = { OWNER: "dono", ADMIN: "administrador", MEMBER: "membro" };
+
+function asPeriod(v: unknown): DashboardPreset {
+  return isDashboardPreset(v) ? v : "MONTH";
 }
 function asTaskScope(v: unknown): TaskScope {
   return v === "today" || v === "overdue" || v === "upcoming" || v === "done" || v === "all"
@@ -264,6 +275,7 @@ export async function runAssistantTool(
       return JSON.stringify(
         results.slice(0, 8).map((r) => ({
           tipo: r.type,
+          id: r.id,
           titulo: r.title,
           subtitulo: r.subtitle,
           detalhes: r.meta,
@@ -275,7 +287,7 @@ export async function runAssistantTool(
     if (name === "get_pipeline_summary") {
       if (!canAccessScreen(ctx, "crm") || !hasModule(ctx.modules, "crm")) return "Você não tem acesso ao CRM.";
       const period = asPeriod(input.period);
-      const r = await getSalesReport(ctx.organizationId, period);
+      const r = await getSalesReport(ctx.organizationId, presetRange(period));
       return JSON.stringify({
         periodo: period,
         ganhos: r.won,
@@ -342,9 +354,23 @@ export async function runAssistantTool(
 
     if (name === "list_pipeline_stages") {
       if (!canAccessScreen(ctx, "crm") || !hasModule(ctx.modules, "crm")) return "Você não tem acesso ao CRM.";
-      const { stages } = await stageOptions(ctx.organizationId);
-      if (stages.length === 0) return "Nenhuma etapa encontrada.";
-      return JSON.stringify(stages.map((s) => ({ id: s.id, etapa: s.name })));
+      const pipelines = await listPipelinesWithStages(ctx.organizationId);
+      if (pipelines.length === 0) return "Nenhum funil encontrado.";
+      return JSON.stringify(
+        pipelines.map((p) => ({
+          funil: p.name,
+          padrao: p.isDefault,
+          etapas: p.stages.map((s) => ({ id: s.id, etapa: s.name })),
+        })),
+      );
+    }
+
+    if (name === "list_members") {
+      if (!canUseScreen(ctx, "crm")) return "Você não tem acesso ao CRM.";
+      const members = await memberRoster(ctx.organizationId);
+      return JSON.stringify(
+        members.map((m) => ({ id: m.id, nome: m.name, papel: ROLE_LABEL[m.role] ?? m.role, voce: m.id === ctx.userId })),
+      );
     }
 
     if (name === "get_contact") {

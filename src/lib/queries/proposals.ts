@@ -3,9 +3,10 @@ import type { ProposalStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
 import { parseDocument } from "@/lib/queries/proposal-templates";
+import { periodStart, type ListPeriod } from "@/lib/obras/dates";
 
 export type ProposalStatusFilter = "ALL" | ProposalStatus;
-export type ProposalPeriodFilter = "ALL" | "TODAY" | "7D" | "30D" | "MONTH" | "YEAR";
+export type ProposalPeriodFilter = ListPeriod;
 
 export const PROPOSAL_STATUS_FILTERS: ProposalStatusFilter[] = [
   "ALL",
@@ -16,34 +17,6 @@ export const PROPOSAL_STATUS_FILTERS: ProposalStatusFilter[] = [
   "EXPIRED",
 ];
 export const PROPOSAL_PERIOD_FILTERS: ProposalPeriodFilter[] = ["ALL", "TODAY", "7D", "30D", "MONTH", "YEAR"];
-
-/** Start-of-range Date for a period filter (null = no lower bound). */
-function periodCutoff(period?: ProposalPeriodFilter): Date | null {
-  const now = new Date();
-  switch (period) {
-    case "TODAY": {
-      const d = new Date(now);
-      d.setHours(0, 0, 0, 0);
-      return d;
-    }
-    case "7D": {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 7);
-      return d;
-    }
-    case "30D": {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 30);
-      return d;
-    }
-    case "MONTH":
-      return new Date(now.getFullYear(), now.getMonth(), 1);
-    case "YEAR":
-      return new Date(now.getFullYear(), 0, 1);
-    default:
-      return null;
-  }
-}
 
 export type ProposalRow = {
   id: string;
@@ -63,7 +36,8 @@ export async function listProposals(
   opts: { status?: ProposalStatusFilter; period?: ProposalPeriodFilter; ownerId?: string } = {},
 ): Promise<ProposalRow[]> {
   const db = tenantDb(organizationId);
-  const cutoff = periodCutoff(opts.period);
+  // Today, this month and this year are Brasília's (periodStart), not the UTC server's.
+  const cutoff = periodStart(opts.period);
   const rows = await db.proposal.findMany({
     where: {
       ...(opts.status && opts.status !== "ALL" ? { status: opts.status } : {}),

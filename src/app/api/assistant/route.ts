@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { getOrgContext } from "@/lib/tenant";
+import { getOrgContext, type OrgContext } from "@/lib/tenant";
 import { hasFeatureByModules } from "@/config/modules";
 import { makeRateLimiter } from "@/lib/ratelimit";
 import { getAnthropic } from "@/lib/assistant/client";
@@ -7,7 +7,7 @@ import { ASSISTANT_MODEL, isAssistantConfigured } from "@/lib/assistant/config";
 import { isAssistantOverDailyLimit } from "@/lib/assistant/quota";
 import { buildSystemPrompt } from "@/lib/assistant/system";
 import { assistantTools, runAssistantTool } from "@/lib/assistant/tools";
-import { buildPlanTool, isWriteTool, PLAN_TOOL_NAME, summarizeWrite, writeToolsFor } from "@/lib/assistant/writes";
+import { buildPlanTool, describeWrite, isWriteTool, PLAN_TOOL_NAME, summarizeWrite, writeToolsFor } from "@/lib/assistant/writes";
 import { generateImage, IMAGE_TOOL_NAME, imageGenTool, isImageGenConfigured } from "@/lib/assistant/image-gen";
 import { appendMessage, loadHistory, resolveThread, setThreadTitle } from "@/lib/assistant/threads";
 import type { AssistantScreenContext } from "@/lib/assistant/context";
@@ -78,12 +78,14 @@ export async function POST(req: Request) {
   if (form) {
     system += `\nO usuário está com o formulário "${form.title}" aberto na tela. Se ele pedir para preencher, rascunhar ou montar esse formulário, use a ferramenta prefill_form — ela apenas preenche os campos visíveis para o usuário revisar e salvar (não salva nada). Preencha só os campos que fizerem sentido.`;
   }
+  const writeTools = writeToolsFor(ctx);
+  const canCreateOpportunity = writeTools.some((t) => t.name === "create_opportunity");
   const tools = [
     ...assistantTools,
-    ...writeToolsFor(ctx),
+    ...writeTools,
     buildPlanTool(ctx),
     ...(isImageGenConfigured() ? [imageGenTool] : []),
-    ...(form ? [buildPrefillTool(form)] : []),
+    ...(form ? [buildPrefillTool(form, canCreateOpportunity)] : []),
   ];
   const lastContent: Anthropic.MessageParam["content"] =
     images.length > 0
@@ -153,13 +155,13 @@ export async function POST(req: Request) {
                 out = "Não consegui gerar a imagem agora.";
               }
             } else if (tu.name === PLAN_TOOL_NAME) {
-              const steps = sanitizePlan(tu.input);
+              const steps = await sanitizePlan(ctx, tu.input);
               send({ type: "plan", id: tu.id, title: planTitle(tu.input), steps });
               out =
                 "Plano preparado. O usuário verá um cartão para aprovar ou cancelar o processo inteiro — NÃO execute os passos de novo; apenas peça a aprovação de forma breve.";
             } else if (isWriteTool(tu.name)) {
               const args = (tu.input ?? {}) as Record<string, unknown>;
-              send({ type: "confirm", id: tu.id, tool: tu.name, summary: summarizeWrite(tu.name, args), args });
+              send({ type: "confirm", id: tu.id, tool: tu.name, summary: await describeWrite(ctx, tu.name, args), args });
               out =
                 "Ação preparada. O usuário verá um cartão para confirmar ou cancelar na tela — NÃO execute de novo; apenas peça a confirmação de forma breve.";
             } else if (form && tu.name === "prefill_form") {
@@ -217,7 +219,7 @@ function asFormDescriptor(v: unknown): FormDescriptor | null {
 }
 
 /** A per-request tool that mirrors the open form's fields. */
-function buildPrefillTool(form: FormDescriptor): Anthropic.Tool {
+function buildPrefillTool(form: FormDescriptor, canCreateOpportunity: boolean): Anthropic.Tool {
   const properties: Record<string, unknown> = {};
   for (const f of form.fields) {
     if (f.type === "select" && f.options?.length) {
@@ -235,7 +237,11 @@ function buildPrefillTool(form: FormDescriptor): Anthropic.Tool {
   }
   return {
     name: "prefill_form",
-    description: `Preenche o formulário aberto na tela ("${form.title}") com os valores propostos, para o usuário revisar e salvar. NÃO salva nada — só preenche os campos visíveis. Inclua apenas os campos que fizer sentido preencher.`,
+    description:
+      `Preenche o formulário aberto na tela ("${form.title}") com os valores propostos, para o usuário revisar e salvar. NÃO salva nada — só preenche os campos visíveis. Inclua apenas os campos que fizer sentido preencher. Estes são os ÚNICOS campos: nunca ponha empresa, valor, contato ou outro dado sem campo próprio dentro do título ou das notas.` +
+      (canCreateOpportunity
+        ? " Para criar uma oportunidade já com empresa, contato, valor e responsável, use create_opportunity em vez de preencher o formulário."
+        : ""),
     input_schema: { type: "object", properties } as Anthropic.Tool.InputSchema,
   };
 }
@@ -263,10 +269,14 @@ function planTitle(input: unknown): string {
   return typeof t === "string" && t.trim() ? t : "Processo";
 }
 
-/** Narrow plan steps to write tools with an object args bag. */
-function sanitizePlan(
+/**
+ * Narrow plan steps to write tools with an object args bag. A create_opportunity step shows the server's card (names
+ * read from this company), never the model's own summary, so the plan cannot show a name that does not match the ids.
+ */
+async function sanitizePlan(
+  ctx: OrgContext,
   input: unknown,
-): { tool: string; summary: string; args: Record<string, unknown> }[] {
+): Promise<{ tool: string; summary: string; args: Record<string, unknown> }[]> {
   const raw = input && typeof input === "object" ? (input as Record<string, unknown>).steps : null;
   if (!Array.isArray(raw)) return [];
   const out: { tool: string; summary: string; args: Record<string, unknown> }[] = [];
@@ -275,10 +285,16 @@ function sanitizePlan(
     const step = s as Record<string, unknown>;
     const tool = typeof step.tool === "string" ? step.tool : "";
     if (!isWriteTool(tool)) continue;
+    const args = step.args && typeof step.args === "object" ? (step.args as Record<string, unknown>) : {};
     out.push({
       tool,
-      summary: typeof step.summary === "string" ? step.summary : summarizeWrite(tool, (step.args ?? {}) as Record<string, unknown>),
-      args: step.args && typeof step.args === "object" ? (step.args as Record<string, unknown>) : {},
+      summary:
+        tool === "create_opportunity"
+          ? await describeWrite(ctx, tool, args)
+          : typeof step.summary === "string"
+            ? step.summary
+            : summarizeWrite(tool, (step.args ?? {}) as Record<string, unknown>),
+      args,
     });
   }
   return out;

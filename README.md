@@ -194,6 +194,12 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 | `CRON_SECRET` | p/ cron | autentica os endpoints `/api/cron/*` |
 | `MCP_API_KEY` | não | chave do servidor MCP de leitura (`/api/mcp`); sem ela o endpoint responde 404 |
 | `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD`, `SEED_ORG_NAME` | não | usadas pelo seed |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | recomendada, só produção | chave fixa das server actions (base64 de 32 bytes). Deixa o id de cada action igual entre builds feitos na mesma pasta; na Hostinger, que parece alternar duas pastas de build, **não** evita o erro da aba aberta durante o deploy. Lida pelo Next no **build**, não pelo `env.ts`. §8, "Server actions: a chave fixa" |
+
+A `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` é a exceção à primeira linha desta seção: quem a lê é o próprio Next, durante o
+`next build`, e não o código da app. Por isso ela não está no `env.ts`, não falta no boot e não vai para o `.env` local
+(no desenvolvimento, o Next gera uma chave sozinho). E vale a partir do **próximo build**, não do reinício. Salvar
+variáveis no hPanel também dispara um rebuild do site, sem merge (visto em 09/12/2026).
 
 > **Nunca commite segredos.** `.env` está no `.gitignore`.
 
@@ -205,7 +211,11 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
 - **Conversas (Oficial) — WhatsApp Cloud API (piloto):** tela `/app/inbox-oficial`, código em `src/lib/whatsapp-cloud/`, tabelas `WhatsappCloud*`. Por vendedor (cada um conecta o próprio número com Phone Number ID, WABA ID e token). Webhook único `/api/webhooks/whatsapp-cloud` (GET de verificação + POST assinado). Texto livre só dentro da janela de 24h; fora dela, modelo aprovado. Campanhas com canal "WhatsApp Oficial" disparam modelos pelo número do criador. **Regras do disparo oficial (revisão do PR #206, 12/11/2026), porque cada modelo é cobrado pela Meta:** só o dono do número dispara ou retoma a campanha (a tela troca o botão por um aviso para os outros); campanha oficial sem ninguém na fila já foi enviada e não recomeça do zero (para enviar de novo, crie outra); um envio sem resposta da Meta (falha de rede ou HTTP 5xx sem código) pode ter saído, então o destinatário fica como falha "incerta", **nunca é reenviado sozinho**, e a campanha pausa para uma Meta fora do ar não marcar a lista inteira como falha (se era o último da fila, ela termina); a reserva de um processo que morreu no meio da chamada (redeploy, restart do Passenger) vence em 10 minutos e vira a mesma falha incerta; os códigos em que a Meta diz que falhou (2, 131000, 131016) e o limite de velocidade voltam para a fila; tirar a empresa de `WHATSAPP_CLOUD_ORG_IDS` pausa a campanha em andamento, e só o "Retomar" do dono a solta com a empresa de volta à lista; e a trava de dev (`WHATSAPP_DEV_ALLOWED_NUMBERS`) também segura o envio oficial, em `postMessage` (`meta-api.ts`), por onde passam a tela e as campanhas oficiais, e no adaptador antigo `integrations/channels/meta-cloud.ts`. Testes: `npm run test:wa-cloud` (puros) e `npm run check:wa-cloud:e2e` (disparo contra o banco local e uma Graph API falsa). Design: [spec de 28/09/2026](docs/superpowers/specs/2026-09-28-whatsapp-cloud-inbox-design.md). Simulador local: `scripts/wa-cloud-webhook.ts`. **Configurar a Meta:** (1) App Secret em *Configurações do app → Básico* → `META_APP_SECRET`; (2) em *WhatsApp → Configuração*, URL de retorno `https://metodotia.com/api/webhooks/whatsapp-cloud` e token = `META_WEBHOOK_VERIFY_TOKEN`, assinando `messages`, `message_template_status_update` e `user_id_update` (se listado); (3) token permanente: Gerenciador de Negócios → *Usuários do sistema* → admin → atribuir app e WABA → gerar token com `whatsapp_business_messaging` e `whatsapp_business_management`; (4) número de teste: cadastrar até 5 destinos em *Configuração da API*; (5) número real: PIN da verificação em duas etapas, informado no formulário de conexão.
 
 - **Contatos do CRM num grupo do WhatsApp ("Adicionar a grupo do WhatsApp", em `/app/contacts`, piloto):** só para as empresas listadas em `WHATSAPP_GROUP_ADD_ORG_IDS` (vazia = ninguém; fora da lista, o botão some, a tela de acompanhamento dá 404, as actions recusam e o executor pausa a rodada como `pilot_off`; com a empresa de volta à lista, nada a retoma sozinho, só o "Retomar" de quem a começou). Adiciona os contatos de uma pasta, ou de uma seleção, direto num grupo do WhatsApp, pelo número que a própria pessoa conectou em Conversas (a conexão `EVOLUTION` dela, `ownerId = userId`, sempre por `resolveEvoCreds()`). A pasta é lida pelos vínculos de contato com pasta (`contact_folder_links`, do contato em várias pastas, nunca a coluna antiga `contacts."folderId"`): um contato em duas pastas entra pela rodada de qualquer uma delas, e a origem "Sem pasta" é quem não tem vínculo nenhum, como a tela de Contatos mostra. Spec e plano: `docs/superpowers/specs/2026-10-28-crm-grupo-whatsapp-design.md` e `docs/superpowers/plans/2026-10-28-crm-grupo-whatsapp.md`. Exige a tela `contacts` e os módulos `crm` e `inbox`: o servidor resolve e passa `canAddToGroup` como prop, e as actions conferem de novo. Só duas escritas saem para o WhatsApp: adicionar o participante (`POST /group/updateParticipant`, um número por chamada) e, quando a privacidade da pessoa recusa a adição (código `403`), o texto do convite pelo privado, com o link do grupo (`GET /group/inviteCode`, pedido uma vez por rodada) sempre numa linha própria no fim. Nunca `sendInvite`, remover, promover, rebaixar nem mexer na configuração do grupo, e o `check:group-add` falha se qualquer um aparecer em `src/lib/whatsapp/group-add/` ou no cliente da Evolution. Ritmo e limites: uma pessoa a cada 30 a 90 s (aleatório), só das 8h às 20h de São Paulo, todos os dias; no máximo 100 pessoas por dia por número (contam `ADDED`, `INVITED` e `FAILED`) e 1.024 participantes por grupo; quem tem opt-out nunca é adicionado nem recebe convite. Uma rodada `RUNNING` por número (`senderKey`, os dígitos do `ownerJid`, em qualquer empresa): as outras ficam `QUEUED`, e uma `PAUSED` segura a fila. A rodada fica presa ao número com que foi planejada: no começo de cada visita do executor, antes de voltar sozinha e no "Retomar", ela confere que a instância ainda é desse número; se Conversas foi reconectado com outro telefone, pausa como `number_changed` ("O WhatsApp conectado agora é outro número") e só volta pelo "Retomar", com o número de antes conectado de novo. Um número desconectado em Conversas (conexão `INACTIVE`, instância apagada) pausa a rodada como `disconnected` e não custa chamada à Evolution até ser reconectado. A rodada grava um item por contato (`whatsapp_group_add_runs` e `whatsapp_group_add_items`); quem ficou `PROCESSING` numa queda vira `FAILED` com motivo `interrupted` e nunca é refeito. O mesmo vale para as outras respostas em que a adição ou o convite pode ter saído (`UNCERTAIN_REASONS` em `core.ts`: a adição sem resposta, com um 2xx sem código ou com o 502, 503 ou 504 de um gateway, e o texto do convite sem resposta ou com um desses três): a tela diz "Não foi possível confirmar…" e a rodada seguinte do mesmo grupo pula a pessoa (`previous_uncertain`); um 4xx ou um 500 é recusa ("O WhatsApp recusou a adição (código N)"), e a rodada seguinte tenta de novo. Código: regras puras em `src/lib/whatsapp/group-add/core.ts` (plano, leitura dos códigos, janela, ritmo, convite, previsão); executor em `runner.ts` (contexto de sistema: Prisma cru com `organizationId` explícito, lease em `lastDispatchAt`, fila por número); o que a pessoa faz em `service.ts` (por `tenantDb`: listar grupos, conferir, começar, pausar, retomar, cancelar, cutucar); leituras em `src/lib/queries/whatsapp-group-add.ts`; actions em `src/app/actions/whatsapp-group-add.ts` (a auditoria guarda o nome do grupo, nunca o JID, o telefone ou o texto); chamadas da Evolution em `src/lib/integrations/evolution-client.ts` e `evolution-groups.ts`; cron recomendado em `src/app/api/cron/whatsapp-groups/route.ts` e job `whatsapp-group-add` em `src/lib/jobs/index.ts`. Telas: o botão da pasta aberta e o da barra de seleção (`contacts-grid.tsx`, `bulk-bar.tsx`, `folder-explorer.tsx`), a janela de dois passos (`group-add-dialog.tsx`, `group-add-picker.tsx`, `group-add-review.tsx`), o acompanhamento em `/app/contacts/grupos/[runId]` (`group-add-run.tsx`, relê a página a cada 5 s enquanto a rodada anda, e a cada minuto enquanto ela espera a janela, o teto do dia ou a Evolution) e a seção "Grupos do WhatsApp" em `/app/contacts/[id]`. Pausar e cancelar são de quem começou a rodada ou de ADMIN para cima; retomar é só de quem começou, porque a rodada sai do WhatsApp pessoal dessa pessoa. **Sem fila (como na produção)**, a rodada roda dentro do processo do site (`after()`) e só as pausas de 30 a 90 s são dormidas lá; uma espera mais longa (a janela das 8h, o teto do dia, uma Evolution que não responde) solta a rodada, e quem a retoma é o cron (recomendado) ou quem abre a tela de acompanhamento (a abertura cutuca a rodada, uma vez por abertura, nunca a cada releitura). A rodada que espera, ou que um restart cortou, segue `RUNNING`, só com "Pausar" e "Cancelar": o "Retomar" é só da rodada pausada. Um redeploy (todo merge na `main`) ou um restart do Passenger interrompe a rodada em andamento, sem adicionar ninguém duas vezes. Testes: `npm run check:group-add` (regras puras e as guardas de escrita e de auditoria), `npm run check:group-add:e2e` (contra a Evolution falsa em loopback, `scripts/shims/fake-evolution.ts`, e o Postgres local) e `npm run check:groups` (a leitura dos grupos da Evolution, que o recurso divide com a importação de grupo para o CRM). Os códigos `200`, `403` e `409` do Baileys e o campo `announce` ainda esperam o teste real, com o roteiro no §8 ("WhatsApp: contatos do CRM num grupo — primeiro uso real").
-- **IA/Copiloto:** `src/lib/assistant/*` (tools read-only + ações com confirmação). Tools aceitam `companyId` opcional para consultar outra empresa da conta (owner-only).
+- **IA/Copiloto:** `src/lib/assistant/*` (tools read-only + ações com confirmação). Tools aceitam `companyId` opcional para consultar outra empresa da conta (owner-only); as ações gravam sempre na empresa atual. **Criar oportunidade** (`create_opportunity`, 08/12/2026):
+  - O cartão de confirmação mostra funil › etapa, o valor em R$ e os nomes da empresa, do contato e do responsável, lidos da empresa. Um id que não existe aparece como "(não encontrado nesta empresa)".
+  - O executor confere a tela e o módulo `crm` e cria em modo estrito, pela mesma `createOpportunityFor` da tela (guia 03).
+  - `list_pipeline_stages` devolve todos os funis; `list_members` só o id, o nome e o papel; `search_crm` devolve o id.
+  - Testes: `check:assistant-opp` e `check:assistant-opp:db`.
 - **Agente de IA do WhatsApp:** `src/lib/whatsapp-agent/` (entrada em `pipeline.ts`). **Trava temporária de teste** desde 29/10/2026:
   - em `test-lock.ts`, numa conexão listada (hoje só a da NILLOW, agente "N8tão"), o agente só responde aos telefones de teste, cada um com e sem o 9;
   - quem não está na lista não recebe resposta automática, mas a mensagem chega normalmente nas Conversas;
@@ -235,6 +245,45 @@ Validadas em `src/lib/env.ts` (zod). Obrigatórias faltando derrubam o boot.
   troca a coluna; `tasks.boardOrder` continua gravado, mas nenhuma tela ordena por ele. A visão em lista (`/app/tasks`) usa as mesmas colunas como abas, na mesma ordem (`tasksOfColumn`); "Meus itens" e as listas do CRM seguem com as abas por prazo. Toda alteração que depende do estado do quadro (mover card, criar, reordenar, trocar a entrada, excluir coluna)
   passa pela mesma trava por empresa (`lockTaskBoard`); renomear é uma única escrita. Regras puras em
   `src/lib/tasks/board-core.ts` (`npm run check:tasks`).
+- **Painel (`/app`, a visão de vendas do CRM):** uma barra de filtros no topo, "Funil" (só com 2+ funis; "Geral" é
+  o primeiro e o padrão) e "Período" (Mês, 30 dias, Ano, Tudo ou "Personalizado": de/até pelo calendário, em dias de
+  Brasília com o "até" inteiro; `resolveDashboardPeriod`, em `src/lib/dashboard-range.ts`). Com `from`/`to` na URL, eles
+  vencem o `period`, e um par inválido volta a Mês. As metas (do mês) e a tendência (6 meses) não seguem o período, e a
+  tela avisa. Os "mais orçados" contam as propostas criadas no período, as "cidades" as oportunidades criadas, e os
+  ganhos pela data de fechamento; cada cartão diz isso. O ranking "Serviços ganhos por região" (`getWonByRegion`, com
+  o agrupamento puro em `src/lib/crm/won-by-region.ts`) mostra as 6 cidades do cliente com mais valor ganho no período
+  e no funil, cada uma com os 3 serviços (o Produto/serviço da oportunidade) de maior valor; "Sem serviço" entra pelo
+  valor, e "Sem cidade" fica numa linha à parte. O cartão "Ganhos no período" abre a lista dessas vendas na
+  tela Fechadas (`/app/crm/closed?status=WON&…`, montado por `closedListHref`, em `src/lib/crm/closed-list.ts`), com o
+  mesmo período e o mesmo funil; a quantidade bate com a do cartão. A Fechadas resolve o período pela mesma regra
+  (padrão "Tudo"), mostra o período e o funil ativos com "Limpar", as colunas Serviço e Cidade (`companyCity`, em
+  `src/lib/crm/company-city.ts`, a mesma regra das "cidades" do Painel) e pagina de 50 em 50 (`?page=`, por links no
+  servidor) na ordem `closedAt desc` (as antigas sem `closedAt` no fim, com "≈" na data), `updatedAt` e `id`. A data
+  "Fechada em" é a de Brasília, no idioma da página. O funil vem do `?funnel=` ou, sem ele, do cookie
+  `dashboard_funnel` (o último escolhido neste navegador) e é resolvido entre os funis da empresa
+  (`resolveDashboardFunnel`, em `src/lib/queries/insights.ts`): id de outra empresa, "all" ou lixo viram "Geral".
+  Ele filtra os cartões, as barras (em "Geral", uma por funil), a pizza (a rota `/api/dashboard/pie` resolve de novo),
+  o relatório, os rankings e a tendência; **as metas somam todos os funis** (a tela avisa). Os abertos são de agora;
+  os ganhos e perdidos contam no período em que fecharam (`closedIn`, em `src/lib/crm/closed-in.ts`: o
+  `closedAt`, e o `updatedAt` só para quem fechou antes de o campo existir), a mesma regra das metas, do
+  `/app/goals`, do Copiloto e do conector. Com todas as etapas com abertas em 0%, a previsão mostra "—" e o link
+  para configurar. A pizza junta no servidor as 7 maiores fatias e "Outros" (`finalizePie`), e a cor segue a
+  entidade (a ordem do estágio, do status, do membro), nunca a posição. O mês ("Este mês", "Este ano", a tendência e
+  as metas) é o de Brasília, pelos ajudantes de `src/lib/obras/dates.ts` (`brasiliaMonth`, `monthStartInstant`,
+  `shiftMonth`): o servidor roda em UTC e, às 21h do último dia, já contaria o mês seguinte. As cotas mensais (disparos,
+  prospecção, e-mail e o quadro "Uso e cotas") também viram à meia-noite de Brasília (`brasiliaMonthStart`;
+  `npm run check:limits:db`). `npm run check:dashboard-funnel:db`.
+- **Dias e meses de Brasília no CRM e no Financeiro** (`src/lib/obras/dates.ts`; `npm run check:datas-brasilia:db`):
+  o período do quadro do CRM e da lista de propostas ("hoje", "este mês", "este ano" e os dias escolhidos no
+  calendário) é de Brasília: `periodStart` e `brasiliaDayRange`, nunca `new Date("AAAA-MM-DDT00:00:00")`, que no
+  servidor em UTC começaria o dia às 21h. O Financeiro grava `dueDate` como meia-noite UTC do dia escolhido, então o
+  DRE, os cartões "este mês" e o fluxo de caixa usam `monthDayBounds` para os limites e `brasiliaMonth` para saber qual é
+  o mês atual. O `settledAt` do "marcar como pago" é um instante, e o fluxo de caixa ainda o põe no mês UTC (`paymentDay`
+  daria o dia de Brasília): pendência registrada.
+- **Número das propostas** ("PROP-0007/26"): o maior da empresa no ano de Brasília + 1, sob a trava da empresa, por
+  `takeProposalNumber` (`src/lib/crm/proposal-code.ts`, sobre o `takeYearlyNumber` que as oportunidades também usam),
+  com índice único (empresa, ano, número) desde 09/12/2026. Todo caminho que cria proposta passa por ele, inclusive o
+  "Gerar proposta" do Orçamentos. Guia 03; `npm run check:proposal-code:db`.
 - **Prospecção:** Google Places com **chave do próprio cliente (BYO)**, assíncrona via QStash, descarte LGPD.
 - **Baixador (MVP frágil):** `src/lib/downloader/` — YouTube via `@distube/ytdl-core` (quebra quando o YouTube muda; atualizar a lib ajuda), X via endpoint de syndication, Instagram via `og:video` (só público). Download passa por `/api/downloader/fetch` (proxy com allowlist de host anti-SSRF, gateado por módulo). **Se o YouTube for crítico, migrar para `yt-dlp` numa VPS é o caminho estável.**
 - **Obras (em prévia):** tela `obras`; spec e planos em `docs/superpowers/specs/2026-12-01-obras-etapa-1-design.md` e `docs/superpowers/plans/2026-12-01-obras-pr1.md` (roteiro de 8 etapas). Criar e editar obra é de OWNER/ADMIN (`src/app/actions/obras.ts`, que confere contra a empresa todo id novo do formulário); quem tem a tela vê todas as obras e envia documentos, sempre no armazenamento privado (`/api/obras/[id]/files`). Obra não se apaga: arquiva. Datas `@db.Date` são meia-noite UTC do dia de Brasília (`src/lib/obras/dates.ts`). Em prévia: `preview: true` em `modules.ts` + `PREVIEW_MODULES_ORG_IDS` (§6); quando a etapa estiver pronta para clientes, tira-se a flag. Testes puros: `npm run check:obras` e `npm run check:obras-geo`. **RDO** (plano `docs/superpowers/plans/2026-12-02-obras-pr2a-rdo.md`): um por obra por dia de Brasília (`getOrCreateRdo`), salvo com versão (`saveRdo`), estados só por `src/lib/status/transition.ts` (histórico em `status_transitions`, snapshot na aprovação), avisos no sino, cópia local no aparelho até o servidor confirmar; **fotos** do RDO (plano `docs/superpowers/plans/2026-12-02-obras-pr2b-rdo-fotos-pdf.md`): reduzidas no aparelho, até 20 ativas por RDO e `obraPhotosPerMonth` por empresa contando as removidas (a foto removida fica como linha com `deletedAt`; o arquivo só fica se um snapshot de aprovação a lista), tipo conferido pelos bytes, rota própria `POST /api/obras/[id]/rdo/[rdoId]/photos`; **PDF** do RDO em `/api/obras/[id]/rdo/[rdoId]/document` (`?format=pdf` abre a impressão). **Ocorrências** (plano `docs/superpowers/plans/2026-12-02-obras-pr3a-ocorrencias-linha-do-tempo.md`): registro com tipo, impacto em prazo e custo, até 10 fotos e resolvida/reaberta, por quem tem a tela; excluir é do autor ou de OWNER/ADMIN. **Linha do tempo** derivada (`src/lib/queries/obra-timeline.ts`), sem tabela, 30 por página. **Vínculos** (plano `docs/superpowers/plans/2026-12-03-obras-pr3b-vinculos.md`): tarefa, lançamento e compra têm `obraId` (só o id, sem FK); o campo "Obra" e a obra mostrada nas listas pedem a tela `obras`, e as actions repetem a conferência (sem a tela, o `obraId` recebido conta como ausente). A ficha ganha a aba Tarefas (tela `tasks`) e, no Geral, recebido, a receber, pago e a pagar (`finance`), compras em aberto fora do Financeiro (`supplies`) e tarefas abertas (`tasks`). A oportunidade ganha mostra "Criar obra" (OWNER/ADMIN com a tela `obras`), ou "Abrir obra <código>" quando já tem uma. A compra lançada no Financeiro e a próxima ocorrência de uma tarefa recorrente herdam a obra. **Mapa** (plano `docs/superpowers/plans/2026-12-03-obras-pr3c-mapa-pdf-periodo.md`): ao criar ou editar uma obra com endereço novo, depois da resposta (`after()`), o CEP vai para a BrasilAPI; sem CEP, ou sem ponto na BrasilAPI, rua, número, cidade e UF vão para o Nominatim (OpenStreetMap Foundation, fora do Brasil), um pedido por segundo para o app inteiro, pelo limitador que fecha na falha (`makeStrictRateLimiter`). Nunca vai o nome do cliente, da obra ou da empresa. A Upstash está configurada em produção desde 27/11/2026, então lá o Nominatim roda; sem Upstash (como no `.env` local), só a BrasilAPI. A coordenada fica gravada na obra (`latitude`/`longitude`), que é o cache que a política de uso do Nominatim pede; mudar o endereço apaga a antiga. Na ficha, o mapa do OpenStreetMap só carrega no clique, porque manda ao OSM o IP de quem vê. **PDF do período**: `/api/obras/[id]/rdo/document?from=&to=` (até 31 dias; na aba RDO, o padrão é o mês de Brasília até hoje), com capa e os RDOs enviados e aprovados, um por página; os rascunhos só são contados; fotos só com `fotos=1`, até 4 por RDO. **Cronograma** (spec `docs/superpowers/specs/2026-12-03-obras-etapa-2-design.md`, plano `docs/superpowers/plans/2026-12-03-obras-pr4a-cronograma.md`): aba Planejamento da obra, tabela `obra_activities` com o pai na própria tabela (RESTRICT). Até 500 itens e 4 níveis; o código "1.2.3" nunca é gravado, sai da ordem entre irmãos (`buildSchedule` em `src/lib/obras/schedule.ts`), e a posição só ordena. Grupo tira datas e valor dos filhos. Quem tem a tela vê; OWNER/ADMIN criam, editam, movem, apagam e importam (`src/app/actions/obra-activities.ts`), e toda mudança toma a trava da obra (`lockObraSchedule`, `pg_advisory_xact_lock`) antes de ler. A planilha (.xlsx ou .csv) é lida no navegador, que manda só as cinco colunas que interessam (`projectScheduleRows`), e lida **de novo** no servidor pelo mesmo código (`parseScheduleRows`); com qualquer erro, nada grava. O valor orçado só sai do servidor para OWNER/ADMIN ou tela `finance` (a consulta tira antes de devolver). **Avanço** (plano `docs/superpowers/plans/2026-12-04-obras-pr4b-avanco-rdo.md`): no RDO, a seção "Avanço das atividades" (até 50 linhas, % acumulado, tabela `rdo_progress`); o % oficial vem do RDO aprovado de dia mais recente, calculado na leitura (`src/lib/obras/progress.ts`), então reabrir um RDO tira o % na hora; o % do grupo é ponderado pelo valor quando toda atividade tem valor, senão pela duração; o `saveRdo` com linhas toma a trava da obra; atividade com avanço não se apaga, não vira grupo, e a obra com avanço não importa planilha. **Curva S** (plano `docs/superpowers/plans/2026-12-04-obras-pr4c-curva-s.md`): na aba Planejamento, a física (previsto × realizado, só RDO aprovado) para quem tem a tela `obras` e a financeira (planejado × medido) para OWNER/ADMIN ou tela `finance`; a linha do pago (despesas quitadas com o `obraId`, pelo dia do pagamento) só com a tela `finance`. Sem a permissão, a consulta tira todo R$ da curva antes de devolver. Um ponto por semana; passando de 104 semanas, por mês; passando de 20 anos, só um aviso. Obra concluída ou arquivada para no fim da última atividade ou do último RDO aprovado, nunca depois de hoje. Tudo calculado na leitura (`src/lib/obras/scurve.ts`), sem tabela nova. O Geral ganha o quadro Cronograma: previsto hoje × realizado, atividades atrasadas e a programação da semana, sem R$.
@@ -287,23 +336,42 @@ Nunca rode `prisma migrate dev`, `migrate deploy` ou `migrate reset` contra prod
 migrations já aplicadas e tenta rodá-las de novo. As migrations são aplicadas à mão, uma a uma, **antes do merge**
 do PR que as traz. O passo a passo está no [guia 07](docs/guia/07-como-trabalhamos.md) ("Mudou o banco?"). Em resumo:
 
-- **Caminho principal: o SQL Editor do Supabase.** Num editor vazio, `BEGIN;`, o `migration.sql` inteiro e `COMMIT;`,
-  e Run: tudo ou nada. Confira num editor **separado** com um `SELECT` na tabela ou coluna nova. Exceção: migration
+- **Caminho principal: o SQL Editor do Supabase.** Primeiro, confira que ele está no projeto de **produção** (o
+  `information_schema.tables` tem de mostrar `proposals`, `opportunities` e `obras` em `public`; guia 07). Num editor
+  vazio, `BEGIN;`, o `migration.sql` inteiro e `COMMIT;`, e Run: tudo ou nada. Confira num editor **separado** com um `SELECT` na tabela ou coluna nova. Exceção: migration
   com `ALTER TYPE … ADD VALUE` (valor novo de enum) roda sem o `BEGIN`/`COMMIT`: o valor novo não pode ser usado na
   mesma transação.
-- **Pelo terminal**, só com as **duas** variáveis apontando para o Supabase. O schema tem
-  `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: trocar só a `DATABASE_URL` manda o
-  comando, em silêncio, para a `DIRECT_URL` do `.env` local, o banco do seu computador (aconteceu em 02/12/2026, sem
-  dano). O `Read-Host` deixa a senha fora do histórico do PowerShell, e o `prisma.cmd` passa pela política de execução
-  do Windows, que bloqueia o `npx.ps1`:
+- **Pelo terminal, só o registro** (`migrate resolve`); a migration em si vai pelo SQL Editor. O schema tem
+  `directUrl = env("DIRECT_URL")`, e os comandos de migration usam a `DIRECT_URL`: sem as **duas** URLs do Supabase, o
+  comando vai, em silêncio, para o `.env` local, o banco do seu computador (aconteceu em 02/12 e em 09/12/2026, sem
+  dano na produção). Use o bloco abaixo inteiro, num PowerShell aberto na pasta do projeto, trocando só o `<pasta>`
+  pelo nome da pasta da migration. Ele pede as duas URLs com asteriscos na tela, só segue se as duas forem URLs válidas
+  do Supabase (`*.supabase.com` ou `*.supabase.co`), roda o registro e apaga as variáveis no fim, mesmo se der erro.
+  Cole cada URL só quando a pergunta aparecer, e mande print **só** da última linha ("marked as applied"), nunca da tela
+  com a URL. **Se a senha do banco tiver `#`, `/`, `?` ou `@`, a URL fica inválida e o bloco recusa:** gere no Supabase
+  uma senha só com letras e números (ou codifique esses caracteres na URL: `%23`, `%2F`, `%3F`, `%40`). O `prisma.cmd`
+  passa pela política de execução do Windows, que bloqueia o `npx.ps1`:
   ```powershell
-  $env:DATABASE_URL = Read-Host "URL do Supabase (pooler)"
-  $env:DIRECT_URL = Read-Host "URL do Supabase (conexão direta, porta 5432)"
-  ([uri]$env:DATABASE_URL).Host; ([uri]$env:DIRECT_URL).Host   # PARE se algum for localhost
-  .\node_modules\.bin\prisma.cmd db execute --file prisma/migrations/<pasta>/migration.sql --schema prisma/schema.prisma
-  .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta>   # opcional: só registro
-  Remove-Item Env:DATABASE_URL, Env:DIRECT_URL
+  & {
+    $ErrorActionPreference = 'Stop'
+    if (-not (Test-Path .\node_modules\.bin\prisma.cmd)) { throw "Abra o terminal na pasta do projeto." }
+    $db = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (pooler) e aperte Enter" -AsSecureString)).Password
+    $direct = [Net.NetworkCredential]::new('', (Read-Host "Cole a URL do Supabase (conexão direta, porta 5432) e aperte Enter" -AsSecureString)).Password
+    foreach ($u in @($db, $direct)) {
+      $p = $null
+      if (-not $u -or -not [uri]::TryCreate($u, [UriKind]::Absolute, [ref]$p) -or $p.Host -notmatch '\.supabase\.(com|co)$') {
+        throw "URL vazia, inválida ou fora do Supabase: nada foi feito."
+      }
+    }
+    $env:DATABASE_URL = $db; $env:DIRECT_URL = $direct
+    try { .\node_modules\.bin\prisma.cmd migrate resolve --applied <pasta> }
+    finally { Remove-Item Env:DATABASE_URL, Env:DIRECT_URL -ErrorAction SilentlyContinue }
+  }
   ```
+  O `& { … }` com `$ErrorActionPreference = 'Stop'` faz o bloco parar inteiro no primeiro erro: colado linha a linha,
+  como o de antes, a conferência só imprimia o host e a linha seguinte rodava mesmo assim; e um `[uri]` que estoura, sem
+  o `Stop`, mostrava a URL inteira na tela e seguia adiante (o `TryCreate` não estoura). Se a URL apareceu num print,
+  troque a senha do banco.
 - O `migrate resolve --applied` é **opcional**: só registra na `_prisma_migrations`, que a produção não usa (ela nunca
   roda `migrate deploy`).
 
@@ -781,6 +849,61 @@ O Redis só recebe um HMAC de cada e-mail ou id, com chave derivada do `SESSION_
    WhatsApp comum, 60/min no oficial e 100/min no e-mail, em `RATE` de `src/lib/dispatch.ts`). O ritmo normal
    de uma campanha de WhatsApp (1 mensagem a cada 30 a 60 s) já fica abaixo disso; quando o teto age, o lote
    espera a janela e continua, tanto na fila quanto no disparo direto.
+
+### Server actions: a chave fixa (aba aberta depois do deploy)
+
+**O problema.** Cada server action tem um id, e a página que está aberta no navegador chama a action por ele. Quando
+um deploy muda o id, a aba aberta falha na primeira ação e mostra a tela "o sistema foi atualizado, recarregue" (o #349,
+`src/lib/stale-deploy.ts`). Em 09/12/2026, entre os builds do #351 e do #352, a action `login` da página `/login`
+passou de `60af3d27…` a `60af0d78…` sem o arquivo dela mudar.
+
+**O que entra no id** (provado em 09/12/2026, com builds locais do `next build --webpack`):
+- a **chave de criptografia das actions**. Sem a variável `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, o Next sorteia uma, guarda
+  em `.next/cache/.rscinfo` e a troca a cada 14 dias. Com a mesma chave, dois builds na mesma pasta deram os mesmos ids,
+  mesmo com o `.rscinfo` apagado; sem a chave, deram outros;
+- o **caminho absoluto da pasta** do build: o mesmo código e a mesma chave, montados em duas pastas, deram ids
+  diferentes.
+
+**O que acontece na Hostinger.** Antes da chave, cada deploy saiu com um id diferente. Com a chave no hPanel (desde
+09/12/2026), os ids se revezaram entre dois valores a cada deploy (X, Y, X, Y no mesmo dia), o que indica duas pastas de
+build que se alternam. Por isso a chave **não** evita o erro da aba aberta durante o deploy: a rede continua sendo a tela
+de "Recarregar" (#349). A chave fica no hPanel: não faz mal, deixa cada pasta determinística e passa a valer sozinha se o
+caminho um dia ficar fixo (a pergunta ao suporte da Hostinger está pendente, 09/12/2026). Pelo código não há saída: o Next
+16.4.6 não tem opção para tirar o caminho do id, e remendar o `node_modules` dentro do build da Hostinger seria frágil.
+
+**A variável** (configurada em 09/12/2026), por quem tem acesso ao hPanel:
+1. Gere a chave na sua máquina, no Git Bash: `openssl rand -base64 32`. Ela vai **só** para o hPanel: nunca para o chat,
+   o repositório, o `.env` local ou um print. Vazou, gere outra (abaixo).
+2. hPanel → o site → variáveis de ambiente do app Node.js → `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` = a chave.
+3. Ela vale a partir do **próximo build**, porque o Next a embute no build. Salvar uma variável no hPanel dispara um
+   rebuild sem merge (visto em 09/12/2026).
+4. Para ver os ids da página de login. Com a chave, o id do `login` só pode ter **dois** valores entre deploys, um por
+   pasta de build. Um terceiro valor, sem mudança no login, indica que a chave mudou ou não chegou ao build:
+   ```bash
+   html=$(curl -s https://metodotia.com/login)
+   for c in $(echo "$html" | grep -o -E '/_next/static/chunks/[^"]+\.js' | sort -u); do
+     curl -s "https://metodotia.com$c" | grep -o -E 'createServerReference\)\("[0-9a-f]{40,42}"[^)]{0,80}"[A-Za-z_$]+"\)'
+   done | sort -u
+   ```
+
+**O que sempre quebra a aba antiga** (e cai na tela de "Recarregar"), mesmo com o caminho fixo:
+- a action nova, renomeada, mudada de arquivo ou com argumentos diferentes (o primeiro byte do id registra os
+  argumentos, então mudar a assinatura também muda o id);
+- os arquivos de JavaScript que o deploy apagou (`ChunkLoadError`).
+
+**Quando o id se repete.** Se dois deploys seguidos caírem na mesma pasta (ou se o caminho um dia ficar fixo), a aba
+antiga chama a versão **nova** de uma action que manteve nome e argumentos. Se o formato do que ela devolve mudou, a tela
+antiga pode se confundir em silêncio, em vez de pedir para recarregar. A regra é: **mudou o formato do retorno de uma
+action, mude também o nome ou os argumentos** (guia 07).
+
+**Trocar a chave** (se vazar): gere outra e salve no lugar. No deploy seguinte, todos os ids mudam uma vez. A chave
+também cifra os valores que uma action leva embutidos da página, então as páginas abertas antes da troca caem na tela de
+"Recarregar". Ninguém é deslogado: a sessão usa o `SESSION_SECRET`.
+
+**O `deploymentId` do Next foi estudado e descartado (09/12/2026).** Sem ele, o Next já recarrega a página inteira
+quando uma navegação de aba antiga encontra outro build (pelo id do build na resposta). Ele não resolve as duas falhas
+acima, porque o `?dpl=` dos arquivos não é usado para achar arquivo antigo e o servidor não confere o id na action. E
+exigiria um valor que fosse o mesmo no build e no `next start` e mudasse a cada deploy, que a Hostinger não oferece.
 
 ### Deploy — automático a cada push na `main`
 

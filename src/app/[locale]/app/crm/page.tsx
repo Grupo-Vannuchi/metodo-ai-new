@@ -21,6 +21,7 @@ import { Link } from "@/i18n/navigation";
 import { resolveLocale } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 import { guardArea } from "@/lib/page-guards";
+import { brasiliaDayRange } from "@/lib/obras/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -42,19 +43,18 @@ export default async function CrmPage({
   const period = (BOARD_PERIOD_FILTERS.includes(sp?.period as BoardPeriodFilter) ? sp!.period : "ALL") as BoardPeriodFilter;
   const view = sp?.view === "list" ? "list" : "kanban";
   const search = (sp?.q ?? "").trim().slice(0, 100);
-  // Calendar date range (YYYY-MM-DD). Takes precedence over the legacy `period`.
-  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
-  const fromStr = dateRe.test(sp?.from ?? "") ? sp!.from! : "";
-  const toStr = dateRe.test(sp?.to ?? "") ? sp!.to! : "";
-  const fromDate = fromStr ? new Date(`${fromStr}T00:00:00`) : undefined;
-  const toDate = toStr ? new Date(`${toStr}T23:59:59.999`) : undefined;
+  // Calendar date range (Brasília days "YYYY-MM-DD" from the picker). Takes precedence over the legacy `period`.
+  // The server runs in UTC: the instants come from brasiliaDayRange, never from `new Date("…T00:00:00")`.
+  const range = brasiliaDayRange(sp?.from, sp?.to);
+  const fromStr = range.gte ? sp!.from! : "";
+  const toStr = range.lte ? sp!.to! : "";
 
   // Fall back to the last-opened funnel (cookie) when no explicit ?pipeline.
   const cookiePid = (await cookies()).get("crm_pipeline")?.value;
   const requestedPid = sp?.pipeline || cookiePid || undefined;
 
   const [board, pipelines, savedViews] = await Promise.all([
-    getBoard(ctx.organizationId, requestedPid, mine ? ctx.userId : undefined, { status, period, search, from: fromDate, to: toDate }),
+    getBoard(ctx.organizationId, requestedPid, mine ? ctx.userId : undefined, { status, period, search, from: range.gte, to: range.lte }),
     pipelineOptions(ctx.organizationId),
     listSavedViews(ctx.organizationId, ctx.userId, "crm"),
   ]);

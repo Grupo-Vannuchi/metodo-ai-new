@@ -1,16 +1,17 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
-import type { SalesPeriod } from "@/lib/queries/sales-report";
+import { instantFilter, type PeriodRange } from "@/lib/dashboard-range";
+import { closedDate, closedIn, closedInPeriod } from "@/lib/crm/closed-in";
+import { betterCityLabel, companyCity } from "@/lib/crm/company-city";
+import { rankWonByRegion, type WonByRegion } from "@/lib/crm/won-by-region";
+import { brasiliaMonth, monthStartInstant, shiftMonth } from "@/lib/obras/dates";
 
-/** Inclusive lower bound for a period, or null for "all time". */
-function rangeStart(period: SalesPeriod): Date | null {
-  const now = new Date();
-  if (period === "30D") return new Date(now.getTime() - 30 * 86_400_000);
-  if (period === "MONTH") return new Date(now.getFullYear(), now.getMonth(), 1);
-  if (period === "YEAR") return new Date(now.getFullYear(), 0, 1);
-  return null;
-}
+/**
+ * The dashboard's funnel filter: a funnel already resolved in this company (resolveDashboardFunnel), or null for
+ * "Geral" (every funnel). Never a raw id from the URL or a cookie.
+ */
+const inFunnel = (pipelineId: string | null) => (pipelineId ? { pipelineId } : {});
 
 export type LeaderRow = {
   userId: string;
@@ -19,19 +20,24 @@ export type LeaderRow = {
   wonCount: number;
 };
 
-/** Won value per owner in the period — the sales leaderboard. Members with no
+/** Won value per owner in the period (closed in it) — the sales leaderboard. Members with no
  * won deals in the window are dropped; sorted by value desc. */
 export async function getSalesLeaderboard(
   organizationId: string,
-  period: SalesPeriod,
+  range: PeriodRange,
+  pipelineId: string | null = null,
 ): Promise<LeaderRow[]> {
   const db = tenantDb(organizationId);
-  const start = rangeStart(period);
   const [members, won] = await Promise.all([
     listTeamMembers(organizationId),
     db.opportunity.groupBy({
       by: ["ownerId"],
-      where: { status: "WON", ownerId: { not: null }, ...(start ? { updatedAt: { gte: start } } : {}) },
+      where: {
+        status: "WON",
+        ownerId: { not: null },
+        ...closedInPeriod(range),
+        ...inFunnel(pipelineId),
+      },
       _sum: { value: true },
       _count: { _all: true },
     }),
@@ -52,30 +58,29 @@ export async function getSalesLeaderboard(
 
 export type TrendPoint = { month: string; wonValue: number; wonCount: number };
 
-/** Won value per month for the last `months` months (oldest first). Buckets in
+/** Won value per month (the Brasília month each deal closed) for the last `months` months (oldest first). Buckets in
  * JS so empty months still appear (a flat bar). */
 export async function getMonthlyTrend(
   organizationId: string,
   months = 6,
+  pipelineId: string | null = null,
+  now: Date = new Date(),
 ): Promise<TrendPoint[]> {
   const db = tenantDb(organizationId);
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
+  const first = shiftMonth(brasiliaMonth(now), -(months - 1));
+  const start = monthStartInstant(first);
   const opps = await db.opportunity.findMany({
-    where: { status: "WON", updatedAt: { gte: start } },
-    select: { value: true, updatedAt: true },
+    where: { status: "WON", ...closedIn({ gte: start }), ...inFunnel(pipelineId) },
+    select: { value: true, closedAt: true, updatedAt: true },
   });
 
   const buckets: TrendPoint[] = [];
   for (let i = 0; i < months; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - (months - 1) + i, 1);
-    buckets.push({ month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, wonValue: 0, wonCount: 0 });
+    buckets.push({ month: shiftMonth(first, i), wonValue: 0, wonCount: 0 });
   }
   const idx = new Map(buckets.map((b, i) => [b.month, i]));
   for (const o of opps) {
-    const d = new Date(o.updatedAt);
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const i = idx.get(key);
+    const i = idx.get(brasiliaMonth(new Date(closedDate(o))));
     if (i != null) {
       buckets[i].wonValue += Number(o.value);
       buckets[i].wonCount += 1;
@@ -103,11 +108,21 @@ export type TopProductRow = {
  * their proposal lines, and in how many proposals they appear. A catalog item groups by product (shown
  * with its catalog name); a free-text line groups by its name. Top `limit` by value.
  */
-export async function getTopProducts(organizationId: string, period: SalesPeriod, limit = 8): Promise<TopProductRow[]> {
+export async function getTopProducts(
+  organizationId: string,
+  range: PeriodRange,
+  pipelineId: string | null = null,
+  limit = 8,
+): Promise<TopProductRow[]> {
   const db = tenantDb(organizationId);
-  const start = rangeStart(period);
+  const created = instantFilter(range);
+  // With a funnel, only proposals of that funnel's opportunities (a proposal without one is "Geral" only).
+  const proposal = {
+    ...(created ? { createdAt: created } : {}),
+    ...(pipelineId ? { opportunity: { is: { pipelineId } } } : {}),
+  };
   const items = await db.proposalItem.findMany({
-    where: start ? { proposal: { createdAt: { gte: start } } } : {},
+    where: Object.keys(proposal).length ? { proposal } : {},
     select: { proposalId: true, productServiceId: true, name: true, quantity: true, total: true },
     orderBy: { createdAt: "desc" },
     take: RANKING_SCAN,
@@ -143,12 +158,6 @@ export async function getTopProducts(organizationId: string, period: SalesPeriod
     .slice(0, limit);
 }
 
-/** True when the text starts with a lowercase letter (accents included). */
-function startsLower(text: string): boolean {
-  const first = text.charAt(0);
-  return first !== first.toUpperCase() && first === first.toLowerCase();
-}
-
 export type TopLocationRow = {
   key: string;
   /** "City/UF", or null for opportunities whose company has no city. */
@@ -162,11 +171,16 @@ export type TopLocationRow = {
  * their client company (Company.address). Those without a company or a city fall into one "no city" row.
  * Top `limit` by count, then value.
  */
-export async function getTopLocations(organizationId: string, period: SalesPeriod, limit = 8): Promise<TopLocationRow[]> {
+export async function getTopLocations(
+  organizationId: string,
+  range: PeriodRange,
+  pipelineId: string | null = null,
+  limit = 8,
+): Promise<TopLocationRow[]> {
   const db = tenantDb(organizationId);
-  const start = rangeStart(period);
+  const created = instantFilter(range);
   const opps = await db.opportunity.findMany({
-    where: start ? { createdAt: { gte: start } } : {},
+    where: { ...(created ? { createdAt: created } : {}), ...inFunnel(pipelineId) },
     select: { value: true, company: { select: { address: true } } },
     orderBy: { createdAt: "desc" },
     take: RANKING_SCAN,
@@ -174,14 +188,12 @@ export async function getTopLocations(organizationId: string, period: SalesPerio
 
   const acc = new Map<string, TopLocationRow>();
   for (const o of opps) {
-    const address = (o.company?.address ?? {}) as { city?: unknown; uf?: unknown };
-    const city = typeof address.city === "string" ? address.city.trim() : "";
-    const uf = typeof address.uf === "string" ? address.uf.trim().toUpperCase() : "";
-    const key = city ? `${city.toLowerCase()}|${uf}` : "";
-    const label = city ? (uf ? `${city}/${uf}` : city) : null;
+    const c = companyCity(o.company?.address);
+    const key = c?.key ?? "";
+    const label = c?.label ?? null;
     const row = acc.get(key) ?? { key: key || "none", label, count: 0, value: 0 };
     // The same city typed in different cases is one row; show a spelling that starts with a capital.
-    if (label && row.label && startsLower(row.label) && !startsLower(label)) row.label = label;
+    if (label && row.label) row.label = betterCityLabel(row.label, label);
     row.count += 1;
     row.value += Number(o.value);
     acc.set(key, row);
@@ -191,4 +203,36 @@ export async function getTopLocations(organizationId: string, period: SalesPerio
     .map((r) => ({ ...r, value: Math.round(r.value * 100) / 100 }))
     .sort((a, b) => b.count - a.count || b.value - a.value)
     .slice(0, limit);
+}
+
+/**
+ * Services won by region (spec §4): the deals won in the period (closedInPeriod, the won card's rule) and in the
+ * funnel, grouped by the client's city and, inside it, by the deal's catalog item (rankWonByRegion). Reads the most
+ * recent RANKING_SCAN deals, in the closed list's order.
+ */
+export async function getWonByRegion(
+  organizationId: string,
+  range: PeriodRange,
+  pipelineId: string | null = null,
+): Promise<WonByRegion> {
+  const db = tenantDb(organizationId);
+  const opps = await db.opportunity.findMany({
+    where: { status: "WON", ...closedInPeriod(range), ...inFunnel(pipelineId) },
+    select: {
+      value: true,
+      productServiceId: true,
+      productService: { select: { name: true } },
+      company: { select: { address: true } },
+    },
+    orderBy: [{ closedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }, { id: "desc" }],
+    take: RANKING_SCAN,
+  });
+  return rankWonByRegion(
+    opps.map((o) => ({
+      value: Number(o.value),
+      address: o.company?.address,
+      serviceId: o.productServiceId,
+      serviceName: o.productService?.name ?? null,
+    })),
+  );
 }

@@ -11,11 +11,12 @@ npm run typecheck && npm run lint && npm run build && npm run check:isolation &&
 
 São as mesmas cinco checagens que o CI roda em todo push/PR para `dev` e `main`, mas **em outra
 ordem** e com passos a mais no meio — ver [.github/workflows/ci.yml](../../.github/workflows/ci.yml):
-`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `check:obras` → `check:obras-geo` →
+`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `check:obras` → `check:painel` → `check:obras-geo` →
 `check:ratelimit` → `prisma migrate deploy` → `build` → `check:isolation`. O `check:devguard` (a trava de
 desenvolvimento do WhatsApp), o `check:page-guards` (a guarda de tela em cada página) e, desde o PR 3c de Obras
-(dezembro de 2026), o `check:obras`, o `check:obras-geo` e o `check:ratelimit`, ver abaixo, rodam só no CI: não entram
-nas cinco do commit, mas um PR que os quebre não fica verde. Os três últimos entraram porque rodam sem banco, sem rede
+(dezembro de 2026), o `check:obras`, o `check:obras-geo` e o `check:ratelimit`, e desde o PR 1 do Painel o
+`check:painel`, ver abaixo, rodam só no CI: não entram nas cinco do commit, mas um PR que os quebre não fica verde.
+Os quatro últimos entraram porque rodam sem banco, sem rede
 de fora e sem segredo (provado com o ambiente vazio e toda conexão que não fosse para 127.0.0.1 recusada). Rodar
 local antes de commitar não é redundância: é descobrir a falha em segundos, na sua máquina, em vez
 de minutos depois, na fila do CI.
@@ -323,6 +324,21 @@ para a chamada inteira, corpo incluído (um corpo que pinga devagar estoura), e,
 Baixador), só até os cabeçalhos; corpo com limite de tamanho, também depois de descompactar. Rode sempre que mexer em `src/lib/net/` ou em `src/lib/email-broadcast/smtp/address.ts`, cuja lista de
 faixas proibidas ela reaproveita.
 
+`npm run check:stale-deploy` cobre o "O sistema foi atualizado" das telas de erro
+([src/lib/stale-deploy.ts](../../src/lib/stale-deploy.ts)), sem banco, rede nem `.env`
+([scripts/check-stale-deploy.ts](../../scripts/check-stale-deploy.ts)). A aba aberta durante um deploy chama uma Server
+Action que não existe mais ou pede um arquivo de JavaScript ou CSS que sumiu; o script confere que:
+- a ação não reconhecida, com a classe real do Next, conta como aba antiga;
+- o arquivo que sumiu conta, pelo nome `ChunkLoadError` ou pelo texto (o do webpack, que é o build de produção, e o do
+  Turbopack, que é o `next dev`);
+- um erro comum, o de rede, um objeto parecido, um texto e o vazio não contam;
+- o código (`digest`) mostrado na tela é só texto não vazio;
+- os textos das telas existem nos dois catálogos.
+
+Cada ramo foi conferido com uma mutação que o quebra (sem a ação, sem o nome, sem o texto, sem a conferência de `Error`,
+o código vazio aceito, o código de qualquer tipo). Rode sempre que mexer em `src/lib/stale-deploy.ts`, nas telas de
+erro ou num `catch` que o use.
+
 `npm run check:upload-guards` cobre as travas em volta de arquivo e corpo recebidos, todas funções puras, sem
 banco, rede nem `.env`
 ([scripts/check-upload-guards.ts](../../scripts/check-upload-guards.ts)): o tipo com que um arquivo gravado é
@@ -395,7 +411,12 @@ total em centavos, e o que a gravação faz com a atividade da compra e do lanç
 [src/lib/obras/cost-activity.ts](../../src/lib/obras/cost-activity.ts)). E as contas do custo
 ([src/lib/obras/cost.ts](../../src/lib/obras/cost.ts)): os status que comprometem, cada real uma vez (antes e depois
 de lançar), "Sem atividade" (o id que não é do cronograma inclusive), a soma dos grupos, os centavos, o saldo negativo
-e o % sem previsto.
+e o % sem previsto. Das datas de Brasília que o CRM e o Financeiro usam (`src/lib/obras/dates.ts`): o mês de colunas de
+"dia" (`monthDayBounds`, dezembro virando janeiro), a faixa de dias do calendário como instantes (`brasiliaDayRange`, de
+03:00Z ao último milissegundo do dia; dia inexistente ignorado) e o começo do período das listas (`periodStart`: às
+22:00 de 30/11 em Brasília, "hoje" ainda é 30/11 e "este mês" ainda é novembro). O script roda com `TZ=UTC`, como o
+servidor e o CI: numa máquina em Brasília, um ajudante que voltasse à meia-noite do servidor (`setHours(0, 0, 0, 0)`)
+passaria despercebido.
 Rode sempre que mexer em `src/lib/obras/`, `src/lib/supplies/approval.ts`, `src/lib/supplies/purchase-status.ts`,
 `src/lib/supplies/purchase-request.ts`, `src/lib/supplies/price-history.ts`, `src/lib/supplies/close-partial.ts`,
 `src/lib/validations/purchase-approval.ts`,
@@ -547,6 +568,98 @@ você matar o script no meio, apague à mão as organizações cujo `slug` come�
 ou `companyId` entra no `merge-records.ts` e ganha um caso aqui**; senão, a mesclagem a deixa apontando para um registro apagado,
 porque nenhuma chave estrangeira impede a exclusão.
 
+`npm run check:stages:db` testa no Postgres local a ordem dos estágios de um funil
+([src/lib/crm/stages.ts](../../src/lib/crm/stages.ts), guia 03). O script
+[scripts/check-stages-db.ts](../../scripts/check-stages-db.ts) cobre:
+- o estágio criado depois de apagar um do meio nasce com o maior + 1, sem repetir a ordem;
+- mover num funil com ordens repetidas troca com o vizinho que aparece na tela e deixa 0..n-1, para baixo e para cima;
+- os gêmeos aparecem pela criação, seja qual for a ordem em que estão gravados;
+- na ponta, nada se move;
+- o funil criado depois de apagar um nasce com o maior + 1;
+- um estágio ou funil de outra empresa nunca é tocado.
+
+Cada caso foi conferido com uma mutação que o quebra: o `count` no lugar do maior + 1 (estágio e funil), sem a renumeração
+e sem o desempate. Cria duas empresas `STAGES-DB-A/B-<carimbo>` e as apaga com tudo o que têm, mesmo quando falha; se você
+matar o script no meio, apague à mão as organizações cujo `slug` começa com `stages-db-` (antes, os estágios e os funis
+delas). Roda só na sua máquina, não no CI. Rode sempre que mexer na ordem dos estágios ou dos funis.
+
+`npm run check:dashboard-funnel:db` testa no Postgres local o Painel por funil (`/app`, guia 03). O script
+[scripts/check-dashboard-funnel-db.ts](../../scripts/check-dashboard-funnel-db.ts) cobre:
+- os cartões de cada funil e o "Geral" como a soma, com a previsão pelo % de cada estágio, e as barras (em "Geral",
+  uma por funil);
+- a venda ganha no mês passado e editada hoje fica fora dos ganhos do período, do ranking e deste mês da tendência,
+  e a sem `closedAt` conta pelo `updatedAt`;
+- a pizza em "Geral" separa o "Novo" de dois funis ("Funil · Novo") e, com um funil, mostra só os estágios dele, cada
+  um com a cor da sua ordem; com mais de 7 fatias, ficam as 7 maiores e "Outros" com a soma;
+- o funil só é aceito entre os da empresa: id de outra empresa, "all" e lixo viram "Geral";
+- o relatório, os produtos e as cidades seguem o funil, e o relatório nunca filtra por um id que não achou;
+- as metas contam pelo `closedIn`, somando todos os funis;
+- todas as etapas com abertas em 0% marcam a previsão como "não configurada";
+- o mês é o de Brasília: uma venda às 23:30 do último dia (já o mês seguinte em UTC) conta no mês dela na tendência,
+  nas metas e no período ("Este mês" e "Este ano");
+- um período personalizado conta o dia "até" inteiro, em Brasília: 23:30 entra e 00:00 do dia seguinte fica fora, nos
+  cartões, no relatório, no ranking, nos "mais orçados" e nas cidades;
+- a lista Fechadas conta o mesmo que o cartão "Ganhos no período" (quantidade e valor), com funil e em "Geral"; um
+  funil de outra empresa é ignorado, e uma ganha de outra empresa nunca aparece;
+- a lista Fechadas pagina de 50 em 50 sem repetir nem perder linhas, com 70 ganhas no mesmo instante e 15 antigas sem
+  `closedAt` (sempre no fim); depois da última página, nenhuma linha e o total;
+- os serviços ganhos por região (`getWonByRegion`) contam só as ganhas do período (a antiga sem `closedAt` pelo
+  `updatedAt`) e do funil, somam todos os funis em "Geral", nunca mostram a cidade de outra empresa, mostram o nome de
+  um serviço inativo e, no período personalizado, contam o dia "até" inteiro.
+
+O script roda com `TZ=UTC`, como o servidor de produção: numa máquina no horário de Brasília, um `new Date(ano, mês, 1)`
+no lugar do mês de Brasília passaria despercebido. Cada caso foi conferido com uma mutação que o quebra: os cartões sem
+o funil, a volta para o `updatedAt`, o resolve aceitando o id cru, a pizza juntando pelo nome, o relatório filtrando
+pelo id sem conferir, sem o "Outros", a previsão nunca "não configurada", os produtos sem o funil e, no mês, as metas, a
+tendência, o "Este mês", o "Este ano" e o mês atual de volta ao fuso do servidor; no período personalizado, o fim do dia
+sem o dia "até" inteiro e o `lt` ignorado nos ganhos (`closedInPeriod`), nos "mais orçados" e nas cidades; na lista
+Fechadas (`listClosedOpportunities`), sem o `closedInPeriod`, o funil pelo id cru, sem o `nulls: "last"`, sem o
+desempate pelo id, a página além do fim virando a última e o `prisma` cru no lugar do `tenantDb` (na consulta toda e só
+na contagem e nas linhas); nos serviços ganhos por região (`getWonByRegion`), sem o `WON`, sem o `closedInPeriod`, sem o
+funil, o `lt` ignorado, o `prisma` cru no lugar do `tenantDb` e o serviço inativo virando "Sem serviço". Cria duas
+empresas `DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários `dashboard-funnel-<carimbo>-*@example.test` e apaga tudo
+(também os produtos delas), mesmo quando falha; se você matar o script no meio, apague à mão as organizações cujo `slug`
+começa com `dashboard-funnel-` (antes, os dados delas) e esses usuários. Roda só na sua máquina, não no CI. Rode sempre
+que mexer no Painel, no `closedIn`, no relatório de vendas, na lista Fechadas ou nos serviços ganhos por região.
+
+`npm run check:painel` testa sem banco as partes puras do pacote do Painel
+([scripts/check-painel.ts](../../scripts/check-painel.ts)):
+- o fim do dia de Brasília (`brasiliaDayEnd`, 00:00 do dia seguinte, exclusivo);
+- o intervalo de/até (`brasiliaDayInterval`), que é nulo se faltar um lado, se a data não existir ou se `from > to`;
+- a saída do `brasiliaDayRange`, a mesma de antes;
+- os botões fixos;
+- a precedência da URL: `from/to` vencem o `period`, e um par inválido cai no padrão da tela, nunca no `period`;
+- de quem é o Valor da oportunidade (`valueFromProduct`): vazio é preenchido; o preenchido pelo produto troca ou limpa;
+  o digitado nunca muda; um valor salvo maior que 0 é da pessoa;
+- a Cidade/UF da empresa cliente (`companyCity`); o rótulo da mesma cidade digitada de jeitos diferentes
+  (`betterCityLabel`, o de maiúscula);
+- o agrupamento dos serviços ganhos por região (`rankWonByRegion`): as 6 cidades de maior valor, 3 serviços em cada,
+  "Sem serviço" entre eles pelo valor, "Sem cidade" à parte mesmo quando é a maior, os centavos e os empates (mais
+  vendas primeiro, depois a chave);
+- a página da URL (`parsePage`: texto, 0, negativo, fração e repetido viram 1) e o endereço da lista Fechadas
+  (`closedListHref`: mantém situação, período e funil; nunca leva a página 1).
+
+Roda com `TZ=UTC` e também no CI. Cada caso foi conferido com uma mutação que o quebra: o intervalo sem o `from > to`, o
+fim do dia sem as 24 horas, o `brasiliaDayRange` sem o − 1 ms, o `period` vencendo o `from/to`, o par inválido caindo no
+`period`, o Valor do produto que não troca de preço, o digitado sem proteção, o `parsePage` aceitando qualquer número, o
+`closedListHref` levando a página 1 e a UF sem maiúsculas; nos serviços por região, sem o corte nas 6 cidades e nos 3
+serviços, "Sem cidade" entrando como cidade, os serviços pela quantidade, a cidade pelo rótulo, o `betterCityLabel`
+sempre com o primeiro, sem o `cents` na cidade, nos serviços e no "Sem cidade", e sem cada desempate (a quantidade e a
+chave). Rode sempre que mexer em `dates.ts`, no período do Painel, no Valor dos formulários da oportunidade, na lista
+Fechadas ou nos serviços ganhos por região.
+
+`npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
+([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já
+01/12 em UTC), o "este mês" do resumo do Financeiro ainda é novembro, a janela do fluxo de caixa ainda termina em
+novembro, e o DRE de novembro pega o lançamento com vencimento em 30/11 e não o de 01/12. Uma guarda lê o quadro do CRM,
+a lista de propostas, o DRE e as consultas do Financeiro e exige as chamadas `brasiliaDayRange(`, `periodStart(`,
+`brasiliaMonth(` e `monthDayBounds(`, sem nenhum `new Date(ano, mês, 1)`, `setHours(0` ou dia lido sem fuso. Roda com
+`TZ=UTC`, como o servidor. Cada parte foi conferida com uma mutação: o resumo e o fluxo de caixa pelo mês do servidor (o
+caso do banco pega), o DRE, o quadro e as propostas de volta ao relógio do servidor (a guarda pega) e, de controle, o
+resumo sem o `TZ=UTC`, que passa numa máquina em Brasília. Cria a empresa `DATAS-BR-<carimbo>` e a apaga mesmo quando
+falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `datas-br-` (antes, os
+lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer num período do CRM ou num mês do Financeiro.
+
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
 [src/lib/oauth/providers.ts](../../src/lib/oauth/providers.ts)). O script
@@ -581,13 +694,97 @@ todas as travas termina em `not_configured`. Nem WhatsApp sai: a Evolution tamb�
   (endereço local, que a trava de dev deixa passar e não chega a ninguém);
 - os limites de cadastro no login social ([src/lib/signup-limits.ts](../../src/lib/signup-limits.ts) por
   [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts)): 10 contas novas por IP e 30 no site por hora, só ao criar conta
-  (entrar numa conta que já existe não conta), sem limite por IP quando não há IP; e a mensagem do `/login` para isso.
+  (entrar numa conta que já existe não conta), sem limite por IP quando não há IP; e a mensagem do `/login` para isso;
+- a virada das cotas mensais à meia-noite de Brasília, e não às 21:00 (a meia-noite UTC): um disparo, uma busca, um lead e um
+  e-mail da plataforma 30 minutos antes do `brasiliaMonthStart()` não contam no mês, e 30 minutos depois contam (o quadro
+  "Uso e cotas" e a cota do E-mail). Uma guarda lê os seis arquivos das travas (disparo, WhatsApp oficial, uso, prospecção
+  e os dois do E-mail) e exige a **chamada** `brasiliaMonthStart(` em cada um, sem nenhum `new Date(ano, mês, 1)`: é o que
+  prova as travas que só rodam com Evolution, Meta ou Resend.
+
+O script roda com `TZ=UTC`, como o servidor de produção: numa máquina no horário de Brasília, um `new Date(ano, mês, 1)` no
+lugar do mês de Brasília passaria despercebido no caso do banco. Cada parte da virada foi conferida com uma mutação: o
+quadro de uso e a cota do E-mail com o início do mês local (o caso do banco pega), cada uma das quatro outras travas de
+volta ao `new Date(ano, mês, 1)` e uma com o import sem a chamada (a guarda pega).
 
 Cria empresas `LIMITS-DB-*-<carimbo>` e usuários `limits-db-*-<carimbo>@test.local`, e apaga tudo o que criou, mesmo quando
 falha. Se você matar o script no meio, apague à mão os usuários cujo e-mail começa com `limits-db-` e as empresas cujo slug
 começa com `limits-db-`. Leva uns 25 s. Precisa do Postgres do Docker e de um `.env` válido. Rode sempre que mexer em
-`src/lib/email/tenant-send.ts`, `src/lib/signup-limits.ts`, nos limites de e-mail de `src/config/limits.ts` ou nas ações
-"Enviar e-mail" e "Enviar WhatsApp" das automações.
+`src/lib/email/tenant-send.ts`, `src/lib/signup-limits.ts`, nos limites de `src/config/limits.ts`, numa trava de cota mensal
+ou nas ações "Enviar e-mail" e "Enviar WhatsApp" das automações.
+
+`npm run check:opp-code` e `npm run check:opp-code:db` cobrem o número da oportunidade por funil
+([src/lib/crm/opportunity-code.ts](../../src/lib/crm/opportunity-code.ts), guia 03). O primeiro
+([scripts/check-opportunity-code.ts](../../scripts/check-opportunity-code.ts)) não usa banco: o formato "0007/26" e o ano de
+Brasília na virada (às 21:00 de 31/12 o UTC já está no ano seguinte). O segundo
+([scripts/check-opportunity-code-db.ts](../../scripts/check-opportunity-code-db.ts)) roda no Postgres local dois dos três
+caminhos reais (o robô do WhatsApp e o "Enviar ao funil"; a "Nova oportunidade" é uma action que pede sessão e chama o
+mesmo helper) e cobre:
+- cada funil segue do próprio maior, não do da empresa; um funil novo começa em 1; um número do ano anterior não conta;
+- o ano é o de Brasília na virada (o script roda com `TZ=UTC`, como o servidor, então um `getFullYear()` no lugar
+  aparece aqui);
+- 10 criações ao mesmo tempo no mesmo funil saem com 10 números seguidos, sem repetir (a trava do funil);
+- um lote de 3 sai com 3 números seguidos enquanto uma criação simples roda ao mesmo tempo, sem repetir;
+- a oportunidade movida para outro funil fica com o código, e o destino passa a contar o número dela.
+
+Cada caso foi conferido com uma mutação que o quebra: sem o funil no `where`, sem a trava, com o `getFullYear()`, sem o
+ano no `where` e o lote sem o `first + i`. Cria a empresa `OPP-CODE-<carimbo>` e a apaga com tudo o que ela tem, mesmo
+quando falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `opp-code-` (antes, as
+oportunidades, os contatos, as etapas e os funis dela). Leva uns 5 s. **Os dois rodam só na sua máquina**, não no CI: rode
+os dois sempre que mexer na numeração ou num caminho que cria oportunidade. A trava, o ano e o "maior + 1" moram desde
+09/12/2026 no helper comum `takeYearlyNumber` ([src/lib/crm/yearly-number.ts](../../src/lib/crm/yearly-number.ts)), que
+as propostas também usam: mexeu nele, rode também o `check:proposal-code:db`.
+
+`npm run check:proposal-code:db` testa no Postgres local o número da proposta
+([src/lib/crm/proposal-code.ts](../../src/lib/crm/proposal-code.ts); script
+[scripts/check-proposal-code-db.ts](../../scripts/check-proposal-code-db.ts)). A criação é o mesmo par das duas actions de
+[src/app/actions/proposals.ts](../../src/app/actions/proposals.ts) (que pedem sessão): uma transação com o
+`takeProposalNumber` e o `create`. Cobre:
+- o formato "PROP-0007/26";
+- o maior da empresa no ano + 1, não a contagem; um número do ano anterior não conta;
+- as propostas antigas sem ano (`seqYear` NULL) não entram na conta e convivem no índice único;
+- outra empresa tem a própria sequência;
+- o ano de Brasília na virada (o script roda com `TZ=UTC`, como o servidor);
+- 10 criações ao mesmo tempo saem com 10 números seguidos (a trava da empresa);
+- o índice único recusa um número repetido feito à mão (P2002);
+- uma guarda: as duas actions chamam `takeProposalNumber`, sem `getFullYear()` nem código montado ali.
+
+Cada caso foi conferido com uma mutação que o quebra: o miolo sem a trava (sem ela, quem pega a repetição é o índice
+único) e com o `getFullYear()` (as duas também derrubam o `check:opp-code:db`), o `where` sem o ano e sem a empresa, uma
+action de volta à conta antiga e o índice único trocado por um comum no banco local. Cria as empresas
+`PROP-CODE-A/B/C-<carimbo>` e as apaga mesmo quando falha; se você matar o script no meio, apague à mão as organizações cujo
+`slug` começa com `prop-code-` (antes, as propostas delas). Precisa do banco local com a migration
+`20261209141715_proposals_code_unique`. Roda só na sua máquina, não no CI. Rode sempre que mexer na numeração ou num
+caminho que cria proposta (o Orçamentos, quando chegar, inclusive).
+
+`npm run check:assistant-opp` e `npm run check:assistant-opp:db` cobrem a criação de oportunidade pelo Copiloto
+(`create_opportunity`, guias 03 e 04). O primeiro ([scripts/check-assistant-opp.ts](../../scripts/check-assistant-opp.ts))
+não usa banco. Ele lê os argumentos do modelo com os limites da tela:
+- título e etapa obrigatórios;
+- o valor em reais como número, sem "1.500" virar 1,5;
+- a data AAAA-MM-DD de verdade.
+
+O segundo ([scripts/check-assistant-opp-db.ts](../../scripts/check-assistant-opp-db.ts)) roda no Postgres local o
+executor que o clique em Confirmar alcança, o cartão e as leituras. Ele cobre:
+- o funil escolhido (não o padrão), com empresa, contato, valor, o número do funil e o audit;
+- o MEMBER sempre responsável;
+- empresa, contato, responsável e etapa de outra empresa recusados, sem criar nada;
+- o responsável escolhido por um ADMIN, com a notificação;
+- `list_pipeline_stages` com todos os funis, e `list_members` sem e-mail;
+- a tela, que continua descartando em silêncio;
+- o cartão com funil › etapa, o valor em R$ e o "(não encontrado nesta empresa)";
+- sem a tela ou o módulo `crm`, nada é oferecido nem criado.
+
+Cada caso foi conferido com uma mutação que o quebra:
+- o Copiloto sem o modo estrito;
+- a lista só com o funil padrão;
+- o MEMBER aceitando outro responsável;
+- o responsável sem a conferência de membro;
+- o executor sem o `canUseScreen`.
+
+Cria duas empresas `ASSISTANT-OPP-A/B-<carimbo>` e três usuários `assistant-opp-<carimbo>-*@example.test`, e apaga
+tudo, mesmo quando falha. Se você matar o script no meio, apague à mão as organizações cujo `slug` começa com
+`assistant-opp-` e os usuários cujo e-mail começa com `assistant-opp-`. Roda só na sua máquina, não no CI. Rode
+sempre que mexer no Copiloto ou na criação de oportunidade.
 
 **Os programas que gravam dados de teste ou de demonstração no banco só rodam contra um Postgres local.** São eles o
 `check:isolation`, o `check:crm-matches`, os `check:*:db`, o `check:mcp:e2e`, o `check:automation:e2e`, o simulador
@@ -717,7 +914,7 @@ checagens localmente antes, em vez de descobrir no PR.
 GitHub — push direto é rejeitado, e a única forma de levar código até lá é por Pull Request.
 Conferido na configuração real do repositório: a proteção exige que o check `validate` do CI
 ([.github/workflows/ci.yml](../../.github/workflows/ci.yml) — as mesmas cinco checagens deste
-guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
+guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:painel`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
 merge, bloqueia force-push e deleção da branch, e vale até para admin (`enforce_admins`). Ela
 **não** exige aprovação humana configurada — o gate é o CI, não um revisor. Isso não dispensa pedir
 revisão quando fizer sentido; só significa que o GitHub não vai impedir o merge por falta dela.
@@ -735,7 +932,7 @@ O runbook completo — o que o pipeline faz, o procedimento de migração e o hi
 ## Resumo
 
 - Os cinco comandos rodam no CI, na mesma composição mas em ordem diferente e com `check:devguard`,
-  `check:page-guards`, `check:obras`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
+  `check:page-guards`, `check:obras`, `check:painel`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
   local antes só adianta o feedback.
 - `typecheck`/`build` pegam erro de tipo e de compilação de verdade; `.next/` velho engana o
   `typecheck` — reinicie o dev server se a linha apontada não existir no seu editor.

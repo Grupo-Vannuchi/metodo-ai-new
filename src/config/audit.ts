@@ -51,6 +51,7 @@ export const AUDIT_ACTIONS = [
   "whatsapp_group_add.resumed",
   "whatsapp_group_add.canceled",
   "assistant.task_created",
+  "assistant.opportunity_created",
   "assistant.opportunity_moved",
   "assistant.opportunity_updated",
   "assistant.finance_created",

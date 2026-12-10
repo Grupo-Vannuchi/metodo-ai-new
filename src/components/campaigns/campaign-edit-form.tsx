@@ -59,7 +59,7 @@ export function CampaignEditForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-semibold">{t("campaign")}</legend>
+        <legend className="text-sm font-semibold">{t("campaign")}</legend>
         <div className="grid gap-4">
           <div>
             <Label htmlFor="name">{t("campaignName")}</Label>

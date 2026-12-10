@@ -1,7 +1,8 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
-
-export type SalesPeriod = "30D" | "MONTH" | "YEAR" | "ALL";
+import { PIPELINE_ORDER, STAGE_ORDER } from "@/lib/crm/stages";
+import { closedInPeriod } from "@/lib/crm/closed-in";
+import type { PeriodRange } from "@/lib/dashboard-range";
 
 export type SalesReport = {
   won: number;
@@ -22,31 +23,28 @@ export type SalesReport = {
   funnel: { id: string; name: string; count: number; value: number }[];
 };
 
-/** Inclusive lower bound for the period, or null for "all time". */
-function rangeStart(period: SalesPeriod): Date | null {
-  const now = new Date();
-  if (period === "30D") return new Date(now.getTime() - 30 * 86_400_000);
-  if (period === "MONTH") return new Date(now.getFullYear(), now.getMonth(), 1);
-  if (period === "YEAR") return new Date(now.getFullYear(), 0, 1);
-  return null;
-}
-
 const DAY = 86_400_000;
 
-/** Win/loss analytics over a period. Reads scoped to the org via `tenantDb`. */
+/**
+ * Win/loss analytics over an interval (PeriodRange: gte inclusive, lt exclusive). Reads scoped to the org via `tenantDb`. A deal counts in the period it closed
+ * (closedIn). With `pipelineId` of this company, the closed deals and the open snapshot are that funnel's; without it
+ * (or with an id that is not this company's), the closed deals are every funnel's and the snapshot is the default one.
+ */
 export async function getSalesReport(
   organizationId: string,
-  period: SalesPeriod,
-  pipelineId?: string,
+  range: PeriodRange,
+  pipelineId?: string | null,
 ): Promise<SalesReport> {
   const db = tenantDb(organizationId);
-  const start = rangeStart(period);
-  const closedWhere = start ? { updatedAt: { gte: start } } : {};
+
+  // The funnel only filters once found in this company: the raw id never becomes a filter.
+  const scope = pipelineId ? await db.pipeline.findFirst({ where: { id: pipelineId }, select: { id: true } }) : null;
+  const closedWhere = { ...closedInPeriod(range), ...(scope ? { pipelineId: scope.id } : {}) };
 
   const pipeline =
-    (pipelineId ? await db.pipeline.findFirst({ where: { id: pipelineId }, select: { id: true } }) : null) ??
-    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: { order: "asc" }, select: { id: true } })) ??
-    (await db.pipeline.findFirst({ orderBy: { order: "asc" }, select: { id: true } }));
+    scope ??
+    (await db.pipeline.findFirst({ where: { isDefault: true }, orderBy: PIPELINE_ORDER, select: { id: true } })) ??
+    (await db.pipeline.findFirst({ orderBy: PIPELINE_ORDER, select: { id: true } }));
 
   const [wonOpps, lost, canceled, declined, lossGroups, stages, openGroups] = await Promise.all([
     db.opportunity.findMany({
@@ -62,7 +60,7 @@ export async function getSalesReport(
       _count: { _all: true },
     }),
     pipeline
-      ? db.stage.findMany({ where: { pipelineId: pipeline.id }, orderBy: { order: "asc" }, select: { id: true, name: true } })
+      ? db.stage.findMany({ where: { pipelineId: pipeline.id }, orderBy: STAGE_ORDER, select: { id: true, name: true } })
       : [],
     pipeline
       ? db.opportunity.groupBy({

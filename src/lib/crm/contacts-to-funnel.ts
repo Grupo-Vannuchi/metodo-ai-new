@@ -1,5 +1,6 @@
 import "server-only";
 import { tenantDb } from "@/lib/tenant-db";
+import { opportunityCode, takeOpportunityNumbers } from "@/lib/crm/opportunity-code";
 
 /**
  * "Enviar ao funil" of the contacts screen (src/app/actions/bulk.ts): each picked contact becomes an opportunity in the
@@ -58,18 +59,12 @@ export async function sendContactsToFunnel(
   });
   if (picked.length === 0) return { created: 0, skipped: ids.length };
 
-  const year = new Date().getFullYear();
-  const yy = String(year).slice(-2);
-  // Same numbering as createOpportunity (per org and year), taken and used in one transaction; the cards go to the end of
-  // the stage, in the order picked. organizationId by hand, as in every write here.
+  // Same numbering as createOpportunity (per funnel and Brasília year): the whole batch goes to one stage, so one funnel,
+  // numbered first, first + 1, … inside one transaction that holds the funnel's lock; the cards go to the end of the
+  // stage, in the order picked. organizationId by hand, as in every write here.
   const created = await db.$transaction(async (tx) => {
+    const { seqYear, first } = await takeOpportunityNumbers(tx, organizationId, stage.pipelineId);
     const order = await tx.opportunity.count({ where: { organizationId, stageId: stage.id } });
-    const last = await tx.opportunity.findFirst({
-      where: { organizationId, seqYear: year },
-      orderBy: { seqNumber: "desc" },
-      select: { seqNumber: true },
-    });
-    const first = (last?.seqNumber ?? 0) + 1;
     const res = await tx.opportunity.createMany({
       data: picked.map((c, i) => ({
         organizationId,
@@ -83,9 +78,9 @@ export async function sendContactsToFunnel(
         ownerId: userId,
         createdById: userId,
         order: order + i,
-        seqYear: year,
+        seqYear,
         seqNumber: first + i,
-        code: `${String(first + i).padStart(4, "0")}/${yy}`,
+        code: opportunityCode(first + i, seqYear),
       })),
     });
     return res.count;

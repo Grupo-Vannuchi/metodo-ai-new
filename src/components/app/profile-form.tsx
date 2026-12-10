@@ -141,8 +141,8 @@ export function ProfileClient({ profile, security }: { profile: ProfileView; sec
         </div>
 
         <div className={cn(tab !== "address" && "hidden")}>
-          <fieldset className="flex flex-col gap-4 rounded-2xl border border-border bg-card/40 p-4 backdrop-blur-sm">
-            <legend className="px-1 text-sm font-medium">{t("address")}</legend>
+          <fieldset className="space-y-4 rounded-2xl border border-border bg-card/40 p-4 backdrop-blur-sm">
+            <legend className="text-sm font-medium">{t("address")}</legend>
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <Label htmlFor="addressZip">{t("addressZip")}</Label>

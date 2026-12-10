@@ -56,7 +56,7 @@ export function TimeOffForm({
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-6" noValidate>
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{t("timeOff.form.section")}</legend>
+        <legend className="text-sm font-medium">{t("timeOff.form.section")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-2">
             <Label htmlFor="employeeId">{t("timeOff.form.employee")}</Label>

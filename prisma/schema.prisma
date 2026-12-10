@@ -711,7 +711,8 @@ model Proposal {
 
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
-  @@index([organizationId, seqYear, seqNumber])
+  /// Unique: backs the lock of takeProposalNumber (src/lib/crm/proposal-code.ts). NULL seqYear never collides.
+  @@unique([organizationId, seqYear, seqNumber])
   @@map("proposals")
 }
 

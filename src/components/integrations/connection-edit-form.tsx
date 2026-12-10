@@ -52,7 +52,7 @@ export function ConnectionEditForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-semibold">{t("sectionProvider")}</legend>
+        <legend className="text-sm font-semibold">{t("sectionProvider")}</legend>
         <div className="grid gap-4">
           <div>
             <Label>{t("provider")}</Label>
@@ -67,7 +67,7 @@ export function ConnectionEditForm({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-semibold">{t("sectionCredentials")}</legend>
+        <legend className="text-sm font-semibold">{t("sectionCredentials")}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           {spec.fields.map((f) => (
             <div key={f.key} className={f.type === "url" ? "sm:col-span-2" : ""}>

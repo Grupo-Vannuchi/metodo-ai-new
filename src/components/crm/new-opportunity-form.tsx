@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useMemo, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { Plus, X, Search, Loader2 } from "lucide-react";
@@ -10,6 +10,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { SearchSelect } from "@/components/ui/search-select";
 import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { valueFromProduct, valueFromTyping, type ValueState } from "@/lib/crm/value-from-product";
 import { onlyDigits, formatCnpj } from "@/lib/cnpj";
 import { formatDocument, isValidCPF } from "@/lib/document";
 import { useRegisterAssistantForm } from "@/components/app/assistant/form-store";
@@ -126,6 +127,21 @@ export function NewOpportunityForm({
   const contactId = useWatch({ control, name: "contactId" });
   const ownerId = useWatch({ control, name: "ownerId" });
   const productServiceId = useWatch({ control, name: "productServiceId" });
+
+  // Who owns the Valor (value-from-product.ts): a product fills or corrects only a value it filled; a typed one is the
+  // person's. The ref is read in handlers only; the key restarts the uncontrolled MoneyInput with the new value, and the
+  // restart never calls onValueChange, so it never marks the value as typed.
+  const valueOwner = useRef<ValueState>({ value: 0, owner: "empty" });
+  const [valueShown, setValueShown] = useState({ key: 0, value: 0 });
+  function applyProductPrice(price: number | null) {
+    const prev = valueOwner.current;
+    const next = valueFromProduct(prev, price);
+    valueOwner.current = next;
+    if (next.value !== prev.value) {
+      setValue("value", next.value > 0 ? String(next.value) : "");
+      setValueShown((s) => ({ key: s.key + 1, value: next.value }));
+    }
+  }
 
   // AI copilot pre-fill (review only; never saves). Money/company/contact/owner
   // stay with the user (uncontrolled money input / need real ids).
@@ -295,6 +311,7 @@ export function NewOpportunityForm({
       if (r.ok && r.id) {
         setProductOpts((p) => [{ id: r.id!, name, kind: pKind, price: pPrice > 0 ? pPrice : null }, ...p]);
         setValue("productServiceId", r.id, { shouldDirty: true });
+        applyProductPrice(pPrice > 0 ? pPrice : null);
         setPName(""); setPPrice(0); setPPriceKey((k) => k + 1); setPKind("PRODUCT"); setOpen(null);
       } else setCreateErr(tf("createError"));
     });
@@ -336,6 +353,9 @@ export function NewOpportunityForm({
     e.preventDefault();
     action();
   };
+  // The product's add touches the Valor's ref (applyProductPrice), so it is wired only inside the handler: the
+  // React Compiler rejects passing it to onEnter during render.
+  const onProductEnter = (e: ReactKeyboardEvent<HTMLElement>) => onEnter(addProduct)(e);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6" noValidate>
@@ -356,7 +376,15 @@ export function NewOpportunityForm({
           />
           <div>
             <Label htmlFor="value">{t("value")}</Label>
-            <MoneyInput id="value" onValueChange={(n) => setValue("value", String(n))} />
+            <MoneyInput
+              key={valueShown.key}
+              id="value"
+              defaultValue={valueShown.value}
+              onValueChange={(n) => {
+                setValue("value", String(n));
+                valueOwner.current = valueFromTyping(n);
+              }}
+            />
             <input type="hidden" {...register("value")} />
           </div>
           <div className="hidden sm:block" />
@@ -440,7 +468,7 @@ export function NewOpportunityForm({
       </fieldset>
 
       <fieldset className="rounded-xl border border-border bg-card p-5">
-        <legend className="px-1 text-sm font-medium">{tf("details")}</legend>
+        <legend className="text-sm font-medium">{tf("details")}</legend>
         <div className="mt-2 grid gap-4 sm:grid-cols-2">
           <div>
             <Label htmlFor="ownerId">{tf("owner")}</Label>
@@ -458,17 +486,20 @@ export function NewOpportunityForm({
               id="productServiceId"
               options={productOpts}
               value={productServiceId}
-              onChange={(next) => setValue("productServiceId", next, { shouldDirty: true })}
+              onChange={(next) => {
+                setValue("productServiceId", next, { shouldDirty: true });
+                applyProductPrice(productOpts.find((p) => p.id === next)?.price ?? null);
+              }}
             />
             {open === "product" ? (
               <div className="mt-2 flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-2.5">
-                <input value={pName} onChange={(e) => setPName(e.target.value)} placeholder={tf("productNamePlaceholder")} onKeyDown={onEnter(addProduct)} className={miniCls} />
+                <input value={pName} onChange={(e) => setPName(e.target.value)} placeholder={tf("productNamePlaceholder")} onKeyDown={onProductEnter} className={miniCls} />
                 <div className="flex gap-2">
                   <select value={pKind} onChange={(e) => setPKind(e.target.value as "PRODUCT" | "SERVICE")} className={miniCls}>
                     <option value="PRODUCT">{tf("kindProduct")}</option>
                     <option value="SERVICE">{tf("kindService")}</option>
                   </select>
-                  <div className="w-full min-w-0" onKeyDown={onEnter(addProduct)}>
+                  <div className="w-full min-w-0" onKeyDown={onProductEnter}>
                     <label htmlFor="quickProductPrice" className="sr-only">{tf("pricePlaceholder")}</label>
                     <MoneyInput key={pPriceKey} id="quickProductPrice" onValueChange={setPPrice} className="h-9 rounded-md py-0" />
                   </div>

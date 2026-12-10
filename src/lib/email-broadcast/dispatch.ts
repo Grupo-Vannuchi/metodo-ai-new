@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { enqueue, isQueueConfigured } from "@/lib/queue";
 import { LIMITS } from "@/config/limits";
-import { monthStart } from "@/lib/queries/email-broadcasts";
+import { brasiliaMonthStart } from "@/lib/obras/dates";
 import { composeEmail } from "./compose";
 import { formatFrom } from "./render";
 import { readMedia, readPrivateBytes } from "@/lib/storage/blob";
@@ -424,7 +424,7 @@ export async function runEmailBroadcast(
         });
 
         const sent = await prisma.emailBroadcastRecipient.count({
-          where: { organizationId: org, sentAt: { gte: monthStart() }, broadcast: { channel: "PLATFORM" } },
+          where: { organizationId: org, sentAt: { gte: brasiliaMonthStart() }, broadcast: { channel: "PLATFORM" } },
         });
         if (sent + batch.length > LIMITS.emailBroadcastQuotaPerMonth) {
           await pause("quota", null);

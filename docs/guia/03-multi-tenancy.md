@@ -277,12 +277,65 @@ Postgres faz o que se espera dele.
   vem sempre por **último** (obra, depois solicitação, depois código), para nunca haver espera cruzada. O índice e
   o laço de 3 tentativas no P2002, **fora** da transação (o P2002 aborta a transação inteira), ficam como segunda
   rede.
+- O número da oportunidade (`opportunities.code`, "0007/26") é **por funil** e por ano de Brasília (pedido de
+  08/12/2026; antes era um só por empresa, no ano do UTC): o maior do funil no ano + 1, tirado por
+  `takeOpportunityNumbers` ([src/lib/crm/opportunity-code.ts](../../src/lib/crm/opportunity-code.ts), sobre o helper
+  comum `takeYearlyNumber` de [src/lib/crm/yearly-number.ts](../../src/lib/crm/yearly-number.ts)) dentro da
+  transação que cria, depois da trava do funil (`opp_code:<org>:<funil>`). Todos os caminhos que criam usam esse
+  helper: a "Nova oportunidade" e o Copiloto (os dois por `createOpportunityFor`), o "Enviar ao funil" (`sendContactsToFunnel`, que numera o lote
+  `first + i` sob a mesma trava) e o robô do WhatsApp (`insertBotOpportunity`). **Sem índice único, de propósito:** o
+  mesmo código existe em dois funis (a busca devolve os dois), e trocar de funil não renumera. O código vai junto, e o
+  funil de destino segue do maior, contando o número que chegou: o destino estava em 0629, recebe a 0635, e a próxima
+  dele é 0636. A cada ano, cada funil começa em 0001. Prova: `check:opp-code` e `check:opp-code:db` (guia 06).
+- O número da proposta (`proposals.code`, "PROP-0007/26") é por empresa e por ano de Brasília: o maior da empresa no ano
+  + 1, tirado por `takeProposalNumber` ([src/lib/crm/proposal-code.ts](../../src/lib/crm/proposal-code.ts), sobre o
+  mesmo `takeYearlyNumber`) dentro da transação que cria, depois da trava da empresa (`prop_code:<org>`). Os dois
+  caminhos de hoje (a "Nova proposta" e a "a partir de um modelo", em `actions/proposals.ts`) usam esse helper, e o
+  "Gerar proposta" do Orçamentos tem de usar também. **Com índice único**, ao contrário da oportunidade:
+  `@@unique([organizationId, seqYear, seqNumber])` (desde 09/12/2026), porque a proposta nunca muda de sequência. Um
+  caminho futuro que esqueça a trava recebe P2002 em vez de repetir número. As propostas antigas sem `seqYear` (NULL)
+  não entram na conta nem colidem. Prova: `check:proposal-code:db` (guia 06).
 - O histórico de preços ([src/lib/queries/purchase-prices.ts](../../src/lib/queries/purchase-prices.ts)) lê
   `purchaseOrderItem` pelo `tenantDb`, com o filtro montado em `priceLinesWhere`
   ([src/lib/supplies/price-history.ts](../../src/lib/supplies/price-history.ts)): a empresa vai na linha **e** no
   filtro de relação (`purchaseOrder: { is: { organizationId, … } }`). A compra, o fornecedor, a obra e o item são
   lidos à parte, com `id in`; o menor, o maior e a contagem saem de um `aggregate` com o mesmo `where`. Índice
   `purchase_order_items(organizationId, itemId)`.
+- A ordem dos estágios de um funil e a dos funis ficam em [src/lib/crm/stages.ts](../../src/lib/crm/stages.ts) (bug de
+  08/12/2026). Antes, o novo nascia com `order = count`: depois de apagar um do meio, o próximo repetia uma ordem, as
+  setas pulavam o gêmeo ou diziam "já está na ponta", e a lista podia trocar os dois de lugar a cada leitura. Agora:
+  - o novo nasce com o maior + 1 (`createStageInFunnel` e `nextPipelineOrder`);
+  - mover renumera o funil 0..n-1 na ordem exibida e troca os dois (`moveStageInFunnel`). Isso conserta no primeiro
+    clique um funil que já tinha gêmeos, sem migration;
+  - criar e mover tomam a trava do funil (`stage_order:<org>:<funil>`), com o `organizationId` à mão na transação;
+  - toda leitura ordenada desempata por criação e id (`STAGE_ORDER`, `PIPELINE_ORDER`), para a tela de funis, o
+    quadro, os relatórios e o robô mostrarem a mesma ordem.
+
+  Prova: `check:stages:db` (guia 06).
+- A criação de uma oportunidade fica em `createOpportunityFor`
+  ([src/lib/crm/create-opportunity.ts](../../src/lib/crm/create-opportunity.ts)), que serve a "Nova oportunidade" e o
+  Copiloto (`create_opportunity`). A etapa, a empresa, o contato e o produto são conferidos pelo `tenantDb`
+  (`existsInOrg`). O responsável é conferido entre os membros desta empresa (`resolveOwner`, com `prisma` cru e o
+  `organizationId` explícito, porque `Membership` não está em `TENANT_MODELS`), e um MEMBER é sempre o responsável.
+  O que não é desta empresa tem dois destinos:
+  - a tela (`strict: false`) descarta em silêncio, como sempre fez;
+  - o Copiloto (`strict: true`) recusa sem criar nada, para gravar exatamente o que o usuário confirmou no cartão.
+
+  A lista de membros do Copiloto (`memberRoster`, em
+  [src/lib/queries/organizations.ts](../../src/lib/queries/organizations.ts)) devolve só o id, o nome e o papel, nunca
+  o e-mail, o telefone ou o documento. Prova: `check:assistant-opp:db` (guia 06).
+- O funil do Painel (`/app`) chega pela URL (`?funnel=`) ou pelo cookie `dashboard_funnel`, e **nenhum dos dois
+  vira filtro cru**: `resolveDashboardFunnel` ([src/lib/queries/insights.ts](../../src/lib/queries/insights.ts)) lê os
+  funis da empresa pelo `tenantDb` e só devolve um id que esteja entre eles; o resto ("all", id de outra empresa,
+  lixo) é "Geral" (`null`). A página e a rota da pizza (`/api/dashboard/pie`) passam pela mesma função, e as
+  consultas (`getDashboardInsights`, `getFunnelChart`, `dashboardPie`, `getSalesLeaderboard`, `getMonthlyTrend`,
+  `getTopProducts`, `getTopLocations`, `getWonByRegion`) recebem só o id resolvido. O `getSalesReport`, que o
+  Copiloto também chama, confere o id ele mesmo (`findFirst` no `tenantDb`) antes de filtrar. A lista Fechadas
+  (`/app/crm/closed?pipeline=`, aberta pelo cartão "Ganhos no período") faz o mesmo no `listClosedOpportunities`
+  ([src/lib/queries/crm.ts](../../src/lib/queries/crm.ts)): um id de outra empresa é ignorado, e a lista conta todos
+  os funis. "Fechou no período" é uma regra só, `closedIn`
+  ([src/lib/crm/closed-in.ts](../../src/lib/crm/closed-in.ts)): o Painel, o relatório, a lista Fechadas, as metas e o
+  conector (`mcp/crm.ts`) a usam. Prova: `check:dashboard-funnel:db` (guia 06).
 - A atividade da compra e do lançamento (`purchase_orders.activityId` e `finance_entries.activityId`, etapa 4) é só
   o id, sem FK, como o `obraId` desses dois modelos. A guarda é a gravação: uma atividade nova é conferida dentro da
   transação que grava, **depois** da trava da obra (`resolveCostActivity`, em
