@@ -3,7 +3,8 @@ import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
 import { instantFilter, type PeriodRange } from "@/lib/dashboard-range";
 import { closedDate, closedIn, closedInPeriod } from "@/lib/crm/closed-in";
-import { companyCity } from "@/lib/crm/company-city";
+import { betterCityLabel, companyCity } from "@/lib/crm/company-city";
+import { rankWonByRegion, type WonByRegion } from "@/lib/crm/won-by-region";
 import { brasiliaMonth, monthStartInstant, shiftMonth } from "@/lib/obras/dates";
 
 /**
@@ -157,12 +158,6 @@ export async function getTopProducts(
     .slice(0, limit);
 }
 
-/** True when the text starts with a lowercase letter (accents included). */
-function startsLower(text: string): boolean {
-  const first = text.charAt(0);
-  return first !== first.toUpperCase() && first === first.toLowerCase();
-}
-
 export type TopLocationRow = {
   key: string;
   /** "City/UF", or null for opportunities whose company has no city. */
@@ -198,7 +193,7 @@ export async function getTopLocations(
     const label = c?.label ?? null;
     const row = acc.get(key) ?? { key: key || "none", label, count: 0, value: 0 };
     // The same city typed in different cases is one row; show a spelling that starts with a capital.
-    if (label && row.label && startsLower(row.label) && !startsLower(label)) row.label = label;
+    if (label && row.label) row.label = betterCityLabel(row.label, label);
     row.count += 1;
     row.value += Number(o.value);
     acc.set(key, row);
@@ -208,4 +203,36 @@ export async function getTopLocations(
     .map((r) => ({ ...r, value: Math.round(r.value * 100) / 100 }))
     .sort((a, b) => b.count - a.count || b.value - a.value)
     .slice(0, limit);
+}
+
+/**
+ * Services won by region (spec §4): the deals won in the period (closedInPeriod, the won card's rule) and in the
+ * funnel, grouped by the client's city and, inside it, by the deal's catalog item (rankWonByRegion). Reads the most
+ * recent RANKING_SCAN deals, in the closed list's order.
+ */
+export async function getWonByRegion(
+  organizationId: string,
+  range: PeriodRange,
+  pipelineId: string | null = null,
+): Promise<WonByRegion> {
+  const db = tenantDb(organizationId);
+  const opps = await db.opportunity.findMany({
+    where: { status: "WON", ...closedInPeriod(range), ...inFunnel(pipelineId) },
+    select: {
+      value: true,
+      productServiceId: true,
+      productService: { select: { name: true } },
+      company: { select: { address: true } },
+    },
+    orderBy: [{ closedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }, { id: "desc" }],
+    take: RANKING_SCAN,
+  });
+  return rankWonByRegion(
+    opps.map((o) => ({
+      value: Number(o.value),
+      address: o.company?.address,
+      serviceId: o.productServiceId,
+      serviceName: o.productService?.name ?? null,
+    })),
+  );
 }

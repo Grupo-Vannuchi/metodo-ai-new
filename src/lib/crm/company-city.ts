@@ -10,3 +10,17 @@ export function companyCity(address: unknown): { key: string; label: string } | 
   const uf = typeof a.uf === "string" ? a.uf.trim().toUpperCase() : "";
   return { key: `${city.toLowerCase()}|${uf}`, label: uf ? `${city}/${uf}` : city };
 }
+
+/** True when the text starts with a lowercase letter (accents included). */
+function startsLower(text: string): boolean {
+  const first = text.charAt(0);
+  return first !== first.toUpperCase() && first === first.toLowerCase();
+}
+
+/**
+ * The same city typed in different cases is one row (companyCity's key): keep a spelling that starts with a capital.
+ * The dashboard's cities and the won deals by region show the same label.
+ */
+export function betterCityLabel(current: string, candidate: string): string {
+  return startsLower(current) && !startsLower(candidate) ? candidate : current;
+}

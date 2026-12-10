@@ -602,20 +602,25 @@ delas). Roda só na sua máquina, não no CI. Rode sempre que mexer na ordem dos
 - a lista Fechadas conta o mesmo que o cartão "Ganhos no período" (quantidade e valor), com funil e em "Geral"; um
   funil de outra empresa é ignorado, e uma ganha de outra empresa nunca aparece;
 - a lista Fechadas pagina de 50 em 50 sem repetir nem perder linhas, com 70 ganhas no mesmo instante e 15 antigas sem
-  `closedAt` (sempre no fim); depois da última página, nenhuma linha e o total.
+  `closedAt` (sempre no fim); depois da última página, nenhuma linha e o total;
+- os serviços ganhos por região (`getWonByRegion`) contam só as ganhas do período (a antiga sem `closedAt` pelo
+  `updatedAt`) e do funil, somam todos os funis em "Geral", nunca mostram a cidade de outra empresa, mostram o nome de
+  um serviço inativo e, no período personalizado, contam o dia "até" inteiro.
 
 O script roda com `TZ=UTC`, como o servidor de produção: numa máquina no horário de Brasília, um `new Date(ano, mês, 1)`
 no lugar do mês de Brasília passaria despercebido. Cada caso foi conferido com uma mutação que o quebra: os cartões sem
 o funil, a volta para o `updatedAt`, o resolve aceitando o id cru, a pizza juntando pelo nome, o relatório filtrando
 pelo id sem conferir, sem o "Outros", a previsão nunca "não configurada", os produtos sem o funil e, no mês, as metas, a
-tendência, o "Este mês", o "Este ano" e o mês atual de volta ao fuso do servidor; no período personalizado, o fim do
-dia sem o dia "até" inteiro e o `lt` ignorado nos ganhos (`closedInPeriod`), nos "mais orçados" e nas cidades; na lista
+tendência, o "Este mês", o "Este ano" e o mês atual de volta ao fuso do servidor; no período personalizado, o fim do dia
+sem o dia "até" inteiro e o `lt` ignorado nos ganhos (`closedInPeriod`), nos "mais orçados" e nas cidades; na lista
 Fechadas (`listClosedOpportunities`), sem o `closedInPeriod`, o funil pelo id cru, sem o `nulls: "last"`, sem o
 desempate pelo id, a página além do fim virando a última e o `prisma` cru no lugar do `tenantDb` (na consulta toda e só
-na contagem e nas linhas). Cria duas empresas `DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários
-`dashboard-funnel-<carimbo>-*@example.test` e apaga tudo, mesmo quando falha; se você matar o script no meio, apague à
-mão as organizações cujo `slug` começa com `dashboard-funnel-` (antes, os dados delas) e esses usuários. Roda só na sua
-máquina, não no CI. Rode sempre que mexer no Painel, no `closedIn`, no relatório de vendas ou na lista Fechadas.
+na contagem e nas linhas); nos serviços ganhos por região (`getWonByRegion`), sem o `WON`, sem o `closedInPeriod`, sem o
+funil, o `lt` ignorado, o `prisma` cru no lugar do `tenantDb` e o serviço inativo virando "Sem serviço". Cria duas
+empresas `DASHBOARD-FUNNEL-A/B-<carimbo>` e dois usuários `dashboard-funnel-<carimbo>-*@example.test` e apaga tudo
+(também os produtos delas), mesmo quando falha; se você matar o script no meio, apague à mão as organizações cujo `slug`
+começa com `dashboard-funnel-` (antes, os dados delas) e esses usuários. Roda só na sua máquina, não no CI. Rode sempre
+que mexer no Painel, no `closedIn`, no relatório de vendas, na lista Fechadas ou nos serviços ganhos por região.
 
 `npm run check:painel` testa sem banco as partes puras do pacote do Painel
 ([scripts/check-painel.ts](../../scripts/check-painel.ts)):
@@ -626,14 +631,22 @@ máquina, não no CI. Rode sempre que mexer no Painel, no `closedIn`, no relató
 - a precedência da URL: `from/to` vencem o `period`, e um par inválido cai no padrão da tela, nunca no `period`;
 - de quem é o Valor da oportunidade (`valueFromProduct`): vazio é preenchido; o preenchido pelo produto troca ou limpa;
   o digitado nunca muda; um valor salvo maior que 0 é da pessoa;
-- a Cidade/UF da empresa cliente (`companyCity`); a página da URL (`parsePage`: texto, 0, negativo, fração e repetido
-  viram 1) e o endereço da lista Fechadas (`closedListHref`: mantém situação, período e funil; nunca leva a página 1).
+- a Cidade/UF da empresa cliente (`companyCity`); o rótulo da mesma cidade digitada de jeitos diferentes
+  (`betterCityLabel`, o de maiúscula);
+- o agrupamento dos serviços ganhos por região (`rankWonByRegion`): as 6 cidades de maior valor, 3 serviços em cada,
+  "Sem serviço" entre eles pelo valor, "Sem cidade" à parte mesmo quando é a maior, os centavos e os empates (mais
+  vendas primeiro, depois a chave);
+- a página da URL (`parsePage`: texto, 0, negativo, fração e repetido viram 1) e o endereço da lista Fechadas
+  (`closedListHref`: mantém situação, período e funil; nunca leva a página 1).
 
-Roda com `TZ=UTC` e também no CI. Cada caso foi conferido com uma mutação que o quebra: o intervalo sem o `from > to`,
-o fim do dia sem as 24 horas, o `brasiliaDayRange` sem o − 1 ms, o `period` vencendo o `from/to`, o par inválido
-caindo no `period`, o Valor do produto que não troca de preço, o digitado sem proteção, o `parsePage` aceitando
-qualquer número, o `closedListHref` levando a página 1 e a UF sem maiúsculas. Rode sempre que mexer em `dates.ts`, no
-período do Painel, no Valor dos formulários da oportunidade ou na lista Fechadas.
+Roda com `TZ=UTC` e também no CI. Cada caso foi conferido com uma mutação que o quebra: o intervalo sem o `from > to`, o
+fim do dia sem as 24 horas, o `brasiliaDayRange` sem o − 1 ms, o `period` vencendo o `from/to`, o par inválido caindo no
+`period`, o Valor do produto que não troca de preço, o digitado sem proteção, o `parsePage` aceitando qualquer número, o
+`closedListHref` levando a página 1 e a UF sem maiúsculas; nos serviços por região, sem o corte nas 6 cidades e nos 3
+serviços, "Sem cidade" entrando como cidade, os serviços pela quantidade, a cidade pelo rótulo, o `betterCityLabel`
+sempre com o primeiro, sem o `cents` na cidade, nos serviços e no "Sem cidade", e sem cada desempate (a quantidade e a
+chave). Rode sempre que mexer em `dates.ts`, no período do Painel, no Valor dos formulários da oportunidade, na lista
+Fechadas ou nos serviços ganhos por região.
 
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
 ([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já
