@@ -626,14 +626,19 @@ máquina, não no CI. Rode sempre que mexer no Painel, no `closedIn`, no relató
 - a precedência da URL: `from/to` vencem o `period`, e um par inválido cai no padrão da tela, nunca no `period`;
 - de quem é o Valor da oportunidade (`valueFromProduct`): vazio é preenchido; o preenchido pelo produto troca ou limpa;
   o digitado nunca muda; um valor salvo maior que 0 é da pessoa;
-- a Cidade/UF da empresa cliente (`companyCity`); a página da URL (`parsePage`: texto, 0, negativo, fração e repetido
-  viram 1) e o endereço da lista Fechadas (`closedListHref`: mantém situação, período e funil; nunca leva a página 1).
+- a Cidade/UF da empresa cliente (`companyCity`); o rótulo da mesma cidade digitada de jeitos diferentes
+  (`betterCityLabel`, o de maiúscula);
+- o agrupamento dos serviços ganhos por região (`rankWonByRegion`): as 6 cidades de maior valor, 3 serviços em cada,
+  "Sem serviço" entre eles pelo valor, "Sem cidade" à parte mesmo quando é a maior, os centavos e os empates (mais
+  vendas primeiro, depois a chave);
+- a página da URL (`parsePage`: texto, 0, negativo, fração e repetido viram 1) e o endereço da lista Fechadas
+  (`closedListHref`: mantém situação, período e funil; nunca leva a página 1).
 
 Roda com `TZ=UTC` e também no CI. Cada caso foi conferido com uma mutação que o quebra: o intervalo sem o `from > to`,
 o fim do dia sem as 24 horas, o `brasiliaDayRange` sem o − 1 ms, o `period` vencendo o `from/to`, o par inválido
 caindo no `period`, o Valor do produto que não troca de preço, o digitado sem proteção, o `parsePage` aceitando
 qualquer número, o `closedListHref` levando a página 1 e a UF sem maiúsculas. Rode sempre que mexer em `dates.ts`, no
-período do Painel, no Valor dos formulários da oportunidade ou na lista Fechadas.
+período do Painel, no Valor dos formulários da oportunidade, na lista Fechadas ou nos serviços ganhos por região.
 
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
 ([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já

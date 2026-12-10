@@ -1,7 +1,8 @@
 /**
  * Self-check of the dashboard package's pure parts: the Brasília day (src/lib/obras/dates.ts), the period of the URL
  * (src/lib/dashboard-range.ts), who owns the opportunity's Valor (src/lib/crm/value-from-product.ts), the closed list's
- * page and address (src/lib/crm/closed-list.ts) and the client's city (src/lib/crm/company-city.ts).
+ * page and address (src/lib/crm/closed-list.ts), the client's city (src/lib/crm/company-city.ts) and the won deals by
+ * region (src/lib/crm/won-by-region.ts).
  * No database, network or `.env`. Runs with TZ=UTC, like the production server.
  *
  * Run: npm run check:painel
@@ -10,8 +11,9 @@ import assert from "node:assert/strict";
 import { brasiliaDayEnd, brasiliaDayInterval, brasiliaDayRange } from "../src/lib/obras/dates";
 import { instantFilter, presetRange, resolveDashboardPeriod } from "../src/lib/dashboard-range";
 import { initialValueState, valueFromProduct, valueFromTyping } from "../src/lib/crm/value-from-product";
-import { companyCity } from "../src/lib/crm/company-city";
+import { betterCityLabel, companyCity } from "../src/lib/crm/company-city";
 import { CLOSED_PAGE_SIZE, closedListHref, parsePage } from "../src/lib/crm/closed-list";
+import { REGION_LIMIT, REGION_SERVICE_LIMIT, rankWonByRegion } from "../src/lib/crm/won-by-region";
 
 process.env.TZ = "UTC";
 
@@ -152,6 +154,84 @@ const cases: { name: string; fn: () => void }[] = [
       assert.equal(companyCity({}), null);
       assert.equal(companyCity(null), null);
       assert.equal(companyCity({ city: 3, uf: "SP" }), null);
+    },
+  },
+  {
+    name: "the same city typed in different cases shows a spelling that starts with a capital",
+    fn: () => {
+      assert.equal(betterCityLabel("santos/SP", "Santos/SP"), "Santos/SP");
+      assert.equal(betterCityLabel("Santos/SP", "santos/SP"), "Santos/SP");
+      assert.equal(betterCityLabel("SANTOS/SP", "Santos/SP"), "SANTOS/SP");
+      assert.equal(betterCityLabel("árvore/MG", "Árvore/MG"), "Árvore/MG");
+      assert.equal(betterCityLabel("santos/SP", "sANTOS/SP"), "santos/SP");
+    },
+  },
+  {
+    name: "won by region: top 6 cities by value, 3 services each by value, 'Sem cidade' apart, cents, ties",
+    fn: () => {
+      assert.deepEqual([REGION_LIMIT, REGION_SERVICE_LIMIT], [6, 3]);
+      assert.deepEqual(rankWonByRegion([]), { regions: [], noCity: null });
+      const d = (value: number, address: unknown, serviceId: string | null = null, serviceName: string | null = null) =>
+        ({ value, address, serviceId, serviceName });
+      const at = (city: string, uf = "SP") => ({ city, uf });
+      const r = rankWonByRegion([
+        d(50_000, at("santos", "sp"), "reforma", "Reforma"),
+        d(30_000, at("Santos"), "reforma", "Reforma"),
+        // Out of value order on purpose: a sort by count alone (stable) would keep Elétrica in the top 3.
+        d(2_000, at("Santos"), "eletrica", "Elétrica"),
+        d(5_000, at("Santos")),
+        d(8_000, at("Santos"), "telhado", "Telhado"),
+        d(10_000, at("Santos"), "pintura", "Pintura"),
+        d(25_000, at("Campinas")),
+        d(15_000, at("Campinas"), "pintura", "Pintura"),
+        // 10.000,10 three times is 30000.300000000003 in floating point: the cents make it 30000.3.
+        d(10_000.1, at("Cidade 3", "MG")),
+        d(10_000.1, at("Cidade 3", "MG")),
+        d(10_000.1, at("Cidade 3", "MG")),
+        d(20_000, at("Cidade 4", "MG")),
+        d(10_000, at("Cidade 5", "MG")),
+        d(2_000, at("Cidade 6", "MG")),
+        d(2_000, at("Cidade 6", "MG")),
+        d(2_000, at("Cidade 6", "MG")),
+        d(1_000, at("Cidade 7", "MG")),
+        // No city: larger than any city, and still apart.
+        d(200_000.2, {}),
+        d(100_000.1, null),
+      ]);
+      const row = (x: { label: string; value: number; count: number }) => `${x.label}:${x.value}:${x.count}`;
+      assert.deepEqual(r.regions.map(row), [
+        "Santos/SP:105000:6",
+        "Campinas/SP:40000:2",
+        "Cidade 3/MG:30000.3:3",
+        "Cidade 4/MG:20000:1",
+        "Cidade 5/MG:10000:1",
+        "Cidade 6/MG:6000:3",
+      ]);
+      const services = (i: number) => r.regions[i].services.map((s) => `${s.name}:${s.value}:${s.count}`);
+      // Santos: the 4th ("Sem serviço", 5.000) and the 5th (Elétrica) are left out.
+      assert.deepEqual(services(0), ["Reforma:80000:2", "Pintura:10000:1", "Telhado:8000:1"]);
+      // "Sem serviço" ranks by value like any service.
+      assert.deepEqual(services(1), ["null:25000:1", "Pintura:15000:1"]);
+      assert.deepEqual(services(2), ["null:30000.3:3"]);
+      assert.deepEqual(services(5), ["null:6000:3"]);
+      assert.deepEqual(r.noCity, { value: 300_000.3, count: 2 });
+
+      // Ties (the same value): more deals first, then the key. Inserted out of order, so a missing rule shows.
+      const tiedCities = rankWonByRegion([
+        d(1_000, at("Beta")),
+        d(1_000, at("Alfa")),
+        d(500, at("Gama")),
+        d(500, at("Gama")),
+        d(1_000, at("Delta")),
+      ]).regions.map(row);
+      assert.deepEqual(tiedCities, ["Gama/SP:1000:2", "Alfa/SP:1000:1", "Beta/SP:1000:1", "Delta/SP:1000:1"]);
+      const tiedServices = rankWonByRegion([
+        d(800, at("Santos"), "b", "B"),
+        d(800, at("Santos"), "a", "A"),
+        d(400, at("Santos"), "c", "C"),
+        d(400, at("Santos"), "c", "C"),
+      ]).regions[0].services.map((s) => s.name);
+      assert.deepEqual(tiedServices, ["C", "A", "B"]);
     },
   },
   {

@@ -3,7 +3,7 @@ import { tenantDb } from "@/lib/tenant-db";
 import { listTeamMembers } from "@/lib/queries/team-chat";
 import { instantFilter, type PeriodRange } from "@/lib/dashboard-range";
 import { closedDate, closedIn, closedInPeriod } from "@/lib/crm/closed-in";
-import { companyCity } from "@/lib/crm/company-city";
+import { betterCityLabel, companyCity } from "@/lib/crm/company-city";
 import { brasiliaMonth, monthStartInstant, shiftMonth } from "@/lib/obras/dates";
 
 /**
@@ -157,12 +157,6 @@ export async function getTopProducts(
     .slice(0, limit);
 }
 
-/** True when the text starts with a lowercase letter (accents included). */
-function startsLower(text: string): boolean {
-  const first = text.charAt(0);
-  return first !== first.toUpperCase() && first === first.toLowerCase();
-}
-
 export type TopLocationRow = {
   key: string;
   /** "City/UF", or null for opportunities whose company has no city. */
@@ -198,7 +192,7 @@ export async function getTopLocations(
     const label = c?.label ?? null;
     const row = acc.get(key) ?? { key: key || "none", label, count: 0, value: 0 };
     // The same city typed in different cases is one row; show a spelling that starts with a capital.
-    if (label && row.label && startsLower(row.label) && !startsLower(label)) row.label = label;
+    if (label && row.label) row.label = betterCityLabel(row.label, label);
     row.count += 1;
     row.value += Number(o.value);
     acc.set(key, row);
