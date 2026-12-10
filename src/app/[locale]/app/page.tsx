@@ -41,6 +41,18 @@ import { closedListHref } from "@/lib/crm/closed-list";
 
 export const dynamic = "force-dynamic";
 
+// A top KPI card is a size container, so its value sizes by the card's own width (cqi), and a long value can't
+// widen its grid track. The value: 24 px when it fits, down to 18 px; past that it wraps (formatBRL's space is
+// non-breaking, so without overflow-wrap it would leave the card). Never clipped, never an ellipsis.
+const KPI_CARD_CLASS = "@container hover-lift glass rounded-xl border border-border p-5 shadow-sm";
+const KPI_VALUE_CLASS =
+  "mt-2 text-[length:clamp(1.125rem,9.5cqi,1.5rem)] leading-snug font-bold tabular-nums [overflow-wrap:anywhere]";
+// A sales-report mini card: the same recipe in a narrower card (3 per row): 18 px when it fits, down to 14 px; past
+// that it wraps. 12cqi is about the largest factor that keeps "R$ 1.234.567,89" (~8 × the font) on one line.
+const REPORT_CARD_CLASS = "@container rounded-lg border border-border bg-card p-3";
+const REPORT_VALUE_CLASS =
+  "mt-1 text-[length:clamp(0.875rem,12cqi,1.125rem)] leading-snug font-bold tabular-nums [overflow-wrap:anywhere]";
+
 export default async function DashboardPage({
   params,
   searchParams,
@@ -214,7 +226,8 @@ export default async function DashboardPage({
         ) : null}
       </div>
 
-      <section className="stagger-children grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 2 columns up to xl: 4 columns of a 1024 px screen leave ~120 px for a value of up to 17 characters. */}
+      <section className="stagger-children grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map((k) => {
           const body = (
             <>
@@ -223,7 +236,7 @@ export default async function DashboardPage({
                 <span className="text-sm">{k.label}</span>
                 {k.href ? <ArrowRight className="ml-auto size-4" aria-hidden /> : null}
               </div>
-              <p className="mt-2 text-2xl font-bold">{k.value}</p>
+              <p className={KPI_VALUE_CLASS}>{k.value}</p>
               {k.hint ? <p className="mt-1 text-xs text-muted-foreground">{k.hint}</p> : null}
               {k.note ? (
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -240,7 +253,7 @@ export default async function DashboardPage({
               ) : null}
             </>
           );
-          const cls = "hover-lift glass rounded-xl border border-border p-5 shadow-sm";
+          const cls = KPI_CARD_CLASS;
           // The won card opens the list of those deals (closed page), same period and funnel (spec §3).
           return k.href ? (
             <Link key={k.label} href={k.href} className={cn(cls, "block hover:border-brand/40")}>
@@ -369,19 +382,30 @@ export default async function DashboardPage({
       <section className="glass rounded-xl border border-border p-5 shadow-sm">
         <h2 className="text-sm font-semibold">{tr("title")}</h2>
         <p className="mb-4 mt-0.5 text-xs text-muted-foreground">{t("wonBase")}</p>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="grid grid-cols-3 gap-3">
-            {[
-              { label: tr("winRate"), value: pct(report.winRate), hint: tr("wonLost", { won: report.won, lost: report.lost }) },
-              { label: tr("avgTicket"), value: formatBRL(report.avgTicket) },
-              { label: tr("avgCycle"), value: report.avgCycleDays === null ? "—" : tr("days", { n: report.avgCycleDays }) },
-            ].map((k) => (
-              <div key={k.label} className="rounded-lg border border-border bg-card p-3">
-                <p className="text-xs text-muted-foreground">{k.label}</p>
-                <p className="mt-1 text-lg font-bold">{k.value}</p>
-                {k.hint ? <p className="mt-0.5 text-[11px] text-muted-foreground">{k.hint}</p> : null}
-              </div>
-            ))}
+        {/* Side by side only from xl: below it, a half fits 3 mini cards at 14 px but not 7 digits (~1218-1263 px). */}
+        <div className="grid gap-4 xl:grid-cols-2">
+          <div className="@container">
+            {/* 3 per row only when the block has room (26rem): at 768 px they stack. */}
+            <div className="grid grid-cols-1 gap-3 @min-[26rem]:grid-cols-3">
+              {[
+                {
+                  label: tr("winRate"),
+                  value: pct(report.winRate),
+                  hint: tr("wonLost", { won: report.won, lost: report.lost }),
+                },
+                { label: tr("avgTicket"), value: formatBRL(report.avgTicket) },
+                {
+                  label: tr("avgCycle"),
+                  value: report.avgCycleDays === null ? "—" : tr("days", { n: report.avgCycleDays }),
+                },
+              ].map((k) => (
+                <div key={k.label} className={REPORT_CARD_CLASS}>
+                  <p className="text-xs text-muted-foreground">{k.label}</p>
+                  <p className={REPORT_VALUE_CLASS}>{k.value}</p>
+                  {k.hint ? <p className="mt-0.5 text-[11px] text-muted-foreground">{k.hint}</p> : null}
+                </div>
+              ))}
+            </div>
           </div>
           <div>
             <p className="mb-2 text-xs font-medium text-muted-foreground">{tr("lossReasonsTitle")}</p>
