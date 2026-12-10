@@ -104,6 +104,13 @@ export const TENANT_MODELS = new Set<string>([
   "EmailSenderAccount",
   "WhatsappGroupAddRun",
   "WhatsappGroupAddItem",
+  // Orçamentos 7b: the SINAPI tables (spec 2026-12-08 §6).
+  "SinapiImport",
+  "SinapiItem",
+  "SinapiRecipeLine",
+  "SinapiTable",
+  "SinapiPrice",
+  "BudgetSettings",
 ]);
 
 /**

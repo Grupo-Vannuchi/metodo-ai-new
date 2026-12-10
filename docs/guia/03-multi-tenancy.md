@@ -20,7 +20,7 @@ organização ativa e devolve o mesmo client Prisma cru de
 `$allOperations`: toda chamada, em qualquer model, passa por essa função antes de chegar no
 banco.
 
-A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **96 hoje**
+A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **105 hoje**
 (é a contagem das entradas do array; cresce conforme o schema cresce). A lista mora em
 [src/lib/tenant-models.ts](../../src/lib/tenant-models.ts), sem `server-only`, para o `check:isolation`
 poder ler. Para qualquer model fora dessa lista, o extends devolve a query sem tocar nela:
@@ -349,6 +349,15 @@ Postgres faz o que se espera dele.
   é pura ([src/lib/obras/cost.ts](../../src/lib/obras/cost.ts)) e manda para "Sem atividade" o valor cujo
   `activityId` não é de um item sem filhos do cronograma desta obra: o id de outra obra, de outra empresa ou de um
   grupo nunca soma numa linha.
+- As Tabelas SINAPI do módulo Orçamentos (7b; [spec](../superpowers/specs/2026-12-08-orcamentos-design.md) §2 e §6):
+  `SinapiImport`, `SinapiItem`, `SinapiRecipeLine`, `SinapiTable`, `SinapiPrice` e `BudgetSettings`, todas com
+  `organizationId` e em `TENANT_MODELS`. Entre elas vai só o id, sem FK: as linhas em massa (o cadastro e a receita do
+  mês) são gravadas em lotes e limpas pelo `importId`. A exceção é o preço → tabela (`Cascade`: apagar a tabela leva os
+  preços dela). O preço tem o próprio `organizationId` e é sempre lido pelo `tenantDb`, nunca só pelo `tableId`. A
+  tabela só aparece com `ready`, que liga junto com o READY da importação; a lista é `listSinapiTables`
+  ([src/lib/queries/sinapi.ts](../../src/lib/queries/sinapi.ts)). As travas da importação e da exclusão (empresa +
+  mês) e a da fatia (global, só para limitar a memória) chegam com o envio, no 7b-2. Prova: caso 28 do
+  `check:isolation`.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

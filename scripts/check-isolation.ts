@@ -725,6 +725,89 @@ async function main() {
     });
     assert(wrongRequestItems.count === 0, "editing org A's purchase request lines with org B filter affects 0 rows");
 
+    // 28) The SINAPI tables (Orçamentos 7b) are tenant-scoped: the same month, state and regime may exist in two
+    // companies, and a price is filtered by its own organizationId, not only through its table.
+    const sinapiMonth = new Date("2026-10-01T00:00:00Z");
+    const sinapiImportA = await prisma.sinapiImport.create({
+      data: { organizationId: orgA.id, month: sinapiMonth, ufs: ["SP"], regimes: ["ONERADO"], status: "READY" },
+    });
+    const sinapiImportB = await prisma.sinapiImport.create({
+      data: { organizationId: orgB.id, month: sinapiMonth, ufs: ["SP"], regimes: ["ONERADO"], status: "READY" },
+    });
+    const sinapiTableA = await prisma.sinapiTable.create({
+      data: {
+        organizationId: orgA.id,
+        month: sinapiMonth,
+        uf: "SP",
+        regime: "ONERADO",
+        importId: sinapiImportA.id,
+        ready: true,
+      },
+    });
+    await prisma.sinapiTable.create({
+      data: {
+        organizationId: orgB.id,
+        month: sinapiMonth,
+        uf: "SP",
+        regime: "ONERADO",
+        importId: sinapiImportB.id,
+        ready: true,
+      },
+    });
+    await prisma.sinapiPrice.create({
+      data: { organizationId: orgA.id, tableId: sinapiTableA.id, kind: "INPUT", code: "00001", value: "10.00" },
+    });
+    await prisma.sinapiItem.create({
+      data: {
+        organizationId: orgA.id,
+        month: sinapiMonth,
+        kind: "INPUT",
+        code: "00001",
+        description: "ISO",
+        unit: "UN",
+        importId: sinapiImportA.id,
+      },
+    });
+    await prisma.sinapiRecipeLine.create({
+      data: {
+        organizationId: orgA.id,
+        month: sinapiMonth,
+        compositionCode: "90000",
+        position: 1,
+        kind: "INPUT",
+        itemCode: "00001",
+        coefficient: "1.2345678",
+        importId: sinapiImportA.id,
+      },
+    });
+    await prisma.budgetSettings.create({
+      data: { organizationId: orgA.id, lastUfs: ["SP"], lastRegimes: ["ONERADO"] },
+    });
+    const sinapiTablesB = await prisma.sinapiTable.findMany({ where: { organizationId: orgB.id } });
+    assert(
+      sinapiTablesB.length === 1 && sinapiTablesB[0].importId === sinapiImportB.id,
+      "SINAPI table list scoped to org B excludes org A's (same month, state and regime)",
+    );
+    const sinapiPricesWithB = await prisma.sinapiPrice.findMany({
+      where: { organizationId: orgB.id, tableId: sinapiTableA.id },
+    });
+    assert(sinapiPricesWithB.length === 0, "org A's SINAPI prices read with org B filter return nothing");
+    const [sinapiItemsB, sinapiRecipeB, sinapiImportsB, budgetSettingsB] = await Promise.all([
+      prisma.sinapiItem.count({ where: { organizationId: orgB.id, month: sinapiMonth } }),
+      prisma.sinapiRecipeLine.count({ where: { organizationId: orgB.id, month: sinapiMonth } }),
+      prisma.sinapiImport.count({ where: { organizationId: orgB.id } }),
+      prisma.budgetSettings.count({ where: { organizationId: orgB.id } }),
+    ]);
+    assert(
+      sinapiItemsB === 0 && sinapiRecipeB === 0 && sinapiImportsB === 1 && budgetSettingsB === 0,
+      "SINAPI catalog, recipes, imports and settings scoped to org B exclude org A's",
+    );
+    const wrongSinapiUpdate = await prisma.sinapiTable.updateMany({
+      where: { id: sinapiTableA.id, organizationId: orgB.id },
+      data: { ready: false },
+    });
+    assert(wrongSinapiUpdate.count === 0, "updating org A's SINAPI table with org B filter affects 0 rows");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -732,6 +815,13 @@ async function main() {
     await prisma.statusTransition.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
+    // SINAPI (case 28): the prices first (they would go with their table, onDelete: Cascade); the rest has no FK.
+    await prisma.sinapiPrice.deleteMany({ where: { organizationId: { in: created.orgs } } });
+    await prisma.sinapiTable.deleteMany({ where: { organizationId: { in: created.orgs } } });
+    await prisma.sinapiRecipeLine.deleteMany({ where: { organizationId: { in: created.orgs } } });
+    await prisma.sinapiItem.deleteMany({ where: { organizationId: { in: created.orgs } } });
+    await prisma.sinapiImport.deleteMany({ where: { organizationId: { in: created.orgs } } });
+    await prisma.budgetSettings.deleteMany({ where: { organizationId: { in: created.orgs } } });
     // Photos first: obra_files.rdoId → rdos is RESTRICT.
     await prisma.obraFile.deleteMany({
       where: { organizationId: { in: created.orgs } },

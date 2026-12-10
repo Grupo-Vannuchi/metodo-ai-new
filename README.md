@@ -699,6 +699,29 @@ tabela ou coluna nova direto no Supabase.
 - **Sem ela, quebra:** o código novo lê e grava as duas colunas, e a compra e o lançamento dariam erro. A migration
   vai antes do merge.
 
+**Antes do merge da branch `feature/orcamentos-7b` (módulo Orçamentos, PR 7b-1: as Tabelas SINAPI):**
+- Passo 0, num editor vazio do SQL Editor (confere o projeto e que nada disto existe ainda):
+
+      SELECT
+        (SELECT string_agg(table_name, ', ' ORDER BY table_name) FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name IN ('proposals', 'opportunities', 'obras')) AS devem_existir,
+        (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN
+          ('sinapi_imports', 'sinapi_items', 'sinapi_recipe_lines', 'sinapi_tables', 'sinapi_prices',
+           'budget_settings')) AS tabelas_novas,
+        (SELECT count(*) FROM pg_type WHERE typname IN ('SinapiRegime', 'SinapiImportStatus', 'SinapiItemKind'))
+          AS enums_novos;
+
+  Tem de dar `obras, opportunities, proposals | 0 | 0`. Outra coisa: parar.
+- Aplicar `prisma/migrations/20261210181439_orcamentos_sinapi/migration.sql` num editor vazio: `BEGIN;`, o arquivo
+  inteiro e `COMMIT;` (guia 07). Ela só **cria**: os enums `SinapiRegime`, `SinapiImportStatus` e `SinapiItemKind`, as
+  tabelas `sinapi_imports`, `sinapi_items`, `sinapi_recipe_lines`, `sinapi_tables`, `sinapi_prices` e
+  `budget_settings`, 10 índices e a FK do preço para a tabela. Não mexe em tabela existente nem apaga nada.
+- Conferir num editor separado (a mesma consulta do passo 0): `obras, opportunities, proposals | 6 | 3`. Depois, o
+  label `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- **Sem ela, quebra:** a tela "Tabelas SINAPI" lê `sinapi_tables`, e daria erro nas empresas da prévia que instalarem
+  o módulo. A migration vai antes do merge.
+
 ### E-mail: caixa de entrada por IMAP
 
 Opcional, dentro da conta SMTP (spec `docs/superpowers/specs/2026-10-23-email-caixa-imap-design.md`). Mostra a aba "Caixa de entrada" no canal SMTP (`/app/email?canal=smtp&aba=caixa`), com leitura, resposta e anexos. **Não há migração, variável de ambiente nem piloto:** as configurações do IMAP (servidor, porta e segurança) ficam dentro das credenciais criptografadas que a conta SMTP já guarda, e uma conta antiga, sem elas, abre normalmente e só não tem caixa. A caixa reaproveita a tela `emailInbox` (opt-in) e o módulo `marketing`, a mesma da caixa Microsoft: dono e admins veem; membro só vê se o modelo de acesso dele marcar `email` e `emailInbox`.
