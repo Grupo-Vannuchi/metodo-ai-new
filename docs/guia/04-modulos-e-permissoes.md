@@ -299,7 +299,12 @@ mudança responde `closed`. O valor orçado segue a regra do valor do contrato (
 decide é a página: sem a permissão, `listObraSchedule(..., { withBudget: false })` monta a árvore com o valor (os
 pesos usam ele) e tira o valor de toda linha, a soma dos grupos inclusive, **antes** de devolver, então nenhum valor
 chega ao navegador. Um subitem numa atividade, ou mover para dentro dela, faz a atividade virar grupo e perder datas e
-valor: só com a bandeira `convertParent` igual a `true` (`needs_confirm` sem ela, nada muda), e a tela pergunta antes.
+valor (num item sem datas com valor, ele perde o valor, com a mesma confirmação: `clearsAsParent`): só com a bandeira
+`convertParent` igual a `true` (`needs_confirm` sem ela, nada muda), e a tela pergunta antes. Item sem datas pode ter
+valor orçado (Orçamentos §5.1): soma no grupo e no previsto da aba Custos, e fica fora do %, dos pesos e da curva S. A
+"Nova atividade" sem datas nasce como item sem datas e pode ter valor. Na planilha, a folha sem as duas datas vira item
+sem datas, com um único aviso `undatedLeaf` para todas (com a contagem); com uma só data, é erro. Compra, lançamento e RDO
+continuam só em atividade com datas.
 Trocar um cronograma que já existe pela planilha pede `replace` igual a `true` do mesmo jeito. Até 500 itens por obra
 (`limit`) e 4 níveis. O % de cada atividade e a situação (Concluída, Atrasada, No prazo) são calculados na leitura,
 só de RDO **aprovado** (o de dia mais recente; um enviado mais novo aparece como "aguardando aprovação"), por
@@ -315,7 +320,8 @@ desenho em [src/components/obras/obra-curves.tsx](../../src/components/obras/obr
 tabela"). A curva física (previsto × realizado, em %) aparece para quem tem a tela `obras`, com os mesmos pesos do %
 do grupo e só com RDO **aprovado**. A financeira (planejado × medido, em R$; o medido é o valor de cada atividade vezes
 o % aprovado, nunca o peso) segue a regra do valor orçado (OWNER/ADMIN ou tela `finance`) e só aparece quando alguma
-atividade tem valor. A linha do **pago** (despesas quitadas da obra) pede a tela `finance`, que exige o Financeiro
+atividade tem valor. O valor dos itens sem datas fica fora dela, com o aviso "R$ X em itens sem datas" (`undatedValue`,
+zerado pelo `withoutValues`; sem a curva financeira, o aviso vai para a física). A linha do **pago** (despesas quitadas da obra) pede a tela `finance`, que exige o Financeiro
 instalado: a página passa `withPaid: canFinance`, e sem ela as despesas nem são lidas. Sem a permissão do valor,
 `withoutValues` tira todo R$ da curva na consulta, antes de devolver. O dia de cada pagamento é o `settledAt` (ou o
 vencimento, em dado antigo) por `paymentDay`: meia-noite UTC exata é a data que o formulário gravou; qualquer outro

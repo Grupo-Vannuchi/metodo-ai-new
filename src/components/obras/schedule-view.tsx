@@ -178,7 +178,8 @@ export function ScheduleView({
     if (target.converts) {
       const parent = rows.find((r) => r.id === target.parentId);
       const ok = await confirm({
-        description: t("confirmConvert", { code: parent?.code ?? "" }),
+        // An activity loses dates and value; an undated item with a value, the value (clearsAsParent).
+        description: t(parent?.kind === "activity" ? "confirmConvert" : "confirmConvertValue", { code: parent?.code ?? "" }),
         confirmLabel: t("confirmConvertAction"),
         variant: "danger",
       });
@@ -265,6 +266,9 @@ export function ScheduleView({
                         {formatDay(row.start)} – {formatDay(row.end)} · {t("days", { n: row.days ?? 0 })}
                         {showBudget && row.budget != null ? ` · ${formatBRL(row.budget)}` : ""}
                       </p>
+                    ) : showBudget && row.budget != null ? (
+                      // Orçamentos §5.1: an undated item with a value, or a group whose items are all undated.
+                      <p className="text-xs tabular-nums text-muted-foreground">{formatBRL(row.budget)}</p>
                     ) : null}
                     {row.pending ? (
                       <p className="text-xs text-amber-600">

@@ -278,6 +278,12 @@ export function ObraCurves({ curve, closed }: { curve: SCurveResult; closed: boo
       ]
     : [];
   const top = niceMax(Math.max(0, ...financial.flatMap((l) => l.values.filter((v): v is number => v !== null))));
+  // Orçamentos §5.1: the value of undated items stays out of both curves; in the financial section when there is one,
+  // otherwise under the physical "Previsto hoje". 0 without permission (withoutValues).
+  const undated =
+    curve.undatedValue > 0 ? (
+      <p className="text-xs text-muted-foreground">{t("undatedValue", { value: formatBRL(curve.undatedValue) })}</p>
+    ) : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -288,6 +294,7 @@ export function ObraCurves({ curve, closed }: { curve: SCurveResult; closed: boo
           </h2>
           <p className="text-xs text-muted-foreground">{t("now", curve.now)}</p>
         </div>
+        {curve.financial ? null : undated}
         <Legend lines={physical} />
         <LineChart
           points={curve.points}
@@ -310,6 +317,7 @@ export function ObraCurves({ curve, closed }: { curve: SCurveResult; closed: boo
           {curve.withoutBudget > 0 ? (
             <p className="text-xs text-muted-foreground">{t("withoutBudget", { n: curve.withoutBudget })}</p>
           ) : null}
+          {undated}
           <Legend lines={financial} />
           <LineChart
             points={curve.points}

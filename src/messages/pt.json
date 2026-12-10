@@ -5037,8 +5037,9 @@
       "cancel": "Cancelar",
       "days": "{n, plural, one {# dia} other {# dias}}",
       "groupHint": "As datas e o valor de um grupo vêm dos subitens.",
-      "undatedHint": "Sem datas, o item fica fora das contas do cronograma até receber início e fim, ou um subitem.",
+      "undatedHint": "Sem datas, o item fica fora do avanço e da curva S até receber início e fim. O valor orçado já entra no previsto da aba Custos.",
       "confirmConvert": "{code} vai virar grupo: as datas e o valor dela serão apagados. Continuar?",
+      "confirmConvertValue": "{code} vai virar grupo: o valor dele será apagado. Continuar?",
       "confirmConvertAction": "Virar grupo",
       "confirmDelete": "Apagar {code} {name}?",
       "situation": {
@@ -5122,6 +5123,7 @@
       "measured": "Medido",
       "paid": "Pago",
       "withoutBudget": "{n, plural, one {# atividade sem valor orçado conta zero nesta curva.} other {# atividades sem valor orçado contam zero nesta curva.}}",
+      "undatedValue": "{value} em itens sem datas, ainda fora desta curva.",
       "tooLong": "O cronograma passa de 20 anos, e a curva não é desenhada. Confira as datas das atividades.",
       "table": "Ver em tabela",
       "week": "Semana",
