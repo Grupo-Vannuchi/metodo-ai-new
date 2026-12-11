@@ -36,3 +36,16 @@ export function assertLocalDatabase(
     );
   }
 }
+
+/**
+ * The same guard for the private files: a check that stores a file through putPrivate (src/lib/storage/blob.ts)
+ * would send it to Supabase Storage or Vercel Blob when they are configured. Only the local disk
+ * (`.media-private/`) is accepted. Reads only whether the variables exist, never their values.
+ */
+export function assertLocalStorage(script: string): void {
+  for (const name of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "BLOB_READ_WRITE_TOKEN"]) {
+    if (process.env[name]) {
+      throw new Error(`${script} stores test files: it only runs with the local disk storage (${name} is set).`);
+    }
+  }
+}

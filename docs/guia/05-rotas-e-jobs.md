@@ -188,6 +188,18 @@ da ocorrência (uma exclusão no meio responde 404). As duas rotas leem o upload
 [src/lib/obras/photo-upload.ts](../../src/lib/obras/photo-upload.ts) (tamanho declarado e real, tipo pelos bytes igual
 ao declarado, data do aparelho, chave do arquivo e contagem do mês).
 
+O arquivo do SINAPI tem rota própria, `POST /api/sinapi/imports`
+([src/app/api/sinapi/imports/route.ts](../../src/app/api/sinapi/imports/route.ts)), que só cria a importação; a
+leitura anda em fatias, uma por chamada da action `runSinapiSlice`
+([src/app/actions/sinapi.ts](../../src/app/actions/sinapi.ts)). A rota confere a tela `sinapi` com o módulo e o papel
+OWNER/ADMIN (403 `forbidden`); expira a importação parada há 2 h e recusa com 409 `in_progress` se ainda houver uma
+em andamento na empresa, **antes** de ler o corpo; depois, `declaredTooLarge` e `file.size` com 30 MB; os estados e
+os regimes marcados (400 `invalid`); o tipo declarado (o do xlsx, ou vazio ou `application/octet-stream` com o nome
+terminando em `.xlsx`; 400 `type`); e o próprio zip, pelo diretório central (`streamOrderParts`, 400 `not_xlsx`),
+tudo antes do `putPrivate`. A importação é criada sob a trava `sinapi_upload:<empresa>`; se outra entrou no meio, ou
+se a linha falhar, o arquivo guardado é apagado. A fatia lê o arquivo com `readPrivateBytes` e o apaga no fim, com
+sucesso ou erro.
+
 **Rota que devolve uma página HTML inteira** (hoje, o documento da proposta, o holerite, o PDF do RDO e o PDF do
 período): ela roda na origem do app, com a sessão de quem abre. Antes de tudo, confira a tela de quem abre, como a
 página que leva até ela: o documento da proposta tem valores e dados do cliente, e pede

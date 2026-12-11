@@ -11,12 +11,12 @@ npm run typecheck && npm run lint && npm run build && npm run check:isolation &&
 
 São as mesmas cinco checagens que o CI roda em todo push/PR para `dev` e `main`, mas **em outra
 ordem** e com passos a mais no meio — ver [.github/workflows/ci.yml](../../.github/workflows/ci.yml):
-`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `check:obras` → `check:painel` → `check:obras-geo` →
-`check:ratelimit` → `prisma migrate deploy` → `build` → `check:isolation`. O `check:devguard` (a trava de
-desenvolvimento do WhatsApp), o `check:page-guards` (a guarda de tela em cada página) e, desde o PR 3c de Obras
-(dezembro de 2026), o `check:obras`, o `check:obras-geo` e o `check:ratelimit`, e desde o PR 1 do Painel o
-`check:painel`, ver abaixo, rodam só no CI: não entram nas cinco do commit, mas um PR que os quebre não fica verde.
-Os quatro últimos entraram porque rodam sem banco, sem rede
+`typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `check:obras` → `check:painel` →
+`check:orcamentos` → `check:obras-geo` → `check:ratelimit` → `prisma migrate deploy` → `build` → `check:isolation`. O
+`check:devguard` (a trava de desenvolvimento do WhatsApp), o `check:page-guards` (a guarda de tela em cada página) e,
+desde o PR 3c de Obras (dezembro de 2026), o `check:obras`, o `check:obras-geo` e o `check:ratelimit`, desde o PR 1 do
+Painel o `check:painel` e desde o 7b-2 de Orçamentos o `check:orcamentos`, ver abaixo, rodam só no CI: não entram nas
+cinco do commit, mas um PR que os quebre não fica verde. Os cinco últimos entraram porque rodam sem banco, sem rede
 de fora e sem segredo (provado com o ambiente vazio e toda conexão que não fosse para 127.0.0.1 recusada). Rodar
 local antes de commitar não é redundância: é descobrir a falha em segundos, na sua máquina, em vez
 de minutos depois, na fila do CI.
@@ -648,6 +648,31 @@ sempre com o primeiro, sem o `cents` na cidade, nos serviços e no "Sem cidade",
 chave). Rode sempre que mexer em `dates.ts`, no período do Painel, no Valor dos formulários da oportunidade, na lista
 Fechadas ou nos serviços ganhos por região.
 
+`npm run check:orcamentos` testa sem banco a leitura do arquivo do SINAPI
+([scripts/check-orcamentos.ts](../../scripts/check-orcamentos.ts)), sobre um xlsx sintético no layout da Caixa, montado
+na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); todo número nele é inventado):
+- o parser de célula: o mês da linha 3, o código (número, texto e a fórmula de link da Caixa), os decimais, os textos,
+  a linha vazia e as colunas;
+- a ordem do zip (`streamOrderParts`): `workbook.xml`, `workbook.xml.rels` e `sharedStrings.xml` na frente, a guarda
+  antes do diretório central e nada copiado; e 15 arquivos recusados (não é zip, cortado, sem uma das três entradas,
+  nome repetido, criptografia, flag 3, zip64, outro disco, diretório de tamanho errado, entradas trocadas, nome local
+  diferente e tamanho comprimido errado);
+- a armadilha: o `tmp.file` do módulo `tmp` (o mesmo que o exceljs carrega) é trocado por um que lança erro. Sem a
+  reordenação, a leitura falha por ele; com ela, nenhum caso chega lá, nem parando no meio;
+- a validação da 1ª fatia, com 16 recusas que dizem a aba, a linha e a coluna;
+- a leitura inteira com os valores exatos; a retomada (parar depois de 1, 2, 3, 5 e 8 linhas, com lotes de 1, 2 e
+  1.000, dá as mesmas linhas de uma fatia só); a gravação lenta, que não pode perder aba; célula fora do formato, código
+  repetido, estados em outra ordem e aba de outro mês; o cursor e o erro de ida e volta pelo JSON.
+
+Roda no CI. Cada caso foi conferido com uma mutação que o quebra: sem a reordenação (falha pela armadilha), sem a guarda
+(a gravação lenta falha com `missing_sheet`), as colunas dos estados por posição fixa, sem os códigos gravados na
+própria fatia, o custo vazio aceito, o cursor sem a receita, a flag 3 aceita, sem a conferência do nome local, sem a
+ordem das abas, o mês da aba sem comparar ao do cursor e a coluna de estado conferida na aba de outro regime. **Depende
+de comportamento interno do exceljs 4.4.0 e do unzipper 0.10.14** (o comentário de `src/lib/sinapi/zip-order.ts`):
+numa troca de versão, é este check que avisa. Rode sempre que mexer em `src/lib/sinapi/` ou no xlsx sintético. Para
+testar na tela, `npx --no-install tsx --tsconfig scripts/tsconfig.server.json scripts/sinapi-fixture.ts <arquivo.xlsx>`
+grava o mesmo sintético fora do repositório (ele recusa um caminho dentro).
+
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
 ([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já
 01/12 em UTC), o "este mês" do resumo do Financeiro ainda é novembro, a janela do fluxo de caixa ainda termina em
@@ -659,6 +684,33 @@ caso do banco pega), o DRE, o quadro e as propostas de volta ao relógio do serv
 resumo sem o `TZ=UTC`, que passa numa máquina em Brasília. Cria a empresa `DATAS-BR-<carimbo>` e a apaga mesmo quando
 falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `datas-br-` (antes, os
 lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer num período do CRM ou num mês do Financeiro.
+
+`npm run check:orcamentos:db` testa no Postgres local a importação do SINAPI em fatias
+([scripts/check-orcamentos-db.ts](../../scripts/check-orcamentos-db.ts)), sobre o mesmo xlsx sintético do
+`check:orcamentos`:
+- a importação de dois estados nos dois regimes em muitas fatias, com o cadastro e a receita gravados comparados coluna
+  a coluna; a segunda importação do mês, que mantém o par que já existe e não regrava o cadastro; nada novo; o mês
+  republicado; o arquivo sumido;
+- as travas: uma importação por empresa, duas do mesmo mês, a fatia global ocupada ("aguarde") e a exclusão que espera
+  a fatia do mesmo mês;
+- a abandonada depois de 2 h (na conferência da tela e na própria fatia), a célula fora do formato e o código repetido
+  entre fatias, cada um apagando tudo da importação;
+- apagar tabela: o cadastro do mês fica enquanto sobrar tabela, e a tabela de uma importação em andamento nunca é
+  apagada;
+- a escrita em massa (`bulk-insert.ts`, guia 03): os decimais de borda (2,675 e um coeficiente de 17 dígitos) iguais
+  aos do `createMany`; a tabela de outra empresa com a mesma importação, UF e regime, que não recebe preço; e a tabela
+  sumida entre fatias, em que a fatia falha e volta atrás inteira;
+- a isolação: a empresa B não roda, não apaga nem vê a importação e as tabelas de A;
+- o estado do painel de envio e a última escolha (duas gravações ao mesmo tempo, uma linha só).
+
+Cada caso foi conferido com uma mutação que o quebra (a tabela do plano do 7b-2, Task 2). Cria as empresas
+`SINAPI-DB-A/B-<carimbo>` e as apaga, com os arquivos em `.media-private/sinapi/<empresa>/`, mesmo quando falha; se você
+matar o script no meio, apague à mão as organizações cujo `slug` começa com `sinapi-db-` (antes, as linhas `sinapi_*` e
+`budget_settings` delas) e essas pastas. Além do `assertLocalDatabase` e do `assertLocalRedis`, chama
+`assertLocalStorage` (mesmo arquivo), que recusa rodar com o armazenamento de arquivos de fora configurado. Roda só na
+sua máquina, não no CI. Rode sempre que mexer em `src/lib/sinapi/` ou em `src/lib/queries/sinapi.ts`.
+A medição da fatia com o arquivo real é outro script, `npm run measure:sinapi -- <caminho do .xlsx>`: só números, no
+Postgres local, numa empresa temporária apagada no fim; o arquivo fica fora do repositório.
 
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
@@ -914,7 +966,7 @@ checagens localmente antes, em vez de descobrir no PR.
 GitHub — push direto é rejeitado, e a única forma de levar código até lá é por Pull Request.
 Conferido na configuração real do repositório: a proteção exige que o check `validate` do CI
 ([.github/workflows/ci.yml](../../.github/workflows/ci.yml) — as mesmas cinco checagens deste
-guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:painel`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
+guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:painel`, o `check:orcamentos`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
 merge, bloqueia force-push e deleção da branch, e vale até para admin (`enforce_admins`). Ela
 **não** exige aprovação humana configurada — o gate é o CI, não um revisor. Isso não dispensa pedir
 revisão quando fizer sentido; só significa que o GitHub não vai impedir o merge por falta dela.
@@ -932,7 +984,7 @@ O runbook completo — o que o pipeline faz, o procedimento de migração e o hi
 ## Resumo
 
 - Os cinco comandos rodam no CI, na mesma composição mas em ordem diferente e com `check:devguard`,
-  `check:page-guards`, `check:obras`, `check:painel`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
+  `check:page-guards`, `check:obras`, `check:painel`, `check:orcamentos`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
   local antes só adianta o feedback.
 - `typecheck`/`build` pegam erro de tipo e de compilação de verdade; `.next/` velho engana o
   `typecheck` — reinicie o dev server se a linha apontada não existir no seu editor.

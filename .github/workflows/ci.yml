@@ -87,14 +87,18 @@ jobs:
       - name: Guarda de tela nas paginas
         run: npm run check:page-guards
 
-      # Sem banco, rede de fora nem segredo: as partes puras de Obras e do Painel; a geocodificacao contra uma BrasilAPI e um
-      # Nominatim falsos em 127.0.0.1; o limitador de tentativas contra um Redis falso em 127.0.0.1 (o que deixa passar
-      # na falha, do login, e o que fecha, do Nominatim). Cada script poe os proprios valores falsos.
+      # Sem banco, rede de fora nem segredo: as partes puras de Obras, do Painel e dos Orcamentos (a leitura do
+      # SINAPI, sobre um xlsx sintetico); a geocodificacao contra uma BrasilAPI e um Nominatim falsos em 127.0.0.1; o
+      # limitador de tentativas contra um Redis falso em 127.0.0.1 (o que deixa passar na falha, do login, e o que
+      # fecha, do Nominatim). Cada script poe os proprios valores falsos.
       - name: Obras (partes puras)
         run: npm run check:obras
 
       - name: Painel (partes puras)
         run: npm run check:painel
+
+      - name: Orcamentos (leitura do SINAPI)
+        run: npm run check:orcamentos
 
       - name: Geocodificacao da obra (servidores falsos locais)
         run: npm run check:obras-geo

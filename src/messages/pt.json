@@ -5158,13 +5158,77 @@
       "compositions": "Composições",
       "noCost": "Sem custo",
       "createdBy": "Enviada por",
-      "createdAt": "Em"
+      "createdAt": "Em",
+      "actions": "Ações"
     },
     "regime": {
       "ONERADO": "Onerado (sem desoneração)",
       "DESONERADO": "Desonerado (com desoneração)"
     },
-    "truncated": "Mostrando as {n} tabelas mais recentes."
+    "truncated": "Mostrando as {n} tabelas mais recentes.",
+    "upload": {
+      "title": "Enviar o arquivo do mês",
+      "hint": "A planilha de referência do SINAPI em .xlsx, como a Caixa publica, com até 30 MB. O mês vem do arquivo.",
+      "file": "Arquivo",
+      "ufs": "Estados",
+      "all": "Todos",
+      "none": "Nenhum",
+      "regimes": "Regimes",
+      "send": "Enviar e importar",
+      "sending": "Enviando o arquivo…",
+      "preparing": "Conferindo o arquivo…",
+      "reading": "Importando: passo {step} de {steps}, aba {sheet}, linha {row}",
+      "waiting": "Outra importação está usando o servidor. Tentando de novo em alguns segundos…",
+      "keepOpen": "Deixe esta página aberta até terminar.",
+      "ready": "Importação concluída.",
+      "skipped": "Já existiam neste mês e foram mantidos: {pairs}.",
+      "active": "Há uma importação em andamento, enviada em {date}.",
+      "continue": "Continuar",
+      "lastFailed": "A última importação, de {date}, falhou:",
+      "stalled": "A importação parou no meio. Clique em Continuar para seguir de onde parou.",
+      "pick": {
+        "file": "Escolha o arquivo.",
+        "uf": "Marque ao menos um estado.",
+        "regime": "Marque ao menos um regime."
+      },
+      "error": {
+        "forbidden": "Só o dono e os administradores enviam tabelas.",
+        "in_progress": "Já há uma importação em andamento nesta empresa.",
+        "size": "O arquivo passa de 30 MB.",
+        "invalid": "Envio incompleto. Escolha o arquivo e marque os estados e os regimes.",
+        "type": "Envie a planilha em .xlsx.",
+        "unknown": "Não deu para enviar. Tente de novo.",
+        "not_found": "A importação não foi encontrada."
+      },
+      "fail": {
+        "not_xlsx": "O arquivo não é a planilha .xlsx da Caixa.",
+        "sheet_order": "As abas não estão na ordem do arquivo da Caixa.",
+        "missing_sheet": "Falta a aba {sheet}.",
+        "bad_month": "A aba {sheet} não tem o mês de referência na linha 3.",
+        "month_mismatch": "A aba {sheet} é de outro mês.",
+        "bad_label": "A linha 4 da aba {sheet} não diz o regime esperado.",
+        "bad_header": "O cabeçalho da aba {sheet} não é o da Caixa (coluna {column}).",
+        "missing_uf": "A aba {sheet} não tem a coluna de {uf}.",
+        "bad_cell": "Célula fora do formato: aba {sheet}, linha {row}, coluna {column}.",
+        "item_before_head": "Aba {sheet}, linha {row}: item sem a composição acima dele.",
+        "duplicate_row": "Código repetido: aba {sheet}, linha {row}.",
+        "duplicate_rows": "Código repetido: aba {sheet}, entre as linhas {row} e {rowTo}.",
+        "file_missing": "O arquivo enviado não foi encontrado. Envie de novo.",
+        "month_in_progress": "Outra importação deste mês está em andamento.",
+        "nothing_new": "Todos os estados e regimes marcados já existem neste mês.",
+        "republished": "O arquivo deste mês mudou desde a primeira importação: a receita não bate com a gravada. Para usar o novo, apague as tabelas do mês e envie de novo.",
+        "abandoned": "A importação ficou mais de 2 horas parada e foi cancelada."
+      }
+    },
+    "delete": {
+      "label": "Apagar",
+      "confirm": "Apagar a tabela {table}? Se for a última do mês, o cadastro e a receita do mês saem junto.",
+      "error": {
+        "forbidden": "Só o dono e os administradores apagam tabelas.",
+        "not_found": "A tabela não foi encontrada ou ainda está sendo importada.",
+        "unknown": "Não deu para apagar. Tente de novo."
+      }
+    }
   },
   "emailUnsubscribe": {
     "title": "Descadastrar",
