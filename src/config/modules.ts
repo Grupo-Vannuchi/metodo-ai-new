@@ -32,7 +32,8 @@ export type ModuleId =
   | "ia"
   | "tasks"
   | "downloader"
-  | "obras";
+  | "obras"
+  | "orcamentos";
 
 export type ModuleCategory = "comercial" | "operacao" | "atendimento" | "ia" | "produtividade";
 
@@ -126,6 +127,20 @@ export const MODULES: ModuleDef[] = [
     integratesWith: ["supplies", "finance", "hr", "crm", "tasks"],
     unlocks: [],
     screens: ["obras"],
+    preview: true,
+  },
+  {
+    id: "orcamentos",
+    name: "Orçamentos",
+    tagline: "Orçamentos de obra com as composições e os preços da tabela SINAPI de cada estado, onerada ou desonerada.",
+    icon: "Calculator",
+    // The price is set when the preview ends (spec 2026-12-08 §1); 0 until then.
+    priceMonthly: 0,
+    category: "operacao",
+    dependsOn: [],
+    integratesWith: ["crm", "obras"],
+    unlocks: [],
+    screens: ["orcamentos", "sinapi"],
     preview: true,
   },
   {
@@ -354,6 +369,17 @@ export const MODULE_DETAILS: Record<ModuleId, ModuleDetail> = {
       { title: "Tarefas, financeiro e compras", desc: "Com esses módulos, cada item ligado à obra e os números dela na ficha." },
       { title: "Custo da obra", desc: "Com o Financeiro, o previsto do cronograma contra o comprometido (compras aprovadas e contas a pagar) e o gasto (contas pagas), por atividade, com o saldo de cada uma." },
       { title: "Da oportunidade à obra", desc: "Com o CRM, a oportunidade ganha vira obra com cliente, contato e valor preenchidos." },
+    ],
+  },
+  orcamentos: {
+    overview:
+      "Orçamentos de obra a partir da tabela SINAPI. Cada empresa sobe o arquivo mensal da Caixa e escolhe os estados e os regimes, onerado ou desonerado; o sistema guarda os preços dos insumos, o custo das composições e as receitas de cada mês.",
+    niche: "Construtoras e escritórios de engenharia que orçam obras com a tabela SINAPI.",
+    features: [
+      {
+        title: "Tabelas SINAPI",
+        desc: "Por mês, estado e regime, com o número de insumos e de composições e quantas estão sem custo.",
+      },
     ],
   },
   marketing: {

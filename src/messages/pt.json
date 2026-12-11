@@ -364,6 +364,8 @@
       "supplyRegistries": "Cadastros",
       "suppliers": "Fornecedores",
       "obras": "Obras",
+      "orcamentos": "Orçamentos",
+      "sinapi": "Tabelas SINAPI",
       "loja": "Loja",
       "connections": "Conexões",
       "settings": "Configurações",
@@ -375,6 +377,7 @@
         "hr": "Pessoas",
         "supplies": "Suprimentos",
         "obras": "Obras",
+        "orcamentos": "Orçamentos",
         "system": "Sistema"
       },
       "signOut": "Sair",
@@ -5136,6 +5139,32 @@
       "error": "Não foi possível carregar as atividades. Recarregue a página para tentar de novo.",
       "empty": "Esta obra não tem atividade com datas no cronograma."
     }
+  },
+  "orcamentos": {
+    "title": "Orçamentos",
+    "subtitle": "Orçamentos de obra com as composições e os preços da tabela SINAPI.",
+    "empty": "Nenhum orçamento ainda.",
+    "goSinapi": "Ver as tabelas SINAPI"
+  },
+  "sinapi": {
+    "title": "Tabelas SINAPI",
+    "subtitle": "Os preços e as composições do SINAPI, por mês, estado e regime.",
+    "empty": "Nenhuma tabela SINAPI ainda.",
+    "col": {
+      "uf": "Estado",
+      "month": "Mês",
+      "regime": "Regime",
+      "inputs": "Insumos",
+      "compositions": "Composições",
+      "noCost": "Sem custo",
+      "createdBy": "Enviada por",
+      "createdAt": "Em"
+    },
+    "regime": {
+      "ONERADO": "Onerado (sem desoneração)",
+      "DESONERADO": "Desonerado (com desoneração)"
+    },
+    "truncated": "Mostrando as {n} tabelas mais recentes."
   },
   "emailUnsubscribe": {
     "title": "Descadastrar",

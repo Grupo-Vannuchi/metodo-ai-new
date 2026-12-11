@@ -244,10 +244,15 @@ check("validation: dates, hours, UF, value and status", () => {
 });
 
 check("a preview module is offered only to the companies allowed; the others to everyone", () => {
-  assert.equal(MODULE_BY_ID.obras.preview, true);
-  assert.equal(isModuleOffered(MODULE_BY_ID.obras, false), false);
-  assert.equal(isModuleOffered(MODULE_BY_ID.obras, true), true);
-  for (const m of MODULES.filter((x) => x.id !== "obras")) assert.equal(isModuleOffered(m, false), true, m.id);
+  const preview = ["obras", "orcamentos"] as const;
+  for (const id of preview) {
+    assert.equal(MODULE_BY_ID[id].preview, true, id);
+    assert.equal(isModuleOffered(MODULE_BY_ID[id], false), false, id);
+    assert.equal(isModuleOffered(MODULE_BY_ID[id], true), true, id);
+  }
+  for (const m of MODULES.filter((x) => !(preview as readonly string[]).includes(x.id))) {
+    assert.equal(isModuleOffered(m, false), true, m.id);
+  }
 });
 
 check("no package carries a preview module; Completo = every finished module, at the same price", () => {

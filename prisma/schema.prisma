@@ -3381,3 +3381,144 @@ model StatusTransition {
   @@index([organizationId, entity, entityId, createdAt])
   @@map("status_transitions")
 }
+
+// ---------------------------------------------------------------------------
+// Orçamentos 7b (spec docs/superpowers/specs/2026-12-08-orcamentos-design.md §2 and §6): the SINAPI tables each
+// company uploads. All rows carry organizationId and are read through tenantDb (guide 03). Ids between these models
+// are plain ids without FK, except the price → table link (Cascade): the bulk rows are written in batches and
+// cleaned by importId.
+// ---------------------------------------------------------------------------
+
+enum SinapiRegime {
+  /// "Onerado (sem desoneração)": sheets ISD and CSD.
+  ONERADO
+  /// "Desonerado (com desoneração)": sheets ICD and CCD.
+  DESONERADO
+}
+
+enum SinapiImportStatus {
+  UPLOADED
+  READING
+  READY
+  FAILED
+}
+
+enum SinapiItemKind {
+  INPUT
+  COMPOSITION
+}
+
+/// One upload of the monthly file, processed in slices (7b-2). The file is deleted at the end, success or error.
+model SinapiImport {
+  id             String             @id @default(cuid())
+  organizationId String
+  /// First day of the reference month, UTC midnight. Read from row 3 of the file by the first slice (null before).
+  month          DateTime?          @db.Date
+  /// The states and regimes chosen on the screen.
+  ufs            String[]           @default([])
+  regimes        SinapiRegime[]     @default([])
+  status         SinapiImportStatus @default(UPLOADED)
+  /// `private:` reference of the uploaded file; null once deleted.
+  fileRef        String?
+  /// Where the next slice resumes. Shape owned by src/lib/sinapi (7b-2).
+  cursor         Json?
+  /// Why it failed: { code, sheet?, row? }, shown translated.
+  error          Json?
+  /// An import with no slice for 2 h becomes FAILED (abandoned), checked when the screen opens or an import starts.
+  lastSliceAt    DateTime           @default(now())
+  createdById    String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([organizationId, status])
+  @@index([organizationId, month])
+  @@map("sinapi_imports")
+}
+
+/// The month's catalog of a company: inputs and compositions. Written once per month, by the first import of it.
+model SinapiItem {
+  id             String         @id @default(cuid())
+  organizationId String
+  month          DateTime       @db.Date
+  kind           SinapiItemKind
+  code           String
+  description    String
+  unit           String
+  /// "Classificação" (inputs) or "Grupo" (compositions).
+  group          String?
+  /// The import that wrote it (cleanup on error).
+  importId       String
+
+  @@unique([organizationId, month, kind, code])
+  @@index([organizationId, importId])
+  @@map("sinapi_items")
+}
+
+/// The month's recipes (the "Analítico" sheet): each composition's lines, in file order.
+model SinapiRecipeLine {
+  id              String         @id @default(cuid())
+  organizationId  String
+  month           DateTime       @db.Date
+  compositionCode String
+  /// Order of the line inside its composition, from 1.
+  position        Int
+  kind            SinapiItemKind
+  itemCode        String
+  coefficient     Decimal        @db.Decimal(18, 7)
+  importId        String
+
+  @@unique([organizationId, month, compositionCode, position])
+  @@index([organizationId, importId])
+  @@map("sinapi_recipe_lines")
+}
+
+/// "A table" on the screen: month + state + regime. Invisible to budgets until `ready`.
+model SinapiTable {
+  id               String       @id @default(cuid())
+  organizationId   String
+  month            DateTime     @db.Date
+  uf               String
+  regime           SinapiRegime
+  importId         String
+  /// False while its import is running; set together with the import's READY.
+  ready            Boolean      @default(false)
+  inputCount       Int          @default(0)
+  compositionCount Int          @default(0)
+  /// Compositions with published cost 0 ("sem custo").
+  noCostCount      Int          @default(0)
+  createdById      String?
+  createdAt        DateTime     @default(now())
+
+  prices SinapiPrice[]
+
+  @@unique([organizationId, month, uf, regime])
+  @@index([organizationId, importId])
+  @@map("sinapi_tables")
+}
+
+/// A price of a table. Input: the price, null = no price in this state. Composition: the published cost, 0 = "sem custo".
+model SinapiPrice {
+  id             String         @id @default(cuid())
+  organizationId String
+  tableId        String
+  kind           SinapiItemKind
+  code           String
+  value          Decimal?       @db.Decimal(14, 2)
+
+  table SinapiTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@unique([tableId, kind, code])
+  @@map("sinapi_prices")
+}
+
+/// The company's settings of the Orçamentos module. 7b: the last choice on the SINAPI upload screen; 7c adds the
+/// default BDI and taxes.
+model BudgetSettings {
+  id             String         @id @default(cuid())
+  organizationId String         @unique
+  lastUfs        String[]       @default([])
+  lastRegimes    SinapiRegime[] @default([])
+  updatedAt      DateTime       @updatedAt
+
+  @@map("budget_settings")
+}

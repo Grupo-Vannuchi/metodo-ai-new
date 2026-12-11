@@ -79,12 +79,12 @@ Não existe um terceiro lugar gateando alguma coisa. É sempre um destes três a
   **Módulo em prévia.** `preview: true` tira o módulo do site, das boas-vindas, da Loja e dos pacotes (o
   "Completo" soma só os módulos prontos), e `installModule`/`applyPreset`/`completeOnboarding` recusam instalar,
   exceto nas empresas de `PREVIEW_MODULES_ORG_IDS` (leitor único: [src/lib/modules/preview.ts](../../src/lib/modules/preview.ts);
-  a pergunta pura é `isModuleOffered`). Hoje só Obras. Quando o módulo ficar pronto, tire a flag. Uma empresa que já
+  a pergunta pura é `isModuleOffered`). Hoje, Obras e Orçamentos. Quando o módulo ficar pronto, tire a flag. Uma empresa que já
   instalou continua usando se sair da lista: a trava é da vitrine e da instalação, não da tela.
 - **[src/config/screens.ts](../../src/config/screens.ts)** — as telas *gateáveis por template de
-  acesso*: `GATEABLE_SCREENS`, **18** hoje (`feed`, `crm`, `proposals`, `tasks`, `prospecting`,
+  acesso*: `GATEABLE_SCREENS`, **20** hoje (`feed`, `crm`, `proposals`, `tasks`, `prospecting`,
   `campaigns`, `email`, `emailInbox`, `inbox`, `inboxOficial`, `companies`, `contacts`, `connections`, `finance`,
-  `hr`, `supplies`, `obras`, `downloader`). `dashboard` e `settings` não estão nessa lista porque são `ALWAYS_ALLOWED` —
+  `hr`, `supplies`, `obras`, `orcamentos`, `sinapi`, `downloader`). `dashboard` e `settings` não estão nessa lista porque são `ALWAYS_ALLOWED` —
   nenhum template restringe o *acesso à tela*, todo membro autenticado chega lá. Isso não é o
   mesmo que "sem restrição nenhuma": o comentário-fonte em
   [src/config/screens.ts:5-7](../../src/config/screens.ts#L5-L7) registra que `settings` é
@@ -491,6 +491,13 @@ item sem filhos do cronograma da obra, o valor vai para "Sem atividade", e o tot
 de fora (etapa 5). O card "Compras em aberto" do Geral continua, com a outra pergunta (as abertas ainda não
 lançadas, pendentes inclusive). Clicar numa linha da aba abre as despesas (com link para o lançamento) e as compras
 não lançadas.
+
+**Orçamentos** (telas `orcamentos` e `sinapi`, módulo em prévia;
+[spec](../superpowers/specs/2026-12-08-orcamentos-design.md)). Funciona sozinho, sem CRM e sem Obras. Cada tela é uma
+pasta própria em `/app` (`/app/orcamentos` e `/app/sinapi`), e o layout e **cada página** chamam
+`guardArea(ctx, "<tela>", locale)`, as duas com o módulo `orcamentos`. "Tabelas SINAPI" lista, para quem tem a tela
+`sinapi`, as tabelas prontas da empresa (`ready`), por mês, estado e regime; uma tabela cuja importação não terminou
+não aparece. Subir e apagar tabela serão de OWNER/ADMIN (7b-2). A tela `orcamentos` mostra só o estado vazio até o 7c.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
