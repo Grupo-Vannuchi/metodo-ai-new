@@ -155,28 +155,51 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
   `tenantDb`. Um `id` de rodada de outra empresa dá `null`, não um erro. A tela de acompanhamento também
   pede ao serviço a previsão de término (`forecastGroupAddRun`, que lê a rodada por `tenantDb` e só do
   executor a conta do dia do número).
-- **SQL cru numa request de usuário:**
-  [duplicates.ts](../../src/lib/queries/duplicates.ts) é a exceção. Ele atende a janela "Mesclar
-  duplicados" (Empresas e Contatos) e o aviso "Já existe" do cadastro rápido da "Nova oportunidade".
-  - Ele compara CNPJ e telefone só pelos dígitos, o que o Prisma não sabe fazer. Por isso os ids saem de
-    `prisma.$queryRaw` com `"organizationId" = ${organizationId}` escrito à mão em cada consulta.
-  - Os registros são relidos por `tenantDb`, a segunda barreira.
-  - O `check:crm-matches` prova, contra o Postgres, que a busca do aviso não devolve registro de outra
-    empresa.
-  - Nesse SQL, a classe dos dígitos é `[^0-9]`, nunca `\D`. O `$queryRaw` recebe o template já
-    interpretado pelo JavaScript, e o `'\D'` chega ao Postgres como `'D'`, que não tira nada (conferido em
-    18/11/2026).
-  - Até 18/11/2026, quatro lugares usavam `'\D'` e só reconheciam telefones e CNPJs escritos
-    exatamente do mesmo jeito:
-    - as duas consultas da janela de mesclar (`findContactDuplicates` e `findCompanyDuplicates`);
-    - a busca de contato da mensagem de WhatsApp recebida (`resolveContactId`, em
-      [whatsapp/ingest.ts](../../src/lib/whatsapp/ingest.ts), usada pelo WhatsApp comum e pelo oficial).
-      Ela criava um contato repetido a cada conversa nova;
-    - a checagem de repetido da importação por planilha
-      ([import-csv.ts](../../src/app/actions/import-csv.ts)).
+- **SQL cru (`$queryRaw` e `$executeRaw`): a lista das exceções.** O `tenantDb` não intercepta SQL cru: cada
+  consulta abaixo leva `"organizationId" = ${...}` escrito à mão. Sempre template marcado, nunca
+  `$queryRawUnsafe`, `$executeRawUnsafe` ou `Prisma.raw` com dado. Fora desta lista, SQL cru só aparece nas travas de
+  transação (`pg_advisory_xact_lock(...)` e, na fatia do SINAPI, `pg_try_advisory_xact_lock(...)`), que não leem nem
+  gravam tabela. Quem criar uma exceção nova põe a linha aqui, com o porquê e o check que a prova. A lista em
+  11/12/2026:
+  - **Comparar só os dígitos de CNPJ e telefone**, o que o Prisma não sabe fazer:
+    - [duplicates.ts](../../src/lib/queries/duplicates.ts): a janela "Mesclar duplicados" (Empresas e Contatos) e o
+      aviso "Já existe" do cadastro rápido da "Nova oportunidade". Os registros são relidos por `tenantDb`, a segunda
+      barreira;
+    - `resolveContactId`, em [whatsapp/ingest.ts](../../src/lib/whatsapp/ingest.ts): o contato da mensagem de
+      WhatsApp recebida (webhook do WhatsApp comum e do oficial);
+    - o CNPJ repetido da importação por planilha ([import-csv.ts](../../src/app/actions/import-csv.ts)).
 
-    O `check:crm-matches` cobre os três primeiros contra o Postgres e falha se algum `regexp_replace` em
-    `src/` voltar a usar `'\D'`.
+    O `check:crm-matches` prova, contra o Postgres, que os dois primeiros não devolvem registro de outra empresa.
+    Nesse SQL, a classe dos dígitos é `[^0-9]`, nunca `\D`: o `$queryRaw` recebe o template já interpretado pelo
+    JavaScript, e o `'\D'` chega ao Postgres como `'D'`, que não tira nada (conferido em 18/11/2026). Até essa data,
+    os quatro lugares usavam `'\D'` e só reconheciam o que estava escrito exatamente do mesmo jeito (a busca do
+    WhatsApp criava um contato repetido a cada conversa nova). O `check:crm-matches` falha se algum
+    `regexp_replace` em `src/` voltar a usar `'\D'`.
+  - **Conferir se a pessoa é membro da empresa**, na automação (a ação `set_owner` e `isMember`, em
+    [automation/engine.ts](../../src/lib/automation/engine.ts)): lê `memberships` pela empresa e pelo usuário.
+  - **Numerar o quadro de tarefas num comando só** (`UPDATE ... FROM (SELECT row_number() ...)`, em vez de um
+    comando por cartão): `moveTaskOnBoard` e `deleteTaskBoardColumn`, em
+    [task-board.ts](../../src/app/actions/task-board.ts), e `ensureTaskBoard`, em
+    [tasks/board.ts](../../src/lib/tasks/board.ts). A empresa vai no `WHERE` do `UPDATE` e no da subconsulta. Nenhum
+    check contra o Postgres: o `check:tasks` cobre só as regras puras.
+  - **As linhas do arquivo do SINAPI** (Orçamentos), só em [bulk-insert.ts](../../src/lib/sinapi/bulk-insert.ts): o
+    cadastro, os preços e a receita vão por `INSERT ... SELECT FROM unnest(...)`, uma matriz por coluna, em vez de
+    `createMany`. O porquê: o Prisma 6.19.3 guarda as últimas 100 entradas do log de depuração mesmo com o log
+    desligado, cada uma com o plano inteiro da consulta, e o plano de um `createMany` leva todas as linhas. Com 1.000
+    linhas por comando, eram uns 150 MB presos (medido em 11/12/2026). As garantias:
+    - a empresa, a importação e o mês entram como parâmetros escalares do `SELECT`, nunca como coluna das matrizes:
+      nenhuma linha leva outra empresa;
+    - o preço acha a tabela por um `JOIN` em `sinapi_tables` pela empresa, pela importação, pela UF e pelo regime,
+      nunca por um id vindo do código;
+    - cada comando confere que gravou exatamente as linhas que recebeu; se não, lança erro e a fatia inteira volta
+      atrás (o `JOIN` nunca perde uma linha em silêncio);
+    - os decimais vão como `numeric[]`, a partir do texto da leitura, nunca por `float8`.
+
+    Junto vai a contagem da receita já gravada no mês (o caso "republicado", em
+    [import.ts](../../src/lib/sinapi/import.ts)), um `$queryRaw` com a empresa à mão. O `check:orcamentos:db`
+    ([guia 06](06-antes-de-commitar.md)) prova cada garantia e a isolação contra o Postgres.
+  - **Fora do isolamento:** a busca de usuário por e-mail ([user-email.ts](../../src/lib/user-email.ts)) lê `users`,
+    tabela global, sem `organizationId` (README §3.2).
 - **Leitura do servidor MCP** ([src/lib/queries/mcp/](../../src/lib/queries/mcp/)): contexto de
   sistema. Quem chama é o portador da chave `MCP_API_KEY` ([guia 05](05-rotas-e-jobs.md)), não um
   usuário com sessão, então não existe organização ativa: ela chega como argumento de cada
@@ -356,9 +379,20 @@ Postgres faz o que se espera dele.
   ficam, porque servem a todas as tabelas do mês. A exceção à falta de FK é o preço → tabela (`Cascade`: apagar a
   tabela leva os preços dela). O preço tem o próprio `organizationId` e é sempre lido pelo `tenantDb`, nunca só
   pelo `tableId`. A tabela só aparece com `ready`, que liga junto com o READY da importação; a lista é
-  `listSinapiTables` ([src/lib/queries/sinapi.ts](../../src/lib/queries/sinapi.ts)). As travas da importação e da
-  exclusão (empresa + mês) e a da fatia (global, só para limitar a memória) chegam com o envio, no 7b-2. Prova:
-  caso 28 do `check:isolation`.
+  `listSinapiTables` ([src/lib/queries/sinapi.ts](../../src/lib/queries/sinapi.ts)). A importação
+  ([src/lib/sinapi/import.ts](../../src/lib/sinapi/import.ts)) e a exclusão de tabela
+  ([src/lib/sinapi/tables.ts](../../src/lib/sinapi/tables.ts)) usam o `tenantDb`, menos as linhas do arquivo e a
+  contagem da receita, que estão na lista das exceções de SQL cru (acima). O id dessas linhas é um UUID gerado pelo
+  Postgres. Três travas de transação
+  ([src/lib/sinapi/locks.ts](../../src/lib/sinapi/locks.ts)), sempre nesta ordem: a da fatia, global e `try`
+  (`sinapi_slice`, uma fatia por vez no servidor inteiro, só para limitar a memória; quem não pega responde
+  "aguarde"); a do mês (`sinapi_month:<empresa>:<AAAA-MM>`), que a fatia, a limpeza da importação que falhou e a
+  exclusão de tabela tomam na mesma transação; e a do envio (`sinapi_upload:<empresa>`, uma importação em andamento
+  por empresa). Depois delas, a linha da importação, "reivindicada" por um `updateMany` que só casa com o status
+  esperado. Os lotes nunca usam `skipDuplicates`: o índice único é a segunda rede, e a violação (no SQL cru, P2010
+  com o código 23505 do Postgres) vira erro da importação, com a aba e as linhas do lote. Provas: caso 28 do
+  `check:isolation` e o `check:orcamentos:db` ([guia 06](06-antes-de-commitar.md)), que compara as linhas gravadas
+  coluna a coluna e prova que outra empresa não vê, não roda e não apaga.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

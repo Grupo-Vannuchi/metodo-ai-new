@@ -685,6 +685,31 @@ resumo sem o `TZ=UTC`, que passa numa máquina em Brasília. Cria a empresa `DAT
 falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `datas-br-` (antes, os
 lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer num período do CRM ou num mês do Financeiro.
 
+`npm run check:orcamentos:db` testa no Postgres local a importação do SINAPI em fatias
+([scripts/check-orcamentos-db.ts](../../scripts/check-orcamentos-db.ts)), sobre o mesmo xlsx sintético do
+`check:orcamentos`:
+- a importação de dois estados nos dois regimes em muitas fatias, com o cadastro e a receita gravados comparados coluna
+  a coluna; a segunda importação do mês, que mantém o par que já existe e não regrava o cadastro; nada novo; o mês
+  republicado; o arquivo sumido;
+- as travas: uma importação por empresa, duas do mesmo mês, a fatia global ocupada ("aguarde") e a exclusão que espera
+  a fatia do mesmo mês;
+- a abandonada depois de 2 h (na conferência da tela e na própria fatia), a célula fora do formato e o código repetido
+  entre fatias, cada um apagando tudo da importação;
+- apagar tabela: o cadastro do mês fica enquanto sobrar tabela, e a tabela de uma importação em andamento nunca é
+  apagada;
+- a escrita em massa (`bulk-insert.ts`, guia 03): os decimais de borda (2,675 e um coeficiente de 17 dígitos) iguais
+  aos do `createMany`; a tabela de outra empresa com a mesma importação, UF e regime, que não recebe preço; e a tabela
+  sumida entre fatias, em que a fatia falha e volta atrás inteira;
+- a isolação: a empresa B não roda, não apaga nem vê a importação e as tabelas de A;
+- o estado do painel de envio e a última escolha (duas gravações ao mesmo tempo, uma linha só).
+
+Cada caso foi conferido com uma mutação que o quebra (a tabela do plano do 7b-2, Task 2). Cria as empresas
+`SINAPI-DB-A/B-<carimbo>` e as apaga, com os arquivos em `.media-private/sinapi/<empresa>/`, mesmo quando falha; se você
+matar o script no meio, apague à mão as organizações cujo `slug` começa com `sinapi-db-` (antes, as linhas `sinapi_*` e
+`budget_settings` delas) e essas pastas. Além do `assertLocalDatabase` e do `assertLocalRedis`, chama
+`assertLocalStorage` (mesmo arquivo), que recusa rodar com o armazenamento de arquivos de fora configurado. Roda só na
+sua máquina, não no CI. Rode sempre que mexer em `src/lib/sinapi/` ou em `src/lib/queries/sinapi.ts`.
+
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
 [src/lib/oauth/providers.ts](../../src/lib/oauth/providers.ts)). O script
