@@ -169,7 +169,7 @@ Marcadas **DESVIO** quando mudam o que a spec diz.
   de cada linha; transação com `{ maxWait: 5_000, timeout: 50_000 }`; lotes de 1.000 linhas da aba (até 27.000
   preços com 27 estados), gravados em comandos de 2.000 linhas (D22). A fatia sempre anda ao menos uma linha. Os
   20 s deixam folga para o proxy da Hostinger (cerca de 60 s, `src/app/api/realtime/route.ts`). Medido na Task 5
-  (seção "A medição de 11/12"): a maior fatia teve 20,2 s (20,4 s numa rodada anterior).
+  (seção "A medição de 11/12"): a maior fatia teve 20,5 s na rodada do repositório (20,2 e 20,4 s no protótipo).
 - **D8. Ordem das travas:** fatia (global, `pg_try_advisory_xact_lock`) → mês (`sinapi_month:<empresa>:<AAAA-MM>`) →
   linha da importação (o `updateMany` que "reivindica" a importação). A exclusão de tabela e a limpeza de uma
   importação que falhou tomam só a do mês e depois a linha. O envio toma só `sinapi_upload:<empresa>`. Ninguém pega a
@@ -308,29 +308,39 @@ segura a memória:
 
 ## A medição de 11/12 (arquivo real, 27 estados, dois regimes, D22)
 
-`npm run measure:sinapi`, no Postgres local, numa empresa temporária apagada no fim, com o `bulk-insert.ts` final (o
-`JOIN` e a conferência da contagem); entre parênteses, a rodada anterior, com o `INSERT` sem o `JOIN`:
+`npm run measure:sinapi`, na rodada do repositório (commit 5701ebf, Task 5), no Postgres local, numa empresa
+temporária apagada no fim, com o `bulk-insert.ts` final (o `JOIN` e a conferência da contagem); entre parênteses, as
+rodadas do protótipo (a primeira com o `JOIN`, a segunda com o `INSERT` sem o `JOIN`):
 
 | | 20 s por fatia | 5 s por fatia |
 |---|---|---|
-| fatias | 3 (a 1ª, que confere o arquivo: 2,2 s) (antes: 4) | 10 |
-| maior fatia | 20,2 s (20,4 s) | 5,9 s (5,8 s) |
-| pico de RSS numa fatia | 548 MB | 523 MB |
-| pico de RSS do processo (as três rodadas juntas) | 561 MB (592 MB) | |
+| fatias | 3 (a 1ª, que confere o arquivo: 2,0 s) (protótipo: 3 e 4) | 10 |
+| maior fatia | 20,5 s (20,2 e 20,4 s) | 5,9 s (5,9 e 5,8 s) |
+| pico de RSS numa fatia | 552 MB (548 MB) | 568 MB (523 MB) |
+| pico de RSS do processo (as três rodadas juntas) | 585 MB (561 e 592 MB) | |
 | gravado | 54 tabelas, 17.078 itens, 57.096 linhas de receita, 850.392 preços | o mesmo |
 
-- Limpeza de uma importação que falhou no último passo: 1,5 s (3,8 s) (D21), sem sobra. Temporários do exceljs: 0.
-  A empresa temporária foi apagada (0 `sinapi-medir-%` no banco depois).
+- Limpeza de uma importação que falhou no último passo: 2,1 s (1,5 e 3,8 s) (D21), sem sobra. Temporários do
+  exceljs: 0. A empresa temporária foi apagada (0 `sinapi-medir-%` no banco depois).
 - **Cortes:** fatia ≤ 23 s e limpeza ≤ 15 s, como fixados antes de medir: passam. A memória: eu tinha fixado
   450 MB, a partir dos "~300 MB" da spec, que eram só da leitura. O medido é de 561 a 592 MB de RSS no local (Windows),
-  com uns 100 MB de base do processo: a fatia soma até uns 490 MB (o pior das duas rodadas), e a trava global garante
-  uma fatia por vez no servidor. A
-  leitura sozinha já passa de 250 MB acima da base (as abas lidas têm de 5,6 a 23,4 MB de XML descompactado, e cada
-  fatia relê o arquivo do começo). Os números são do Windows local, não da Hostinger.
+  com uns 100 MB de base do processo: a fatia soma até uns 490 MB (o pior das rodadas), e a trava global, que é do
+  banco, garante uma fatia por vez mesmo com mais de um processo no servidor. A leitura sozinha já passa de 250 MB
+  acima da base (as abas lidas têm de 5,6 a 23,4 MB de XML descompactado, e cada fatia relê o arquivo do começo). Os
+  números são do Windows local, não da Hostinger.
 - **O critério do auditor para a memória:** pico de produção + fatia medida ≤ 70% do limite de memória física da
-  conta. Os dois números vêm do hPanel (o limite e o pico dos últimos 7 dias), pelo Eduardo.
-  [PENDENTE: os números; com eles, a conta: pico + 490 MB ≤ 0,7 × limite. Se não fechar, a discussão é reduzir a
-  fatia ou um `worker_thread` com `resourceLimits`, não começar por aí.]
+  conta. Os números vieram do hPanel ("Uso de recursos", memória física, 7 dias), lidos em 11/12/2026:
+  limite de 3.072 MB, pico de 545 MB e média de 313 MB.
+  - A conta: 545 + 490 = 1.035 MB, uns 34% do limite; o teto do critério é 0,7 × 3.072 ≈ 2.150 MB. **Passa**, com
+    uns 1.115 MB de folga.
+  - Mesmo somando o processo local inteiro (585 MB, base incluída) ao pico, dá 1.130 MB, uns 37% do limite.
+  - A conferência em produção fica para depois do merge: olhar o pico do hPanel durante a primeira importação real.
+    Se ele passar dos 70%, a discussão é reduzir a fatia ou um `worker_thread` com `resourceLimits`.
+- **O disco do banco:** a importação inteira (27 estados, dois regimes) ocupa uns 268 MB com os índices (seção "A
+  fatia, medida no 7b-2" da spec). O banco de produção tem 8 GB no plano atual, então uma importação cabe com folga.
+  Os dados são por empresa e ficam até alguém apagar a tabela: uma empresa que importasse tudo todo mês somaria uns
+  3,2 GB por ano. O uso esperado é de 1 ou 2 estados, uns 35 a 45 MB por mês (26,4 MB de cadastro e receita, mais
+  4,5 MB de preços por estado e regime). Vale olhar o disco do banco depois dos primeiros meses de uso.
 - **Registro: a redução por zip filtrado ficou fora** (sem D23, de acordo com o auditor). Tentada e medida: dar ao
   leitor só as entradas que ele lê (as abas do passo, a tabela de textos e o workbook), duas vezes cada, em processo
   novo. Conferência: 2,03 e 2,16 s → 1,81 e 1,92 s; pico 261 e 242 → 252 e 246 MB. Retomada no CCD: 3,31 e 3,04 s →
@@ -5282,6 +5292,6 @@ Esperado: `401`.
   `failImport`, `expireAbandonedImports`, `hasActiveImport`, `createImport`, `removeSinapiTable`, `saveLastChoice`,
   `getSinapiUploadState`, `runSinapiSlice`, `deleteSinapiTable`, `acceptedSinapiType`, `markedUfs`, `markedRegimes`,
   `assertLocalStorage`.
-- **Em aberto, fora do código:** os dois números do hPanel (o limite de memória da conta e o pico de 7 dias), para o
-  critério "pico de produção + fatia ≤ 70% do limite". Vão para a seção "A medição de 11/12" antes do PR sair do
-  rascunho.
+- **Fechado depois do código:** os dois números do hPanel (o limite de memória da conta e o pico de 7 dias), para o
+  critério "pico de produção + fatia ≤ 70% do limite", chegaram em 11/12 e estão na seção "A medição de 11/12": a
+  conta dá uns 34% do limite e passa.
