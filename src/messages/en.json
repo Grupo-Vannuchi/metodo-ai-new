@@ -5158,13 +5158,77 @@
       "compositions": "Compositions",
       "noCost": "No cost",
       "createdBy": "Uploaded by",
-      "createdAt": "On"
+      "createdAt": "On",
+      "actions": "Actions"
     },
     "regime": {
       "ONERADO": "Standard (no payroll relief)",
       "DESONERADO": "With payroll relief"
     },
-    "truncated": "Showing the {n} most recent tables."
+    "truncated": "Showing the {n} most recent tables.",
+    "upload": {
+      "title": "Upload the month's file",
+      "hint": "The SINAPI reference workbook in .xlsx, as Caixa publishes it, up to 30 MB. The month comes from the file.",
+      "file": "File",
+      "ufs": "States",
+      "all": "All",
+      "none": "None",
+      "regimes": "Regimes",
+      "send": "Upload and import",
+      "sending": "Uploading the file…",
+      "preparing": "Checking the file…",
+      "reading": "Importing: step {step} of {steps}, sheet {sheet}, row {row}",
+      "waiting": "Another import is using the server. Trying again in a few seconds…",
+      "keepOpen": "Keep this page open until it ends.",
+      "ready": "Import finished.",
+      "skipped": "Already in this month and kept: {pairs}.",
+      "active": "An import is running, uploaded on {date}.",
+      "continue": "Continue",
+      "lastFailed": "The last import, from {date}, failed:",
+      "stalled": "The import stopped halfway. Click Continue to pick up where it stopped.",
+      "pick": {
+        "file": "Choose the file.",
+        "uf": "Check at least one state.",
+        "regime": "Check at least one regime."
+      },
+      "error": {
+        "forbidden": "Only the owner and the admins upload tables.",
+        "in_progress": "An import is already running in this company.",
+        "size": "The file is over 30 MB.",
+        "invalid": "Incomplete upload. Choose the file and check the states and the regimes.",
+        "type": "Upload the workbook as .xlsx.",
+        "unknown": "Could not upload. Try again.",
+        "not_found": "The import was not found."
+      },
+      "fail": {
+        "not_xlsx": "The file is not Caixa's .xlsx workbook.",
+        "sheet_order": "The sheets are not in the order of Caixa's file.",
+        "missing_sheet": "The sheet {sheet} is missing.",
+        "bad_month": "The sheet {sheet} has no reference month in row 3.",
+        "month_mismatch": "The sheet {sheet} is from another month.",
+        "bad_label": "Row 4 of the sheet {sheet} does not state the expected regime.",
+        "bad_header": "The header of the sheet {sheet} is not Caixa's (column {column}).",
+        "missing_uf": "The sheet {sheet} has no column for {uf}.",
+        "bad_cell": "Cell out of format: sheet {sheet}, row {row}, column {column}.",
+        "item_before_head": "Sheet {sheet}, row {row}: an item without its composition above it.",
+        "duplicate_row": "Repeated code: sheet {sheet}, row {row}.",
+        "duplicate_rows": "Repeated code: sheet {sheet}, between rows {row} and {rowTo}.",
+        "file_missing": "The uploaded file was not found. Upload it again.",
+        "month_in_progress": "Another import of this month is running.",
+        "nothing_new": "Every state and regime checked already exists in this month.",
+        "republished": "This month's file changed since the first import: the recipe does not match the stored one. To use the new one, delete the month's tables and upload it again.",
+        "abandoned": "The import was stopped for more than 2 hours and was canceled."
+      }
+    },
+    "delete": {
+      "label": "Delete",
+      "confirm": "Delete the table {table}? If it is the month's last one, the month's catalog and recipe go with it.",
+      "error": {
+        "forbidden": "Only the owner and the admins delete tables.",
+        "not_found": "The table was not found or is still being imported.",
+        "unknown": "Could not delete. Try again."
+      }
+    }
   },
   "emailUnsubscribe": {
     "title": "Unsubscribe",
