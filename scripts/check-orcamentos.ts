@@ -1,7 +1,8 @@
 /**
  * Self-check of the SINAPI reading (Orçamentos 7b-2), with no database, network or `.env`: the cell parser
  * (src/lib/sinapi/layout.ts), the zip reordering (zip-order.ts), the steps and the cursor (cursor.ts), and the check
- * and the slices over a synthetic workbook in the Caixa's layout (read.ts, scripts/lib/sinapi-fixture.ts).
+ * and the slices over a synthetic workbook in the Caixa's layout (read.ts, scripts/lib/sinapi-fixture.ts), and the
+ * pure parts of the upload (upload.ts).
  *
  * THE TRAP: `tmp.file`, from the same `tmp` module exceljs loads, is swapped for one that throws, for the whole run.
  * exceljs 4.4.0 writes a worksheet to a temp file when the sheet comes before xl/sharedStrings.xml and
@@ -35,6 +36,7 @@ import {
 import {
   SINAPI_UFS,
   SinapiError,
+  XLSX_MIME,
   codeOf,
   columnLetter,
   decimalOf,
@@ -56,6 +58,7 @@ import {
   type RecipeLineRow,
   type SliceBatch,
 } from "../src/lib/sinapi/read";
+import { acceptedSinapiType, markedRegimes, markedUfs } from "../src/lib/sinapi/upload";
 import {
   STREAM_FIRST,
   STREAM_GUARD_BYTES,
@@ -653,6 +656,25 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.equal(progressOf(null), null);
       assert.deepEqual(progressOf({ ...c, at: 2, row: 120 }), { step: 3, steps: 5, sheet: "CSD", row: 120 });
       assert.deepEqual(progressOf({ ...c, at: 5, row: 0 }), { step: 5, steps: 5, sheet: null, row: 0 });
+    },
+  },
+  {
+    name: "upload: the declared type, and the states and regimes marked (known, canonical order, no repeats)",
+    fn: () => {
+      assert.equal(acceptedSinapiType({ type: XLSX_MIME, name: "tabela.bin" }), true);
+      assert.equal(acceptedSinapiType({ type: "", name: "SINAPI_2026_10.XLSX" }), true);
+      assert.equal(acceptedSinapiType({ type: "application/octet-stream", name: "a.xlsx" }), true);
+      assert.equal(acceptedSinapiType({ type: "application/octet-stream", name: "a.xls" }), false);
+      assert.equal(acceptedSinapiType({ type: "", name: "a.xlsx.exe" }), false);
+      assert.equal(acceptedSinapiType({ type: "application/vnd.ms-excel", name: "a.xlsx" }), false);
+      assert.equal(acceptedSinapiType({ type: "text/html", name: "a.xlsx" }), false);
+      assert.deepEqual(markedUfs(["SP", "AC", "SP"]), ["AC", "SP"]);
+      assert.equal(markedUfs([]), null);
+      assert.equal(markedUfs(["SP", "XX"]), null);
+      assert.equal(markedUfs(["sp"]), null);
+      assert.deepEqual(markedRegimes(["DESONERADO", "ONERADO"]), ["ONERADO", "DESONERADO"]);
+      assert.equal(markedRegimes(["ONERADO", "OUTRO"]), null);
+      assert.equal(markedRegimes([]), null);
     },
   },
 ];
