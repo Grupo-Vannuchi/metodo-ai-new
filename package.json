@@ -39,6 +39,7 @@
     "check:dashboard-funnel:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-dashboard-funnel-db.ts",
     "check:datas-brasilia:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-datas-brasilia-db.ts",
     "check:painel": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-painel.ts",
+    "check:orcamentos": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-orcamentos.ts",
     "check:tasks": "tsx scripts/check-task-board.ts",
     "check:automation": "tsx scripts/check-automation.ts",
     "check:automation:e2e": "tsx --env-file=.env scripts/check-automation-e2e.ts",
