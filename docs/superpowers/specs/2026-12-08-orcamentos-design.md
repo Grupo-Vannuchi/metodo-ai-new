@@ -101,6 +101,20 @@ função da "Nova proposta" (§4). A nota da fila saiu da §9.
   - 57.096 linhas de receita em 1,6 s;
   - total de 3,2 s, com o pior lote em 91 ms.
   - No Supabase, soma-se a latência de rede de uns 100 lotes. O plano fixa o tamanho da fatia com folga.
+- **A fatia, medida no 7b-2** (11/12/2026; arquivo real, 27 estados, os dois regimes; Postgres local no Windows;
+  `npm run measure:sinapi`):
+  - 20 s por fatia: 3 fatias, a maior com 20,2 a 20,5 s (três rodadas); 5 s por fatia: 10 fatias, as mesmas linhas;
+  - gravado: 54 tabelas, 17.078 itens, 57.096 linhas de receita e 850.392 preços;
+  - pico de 561 a 592 MB de RSS no processo (três rodadas), até uns 490 MB acima da base; a leitura sozinha passa
+    de 250 MB, porque cada fatia relê o arquivo do começo (as abas lidas têm de 5,6 a 23,4 MB de XML descompactado);
+  - a limpeza de uma importação que falhou no último passo: de 1,5 a 3,8 s;
+  - no banco (dados e índices, `pg_total_relation_size`, a partir das tabelas vazias e compactadas): a importação
+    inteira ocupa uns 268 MB, sendo 241,9 MB de preços (4,5 MB por estado e regime), 7,9 MB de cadastro e 18,5 MB de
+    receita (os dois, uma vez por mês: 26,4 MB). O limite do plano do banco entra na conta do PR do 7b-2;
+  - são números do Windows local, não da Hostinger. A conta com o limite de memória da conta está no plano do 7b-2.
+- A gravação por `createMany` prendia a memória (pico de 1,1 GB): o Prisma 6.19.3 guarda as últimas 100 entradas do
+  log de depuração, cada uma com o plano inteiro da consulta. As linhas do arquivo vão por `INSERT ... SELECT FROM
+  unnest(...)` (plano do 7b-2, D22).
 
 ## Decisões do Eduardo (08/12/2026)
 
@@ -178,13 +192,13 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
    limitado e a tela mostra o progresso: enviado → lendo → pronta/erro.
    - A fatia lê o arquivo do armazenamento privado (`readPrivateBytes`) e grava em lotes.
    - Como a leitura em partes não pula linhas, cada fatia relê até a aba e a linha de retomada.
-   - **Uma fatia por vez no servidor inteiro.** Cada fatia tem pico de ~300 MB dentro do mesmo processo Node que
-     atende todas as empresas.
+   - **Uma fatia por vez no servidor inteiro.** Cada fatia soma uns 490 MB ao processo Node que atende todas as
+     empresas (medido no Windows local, ver "Medições").
      - A fatia toma `pg_try_advisory_xact_lock(hashtext('sinapi_slice'))`.
      - Quem não pega a trava responde "aguarde", e o cliente tenta de novo em alguns segundos.
      - Assim, duas empresas importando juntas não dobram o pico.
    - **Tempo por fatia:** a fatia para com folga antes do limite de request do Passenger e grava onde parou.
-   - O plano do 7b mede o RSS do processo durante a fatia.
+   - O plano do 7b-2 mediu o RSS do processo durante a fatia (ver "Medições").
 4. **A validação, na 1ª fatia.** O arquivo é recusado, com o motivo, se:
    - faltar uma das abas ISD, ICD, CSD, CCD ou Analítico;
    - o cabeçalho da linha 10 não for o esperado;

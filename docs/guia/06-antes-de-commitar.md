@@ -709,6 +709,8 @@ matar o script no meio, apague à mão as organizações cujo `slug` começa com
 `budget_settings` delas) e essas pastas. Além do `assertLocalDatabase` e do `assertLocalRedis`, chama
 `assertLocalStorage` (mesmo arquivo), que recusa rodar com o armazenamento de arquivos de fora configurado. Roda só na
 sua máquina, não no CI. Rode sempre que mexer em `src/lib/sinapi/` ou em `src/lib/queries/sinapi.ts`.
+A medição da fatia com o arquivo real é outro script, `npm run measure:sinapi -- <caminho do .xlsx>`: só números, no
+Postgres local, numa empresa temporária apagada no fim; o arquivo fica fora do repositório.
 
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
