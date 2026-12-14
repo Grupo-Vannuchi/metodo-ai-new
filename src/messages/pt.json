@@ -5226,6 +5226,7 @@
       "error": {
         "forbidden": "Só o dono e os administradores apagam tabelas.",
         "not_found": "A tabela não foi encontrada ou ainda está sendo importada.",
+        "table_in_use": "Esta tabela é usada por um orçamento e não pode ser apagada.",
         "unknown": "Não deu para apagar. Tente de novo."
       }
     }

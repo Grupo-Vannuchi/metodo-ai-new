@@ -377,7 +377,8 @@ Postgres faz o que se espera dele.
   `organizationId` e em `TENANT_MODELS`. Entre elas vai só o id, sem FK: as linhas em massa (o cadastro e a receita do
   mês) são gravadas em lotes e, se a importação falhar, limpas pelo `importId`. Fora disso, o cadastro e a receita
   ficam, porque servem a todas as tabelas do mês. A exceção à falta de FK é o preço → tabela (`Cascade`: apagar a
-  tabela leva os preços dela). O preço tem o próprio `organizationId` e é sempre lido pelo `tenantDb`, nunca só
+  tabela leva os preços dela). A tabela usada por um orçamento não se apaga: a FK `RESTRICT` de `budget_versions`
+  recusa, a transação desfaz tudo e a action responde `table_in_use`. O preço tem o próprio `organizationId` e é sempre lido pelo `tenantDb`, nunca só
   pelo `tableId`. A tabela só aparece com `ready`, que liga junto com o READY da importação; a lista é
   `listSinapiTables` ([src/lib/queries/sinapi.ts](../../src/lib/queries/sinapi.ts)). A importação
   ([src/lib/sinapi/import.ts](../../src/lib/sinapi/import.ts)) e a exclusão de tabela

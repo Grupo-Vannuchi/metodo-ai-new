@@ -450,6 +450,31 @@ check("the upload panel's state: the last choice, the running import, the newest
   assert.deepEqual(after.lastFailed?.error, { code: "abandoned" });
 });
 
+check("a table in use by a budget is not deleted (in_use), and the table, its prices, the catalog and the recipe stay", async () => {
+  const JUL = new Date("2026-07-01T00:00:00Z");
+  const { id } = await upload(ctx.orgA, ["SP"], ["ONERADO"], { month: "07/2026" });
+  assert.deepEqual((await runAll(ctx.orgA, id)).last, { status: "ready", skipped: [] });
+  const table = await tableOf(ctx.orgA, JUL, "SP", "ONERADO");
+  assert.ok(table?.ready);
+  const budget = await prisma.budget.create({
+    data: { organizationId: ctx.orgA, code: "9001/26", seqYear: 2026, seqNumber: 9001, title: "Em uso" },
+  });
+  await prisma.budgetVersion.create({
+    data: { organizationId: ctx.orgA, budgetId: budget.id, number: 1, sinapiTableId: table.id, bdi: "0", tax: "0" },
+  });
+  const rows = async () => ({
+    ...(await monthRows(ctx.orgA, JUL)),
+    prices: await prisma.sinapiPrice.count({ where: { organizationId: ctx.orgA, tableId: table.id } }),
+  });
+  const before = await rows();
+  assert.ok(before.tables === 1 && before.items > 0 && before.lines > 0 && before.prices > 0);
+  assert.equal(await removeSinapiTable(ctx.orgA, table.id), "in_use");
+  assert.deepEqual(await rows(), before, "the refused delete changed nothing (the transaction undid it all)");
+  await prisma.budget.deleteMany({ where: { id: budget.id } });
+  assert.equal(await removeSinapiTable(ctx.orgA, table.id), "deleted", "with the budget gone, the table goes");
+  assert.deepEqual(await rows(), { tables: 0, items: 0, lines: 0, prices: 0 });
+});
+
 async function main() {
   try {
     const a = await prisma.organization.create({ data: { name: `SINAPI-DB-A-${stamp}`, slug: `sinapi-db-a-${stamp}` } });
@@ -470,6 +495,8 @@ async function main() {
     const orgs = [ctx.orgA, ctx.orgB].filter(Boolean);
     if (orgs.length) {
       const where = { organizationId: { in: orgs } };
+      // Budgets first: budget_versions.sinapiTableId → sinapi_tables is RESTRICT (their versions go in cascade).
+      await prisma.budget.deleteMany({ where });
       await prisma.sinapiPrice.deleteMany({ where });
       await prisma.sinapiTable.deleteMany({ where });
       await prisma.sinapiItem.deleteMany({ where });

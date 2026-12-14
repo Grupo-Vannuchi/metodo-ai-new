@@ -5226,6 +5226,7 @@
       "error": {
         "forbidden": "Only the owner and the admins delete tables.",
         "not_found": "The table was not found or is still being imported.",
+        "table_in_use": "This table is used by a budget and cannot be deleted.",
         "unknown": "Could not delete. Try again."
       }
     }

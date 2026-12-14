@@ -9,7 +9,7 @@ import { removeSinapiTable } from "@/lib/sinapi/tables";
 export type SinapiSliceResult = SliceOutcome | { status: "unauthorized" | "forbidden" | "unknown" };
 export type SinapiDeleteResult =
   | { ok: true }
-  | { ok: false; error: "unauthorized" | "forbidden" | "not_found" | "unknown" };
+  | { ok: false; error: "unauthorized" | "forbidden" | "not_found" | "table_in_use" | "unknown" };
 
 /** Screen first (guide 04), then the role: uploading, continuing and deleting are OWNER/ADMIN (spec §2). */
 async function adminContext() {
@@ -38,7 +38,7 @@ export async function runSinapiSlice(importId: string): Promise<SinapiSliceResul
 }
 
 /** Deletes a ready table (spec §2; plan note b): its prices go with it, and the month's catalog and recipe when it was
- *  the month's last table. */
+ *  the month's last table. A table a budget prices from is refused (`table_in_use`, Orçamentos 7c-1). */
 export async function deleteSinapiTable(tableId: string): Promise<SinapiDeleteResult> {
   const gate = await adminContext();
   if (!gate.ctx) return { ok: false, error: gate.error };
@@ -46,6 +46,7 @@ export async function deleteSinapiTable(tableId: string): Promise<SinapiDeleteRe
   try {
     const r = await removeSinapiTable(gate.ctx.organizationId, tableId);
     if (r === "not_found") return { ok: false, error: "not_found" };
+    if (r === "in_use") return { ok: false, error: "table_in_use" };
     revalidatePath("/app/sinapi");
     return { ok: true };
   } catch (error) {
