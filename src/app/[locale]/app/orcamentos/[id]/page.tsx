@@ -4,7 +4,6 @@ import { requireOrgContext } from "@/lib/tenant";
 import { guardArea } from "@/lib/page-guards";
 import { canUseScreen } from "@/lib/access";
 import { resolveLocale } from "@/i18n/routing";
-import { Link } from "@/i18n/navigation";
 import { budgetFormOptions, getBudget, type BudgetTableRef, type CrmLink } from "@/lib/queries/budgets";
 import { formatSinapiMonth } from "@/lib/sinapi/format";
 import { BudgetForm } from "@/components/orcamentos/budget-form";
@@ -43,10 +42,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
   return (
     <>
       <div>
-        <Link href="/app/orcamentos" className="text-sm text-muted-foreground hover:underline">
-          ← {t("detail.back")}
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight">
+        <h1 className="text-2xl font-bold tracking-tight">
           <span className="tabular-nums">{budget.code}</span> · {budget.title}
         </h1>
         <p className="text-sm text-muted-foreground">
