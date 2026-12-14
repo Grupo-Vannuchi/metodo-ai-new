@@ -157,3 +157,18 @@ export type FreeItemInput = z.input<typeof freeItemSchema>;
 export type FreeItemData = z.output<typeof freeItemSchema>;
 export type NodeEditInput = z.input<typeof nodeEditSchema>;
 export type NodeEditData = z.output<typeof nodeEditSchema>;
+
+export const SEARCH_MAX_CHARS = 100;
+export const SEARCH_MAX_WORDS = 6;
+
+/** The search term as the query compares it (plan 7c-2, P5): at most 100 characters, no accents, lower case, at most 6
+ *  words. null when nothing is left. The LIKE wildcards stay here and are escaped by the query. */
+export function searchWords(term: string): string[] | null {
+  const plain = term
+    .slice(0, SEARCH_MAX_CHARS)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const words = plain.split(/\s+/).filter(Boolean).slice(0, SEARCH_MAX_WORDS);
+  return words.length > 0 ? words : null;
+}

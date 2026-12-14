@@ -66,6 +66,7 @@ import {
   writeNodeMoney,
 } from "@/lib/budget/nodes";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
+import { searchSinapi } from "@/lib/queries/budget-search";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:orcamentos:db", connectionString);
@@ -1086,6 +1087,47 @@ check("nodes: a SINAPI unit cost past Decimal(14,2) is too_large before the crea
   assert.equal((await nodesOf(versionId)).has("COMPOSICAO GIGANTE"), false);
   const v = await prisma.budgetVersion.findFirst({ where: { id: versionId, organizationId: ctx.orgA } });
   assert.equal(v?.version, r.version, "rolled back");
+});
+
+check("search: by words without accents ('escavacao' finds 'ESCAVAÇÃO') and by code; 'sem custo' and 'sem preço' marked", async () => {
+  const { versionId } = await draftOn(tables.a);
+  await catalogItem("3001", "ESCAVAÇÃO MANUAL DE VALA", "COMPOSITION");
+  await prisma.sinapiPrice.create({
+    data: { organizationId: ctx.orgA, tableId: tables.a, kind: "COMPOSITION", code: "3001", value: "0" },
+  });
+  await catalogItem("1998", "CIMENTO PORTLAND", "INPUT");
+  const hit = await searchSinapi(ctx.orgA, versionId, "escavacao", null);
+  assert.deepEqual(hit?.map((h) => [h.code, h.noCost]), [["3001", true]], "published 0: 'sem custo'");
+  assert.equal((await searchSinapi(ctx.orgA, versionId, "Escavação  vala", null))?.length, 1);
+  const cement = await searchSinapi(ctx.orgA, versionId, "cimento", "INPUT");
+  assert.deepEqual(cement?.map((h) => [h.code, h.cost, h.noCost]), [["1998", null, true]], "no price row: 'sem preço'");
+  const byCode = await searchSinapi(ctx.orgA, versionId, "200", null);
+  assert.deepEqual(byCode?.map((h) => h.code), ["2001", "2002", "2003", "2004"]);
+  assert.deepEqual(byCode?.map((h) => h.noCost), [false, false, false, true]);
+  assert.equal(byCode?.[0].cost, SPC("2001").toFixed(2));
+  const inputs = await searchSinapi(ctx.orgA, versionId, "sintetico", "INPUT");
+  assert.ok(inputs && inputs.length > 0 && inputs.every((h) => h.kind === "INPUT"));
+});
+
+check("search: % and _ are literal; 6 words at most; 30 results; the version's month only", async () => {
+  const { versionId } = await draftOn(tables.a);
+  assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "%", null), [], "a literal %, found in no description");
+  assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "_", null), []);
+  for (let i = 1; i <= 35; i++) await catalogItem(`9${String(i).padStart(3, "0")}`, `ITEM DE LOTE ${i}`, "INPUT");
+  assert.equal((await searchSinapi(ctx.orgA, versionId, "lote", null))?.length, 30);
+  assert.equal(
+    (await searchSinapi(ctx.orgA, versionId, "item de lote 35 item lote naoexiste", null))?.length,
+    1,
+    "the 7th word ('naoexiste', in no description) is dropped",
+  );
+  await catalogItem("3001", "ESCAVAÇÃO MANUAL DE VALA", "COMPOSITION", new Date("2026-05-01T00:00:00Z"));
+  assert.equal((await searchSinapi(ctx.orgA, versionId, "3001", null))?.length, 1, "May's catalog is not the version's");
+});
+
+check("search: the table and the month come from the company's version; another company's version is null", async () => {
+  const { versionId } = await draftOn(tables.a);
+  assert.equal(await searchSinapi(ctx.orgB, versionId, "sintetica", null), null);
+  assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "   ", null), []);
 });
 
 async function main() {

@@ -73,6 +73,7 @@ import {
   hasCrmLink,
   newBudgetSchema,
   nodeEditSchema,
+  searchWords,
   serviceSchema,
 } from "../src/lib/budget/rules";
 import {
@@ -972,6 +973,16 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.equal(groupSchema.parse({ parentId: "", name: " Fundação " }).parentId, null);
       assert.equal(nodeEditSchema.safeParse({}).success, false, "an edit changes something");
       assert.equal(nodeEditSchema.parse({ quantity: 2 }).quantity, "2.000");
+    },
+  },
+  {
+    name: "budget search term: no accents, lower case, at most 100 characters and 6 words; empty is null",
+    fn: () => {
+      assert.deepEqual(searchWords("  ESCAVAÇÃO   Manual "), ["escavacao", "manual"]);
+      assert.deepEqual(searchWords("a b c d e f g h"), ["a", "b", "c", "d", "e", "f"]);
+      assert.equal(searchWords("x".repeat(150))?.[0].length, 100);
+      assert.equal(searchWords("   "), null);
+      assert.deepEqual(searchWords("50%_\\"), ["50%_\\"], "the wildcards are escaped in the query, not dropped here");
     },
   },
 ];
