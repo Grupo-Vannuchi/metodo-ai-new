@@ -664,8 +664,9 @@ na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); t
   1.000, dá as mesmas linhas de uma fatia só); a gravação lenta, que não pode perder aba; célula fora do formato, código
   repetido, estados em outra ordem e aba de outro mês; o cursor e o erro de ida e volta pelo JSON;
 - o orçamento: o código (4 dígitos e o ano), o cabeçalho (BDI de 0 a 100 e impostos de 0 a 50, com até duas casas;
-  o título, o cliente e o vínculo com o CRM), os nós (a quantidade e o teto dela, o item livre, os nomes e os códigos) e
-  o termo da busca (sem acento, minúsculo, até 100 caracteres e 6 palavras);
+  o título, o cliente e o vínculo com o CRM), os nós (a quantidade e o teto dela, o item livre, os nomes e os códigos),
+  o termo da busca (sem acento, minúsculo, até 100 caracteres e 6 palavras) e a montagem que abre com as etapas
+  recolhidas acima de 500 linhas;
 - o motor do cálculo (`src/lib/budget/engine.ts`): a receita explodida em três níveis sem arredondar, a composição
   publicada mais os insumos ajustados (60 dígitos guardam o centavo), o "sem custo" pela receita, o custo do insumo,
   a linha ao centavo, o `too_large` e a soma pelos custos guardados.

@@ -84,6 +84,19 @@ export const BUDGET_QUANTITY_MAX = 9_999_999.999;
 export const BUDGET_FREE_COST_MAX = 999_999_999.99;
 
 /**
+ * Plan 7c-2, the D9 rule: above this many lines the build opens with its level-1 stages folded. Measured on 14/12/2026
+ * in dev with 5,000 lines all open: 4.8 to 5.1 s to load, 15.5 to 16.2 s to hydrate and a 12.9 MB document (135
+ * thousand elements), past the rule's 5 s and 5 MB.
+ */
+export const BUDGET_OPEN_COLLAPSED_OVER = 500;
+
+/** The groups folded when the build opens: none up to BUDGET_OPEN_COLLAPSED_OVER lines, the level-1 ones above it. */
+export function initiallyCollapsed(nodes: readonly { id: string; depth: number; kind: string }[]): string[] {
+  if (nodes.length <= BUDGET_OPEN_COLLAPSED_OVER) return [];
+  return nodes.filter((n) => n.kind === "GROUP" && n.depth === 1).map((n) => n.id);
+}
+
+/**
  * The number as text with exactly `p` places, or null when it has more (plan 7c-2, the auditor's B2). Decided on
  * `String(n)`, the shortest text that reads back as n: `n × 10^p` drifts above ~R$ 100 million (343.065.156,54 would be
  * refused). No sign and no exponent: the callers check the range first, and 1e-7 has more places than allowed anyway.

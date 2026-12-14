@@ -71,6 +71,7 @@ import {
   freeItemSchema,
   groupSchema,
   hasCrmLink,
+  initiallyCollapsed,
   newBudgetSchema,
   nodeEditSchema,
   searchWords,
@@ -983,6 +984,21 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.equal(searchWords("x".repeat(150))?.[0].length, 100);
       assert.equal(searchWords("   "), null);
       assert.deepEqual(searchWords("50%_\\"), ["50%_\\"], "the wildcards are escaped in the query, not dropped here");
+    },
+  },
+  {
+    name: "budget build: up to 500 lines it opens all open; at 501 the level-1 stages open folded (plan D9)",
+    fn: () => {
+      // Two stages, a sub-stage in the first and services after them: the lines a version holds, in the tree's order.
+      const lines = (n: number) => [
+        { id: "s1", depth: 1, kind: "GROUP" },
+        { id: "s1.1", depth: 2, kind: "GROUP" },
+        { id: "s2", depth: 1, kind: "GROUP" },
+        ...Array.from({ length: n - 3 }, (_, i) => ({ id: `l${i}`, depth: 3, kind: "COMPOSITION" })),
+      ];
+      assert.deepEqual(initiallyCollapsed(lines(500)), []);
+      assert.deepEqual(initiallyCollapsed(lines(501)), ["s1", "s2"], "only level 1: the sub-stage opens with its stage");
+      assert.deepEqual(initiallyCollapsed([]), []);
     },
   },
 ];

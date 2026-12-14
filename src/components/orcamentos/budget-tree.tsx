@@ -14,7 +14,7 @@ import {
   updateNodeAction,
   type NodeActionResult,
 } from "@/app/actions/budget-nodes";
-import { BUDGET_GROUP_MAX_DEPTH, BUDGET_QUANTITY_MAX } from "@/lib/budget/rules";
+import { BUDGET_GROUP_MAX_DEPTH, BUDGET_QUANTITY_MAX, initiallyCollapsed } from "@/lib/budget/rules";
 import type { BudgetTree as Tree, TreeNode } from "@/lib/queries/budget-tree";
 import { BudgetSearchPanel } from "@/components/orcamentos/budget-search-panel";
 import { BudgetFreeItemForm } from "@/components/orcamentos/budget-free-item-form";
@@ -41,7 +41,8 @@ export function BudgetTree({ budgetId, tree, editable }: { budgetId: string; tre
   const confirm = useConfirm();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  // A big version opens with its stages folded (plan D9), on the server render too: only the visible rows become HTML.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(initiallyCollapsed(tree.nodes)));
   const [panel, setPanel] = useState<Panel>(null);
   const [groupName, setGroupName] = useState("");
   const [editing, setEditing] = useState<{ id: string; value: string } | null>(null);
