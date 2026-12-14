@@ -1,0 +1,317 @@
+/**
+ * Measures the budget build at its cap (Orçamentos 7c-2, plan Task 5; the auditor's P9): one version with 5,000 nodes
+ * and, for each operation, the time, the round trips to the database (every statement the `pg` driver sends, BEGIN and
+ * COMMIT included), the rows read back (and their size as JSON) and the rows written. The operations: open the page
+ * (getBudget + getBudgetTree), add one SINAPI service (a 6-level recipe with one adjusted input: the engine's longest
+ * path, plan Q6), change one quantity (the recompute of the 5,000), change the BDI (the 5,000 rows rewritten in one
+ * statement) and the search over a catalog the size of a real state (15,700 items). Prints only numbers.
+ *
+ * Writes only to the local Postgres, in a temporary company (`ORC-MEDIR-<stamp>`) that is ALWAYS deleted with all it
+ * holds, even when a run fails. A run that is killed leaves it behind: delete by hand the organization whose `slug`
+ * starts with `orc-medir-` (its budgets, budget_settings and sinapi_* rows first).
+ *
+ * Run: npm run measure:budget   (local only: the local Postgres up and a valid .env)
+ */
+import assert from "node:assert/strict";
+import pg from "pg";
+import { PrismaClient, type Prisma } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { assertLocalDatabase } from "./lib/local-db";
+import { prisma as appPrisma } from "@/lib/prisma";
+import { createBudget, updateBudgetHeader } from "@/lib/budget/budgets";
+import { addService, updateNode } from "@/lib/budget/nodes";
+import { getBudget } from "@/lib/queries/budgets";
+import { getBudgetTree } from "@/lib/queries/budget-tree";
+import { searchSinapi } from "@/lib/queries/budget-search";
+import { BUDGET_MAX_NODES, budgetHeaderSchema, newBudgetSchema, nodeEditSchema, serviceSchema } from "@/lib/budget/rules";
+
+const connectionString = process.env.DATABASE_URL;
+assertLocalDatabase("measure:budget", connectionString);
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+
+/** Every statement the pg driver sends while `on`, from both clients (the app's, which the code measured uses, and
+ *  this script's): the round trips, the rows read back and the rows an INSERT, UPDATE or DELETE touched. */
+const meter = { on: false, queries: 0, rows: 0, bytes: 0, written: 0 };
+const asJson = (rows: unknown) => JSON.stringify(rows, (_k, v) => (typeof v === "bigint" ? v.toString() : v)) ?? "";
+const clientProto = pg.Client.prototype as unknown as { query: (...args: unknown[]) => unknown };
+const sendQuery = clientProto.query;
+type QueryResult = { rows?: unknown[]; command?: string; rowCount?: number | null } | undefined;
+const count = (r: QueryResult) => {
+  meter.rows += r?.rows?.length ?? 0;
+  meter.bytes += Buffer.byteLength(asJson(r?.rows ?? []));
+  if (r?.command === "INSERT" || r?.command === "UPDATE" || r?.command === "DELETE") meter.written += r.rowCount ?? 0;
+};
+clientProto.query = function (this: unknown, ...args: unknown[]) {
+  if (!meter.on) return sendQuery.apply(this, args);
+  meter.queries++;
+  // pg.Pool.query (the adapter's path outside a transaction) calls client.query with a callback, not a promise. In every
+  // form — query(text, cb), query(text, values, cb), query(config, cb) — the callback is the last argument.
+  const last = args.length - 1;
+  if (typeof args[last] === "function") {
+    const callback = args[last] as (this: unknown, error: unknown, r: QueryResult) => void;
+    args[last] = function (this: unknown, error: unknown, r: QueryResult) {
+      if (!error) count(r);
+      return callback.call(this, error, r);
+    };
+    return sendQuery.apply(this, args);
+  }
+  const out = sendQuery.apply(this, args);
+  if (out instanceof Promise) void out.then(count, () => undefined);
+  return out;
+};
+
+type Sample = { ms: number; queries: number; rows: number; bytes: number; written: number };
+
+async function measured<T>(fn: () => Promise<T>): Promise<{ value: T; sample: Sample }> {
+  Object.assign(meter, { on: true, queries: 0, rows: 0, bytes: 0, written: 0 });
+  const t0 = performance.now();
+  try {
+    const value = await fn();
+    const { queries, rows, bytes, written } = meter;
+    return { value, sample: { ms: performance.now() - t0, queries, rows, bytes, written } };
+  } finally {
+    meter.on = false;
+  }
+}
+
+const stamp = Date.now().toString(36);
+const ctx = { org: "" };
+const MONTH = new Date("2026-10-01T00:00:00Z");
+const ACTOR = { userId: "measure-budget", crm: false };
+const CATALOG_COMPOSITIONS = 10_700;
+const CATALOG_INPUTS = 5_000;
+/** The engine's longest path (plan Q6: 6 levels in the real file): 90001 → 90002 → … → 90006, each with 9 inputs and
+ *  the next composition; 90006 has 10 inputs. */
+const CHAIN = ["90001", "90002", "90003", "90004", "90005", "90006"];
+/** An input of the chain's last level, adjusted in the version: the engine explodes the whole recipe (plan D1). */
+const ADJUSTED = "10055";
+const ADDS = 3;
+const nodeId = (s: string) => `med-${stamp}-${s}`;
+
+/** What the planner believes sinapi_prices holds against what it holds ("estimated/live"). Right after the catalog is
+ *  written the estimate is stale until the autovacuum analyzes the table: the search's worst case, as after an import. */
+async function priceStats(): Promise<string> {
+  const [r] = await prisma.$queryRaw<{ est: number; live: bigint }[]>`
+    SELECT c.reltuples::float8 AS est, s.n_live_tup AS live
+      FROM pg_class c JOIN pg_stat_user_tables s ON s.relid = c.oid
+     WHERE c.relname = 'sinapi_prices' AND c.relnamespace = current_schema()::regnamespace`;
+  return `${Math.round(r.est)}/${r.live}`;
+}
+
+async function inChunks<T>(rows: readonly T[], size: number, write: (chunk: T[]) => Promise<unknown>) {
+  for (let i = 0; i < rows.length; i += size) await write(rows.slice(i, i + size));
+}
+
+/** A ready SP table of October with a catalog the size of a real state; the chain has the only recipe. */
+async function catalog(organizationId: string): Promise<string> {
+  const imp = await prisma.sinapiImport.create({
+    data: { organizationId, month: MONTH, ufs: ["SP"], regimes: ["ONERADO"], status: "READY", createdById: ACTOR.userId },
+  });
+  const table = await prisma.sinapiTable.create({
+    data: {
+      organizationId,
+      month: MONTH,
+      uf: "SP",
+      regime: "ONERADO",
+      importId: imp.id,
+      ready: true,
+      inputCount: CATALOG_INPUTS,
+      compositionCount: CATALOG_COMPOSITIONS,
+      createdById: ACTOR.userId,
+    },
+  });
+  const base = { organizationId, month: MONTH, unit: "UN", importId: imp.id };
+  const compositions = Array.from({ length: CATALOG_COMPOSITIONS }, (_, i) => ({
+    ...base,
+    kind: "COMPOSITION" as const,
+    code: String(80_000 + i),
+    description: i % 500 === 0 ? `ESCAVAÇÃO MANUAL DE VALA ${i}` : `COMPOSICAO MEDIDA ${i}`,
+  }));
+  const inputs = Array.from({ length: CATALOG_INPUTS }, (_, i) => ({
+    ...base,
+    kind: "INPUT" as const,
+    code: String(10_000 + i),
+    description: `INSUMO MEDIDO ${i}`,
+  }));
+  await inChunks([...compositions, ...inputs], 2_000, (data) => prisma.sinapiItem.createMany({ data }));
+  const prices = [
+    ...compositions.map((c, i) => ({ code: c.code, kind: c.kind, value: ((i % 900) + 100).toFixed(2) })),
+    ...inputs.map((c, i) => ({ code: c.code, kind: c.kind, value: ((i % 300) + 1).toFixed(2) })),
+  ].map((p) => ({ organizationId, tableId: table.id, ...p }));
+  await inChunks(prices, 2_000, (data) => prisma.sinapiPrice.createMany({ data }));
+  const lines = CHAIN.flatMap((code, k) => {
+    const last = k === CHAIN.length - 1;
+    const own = Array.from({ length: last ? 10 : 9 }, (_, j) => ({
+      kind: "INPUT" as const,
+      itemCode: String(10_000 + k * 10 + j),
+      coefficient: (1 + j / 10).toFixed(7),
+    }));
+    const next = last ? [] : [{ kind: "COMPOSITION" as const, itemCode: CHAIN[k + 1], coefficient: "0.5000000" }];
+    return [...own, ...next].map((l, p) => ({ organizationId, month: MONTH, compositionCode: code, position: p + 1, importId: imp.id, ...l }));
+  });
+  await prisma.sinapiRecipeLine.createMany({ data: lines });
+  return table.id;
+}
+
+/** 10 stages × 10 sub-stages and the services round-robin under the 100 sub-stages, BUDGET_MAX_NODES − ADDS nodes in
+ *  all (the measured additions end at the cap). A mix like a real budget: compositions, inputs, free items and some
+ *  lines "sem custo". Only the costs: the warm-up's recompute fills the money. */
+function nodesFor(organizationId: string, versionId: string): Prisma.BudgetNodeCreateManyInput[] {
+  const rows: Prisma.BudgetNodeCreateManyInput[] = [];
+  const subs: string[] = [];
+  for (let a = 1; a <= 10; a++) {
+    rows.push({ id: nodeId(`g${a}`), organizationId, versionId, position: a, depth: 1, kind: "GROUP", name: `Etapa ${a}` });
+    for (let b = 1; b <= 10; b++) {
+      subs.push(nodeId(`g${a}.${b}`));
+      rows.push({
+        id: nodeId(`g${a}.${b}`),
+        organizationId,
+        versionId,
+        parentId: nodeId(`g${a}`),
+        position: b,
+        depth: 2,
+        kind: "GROUP",
+        name: `Subetapa ${a}.${b}`,
+      });
+    }
+  }
+  const last = new Map<string, number>();
+  for (let i = 0; rows.length < BUDGET_MAX_NODES - ADDS; i++) {
+    const parentId = subs[i % subs.length];
+    const position = (last.get(parentId) ?? 0) + 1;
+    last.set(parentId, position);
+    const kind = i % 20 === 0 ? "FREE" : i % 4 === 0 ? "INPUT" : "COMPOSITION";
+    const noCost = kind === "COMPOSITION" && i % 33 === 0;
+    rows.push({
+      id: nodeId(`s${i}`),
+      organizationId,
+      versionId,
+      parentId,
+      position,
+      depth: 3,
+      kind,
+      code: kind === "FREE" ? null : kind === "INPUT" ? String(10_000 + (i % CATALOG_INPUTS)) : String(80_000 + (i % CATALOG_COMPOSITIONS)),
+      name: kind === "FREE" ? `Item livre ${i}` : `Serviço medido ${i}`,
+      unit: "UN",
+      quantity: ((i % 97) + 1 + (i % 8) / 8).toFixed(3),
+      unitCost: noCost ? null : (((i * 37) % 50_000) / 100 + 1).toFixed(2),
+      noCost,
+    });
+  }
+  return rows;
+}
+
+async function main() {
+  const org = await prisma.organization.create({
+    data: { name: `ORC-MEDIR-${stamp}`, slug: `orc-medir-${stamp}` },
+    select: { id: true },
+  });
+  ctx.org = org.id;
+  const tableId = await catalog(org.id);
+  // The form's input, parsed by each schema (a parsed header has null links and the percents as text).
+  const headerInput = (bdi: number) => ({ title: "Medida 5.000", bdi, tax: 8.65 });
+  const header = (bdi: number) => budgetHeaderSchema.parse(headerInput(bdi));
+  const made = await createBudget(org.id, ACTOR, newBudgetSchema.parse({ ...headerInput(25), sinapiTableId: tableId }));
+  assert.ok(made.ok, JSON.stringify(made));
+  const draft = await prisma.budgetVersion.findFirst({
+    where: { budgetId: made.id, organizationId: org.id },
+    select: { id: true, version: true },
+  });
+  assert.ok(draft);
+  const versionId = draft.id;
+  await inChunks(nodesFor(org.id, versionId), 1_000, (data) => prisma.budgetNode.createMany({ data }));
+  await prisma.budgetInputPrice.create({ data: { organizationId: org.id, versionId, code: ADJUSTED, price: "999.99" } });
+
+  // Not measured: the first recompute fills every node's money (createMany wrote only the costs).
+  const warm = await updateNode(org.id, versionId, draft.version, nodeId("s1"), nodeEditSchema.parse({ quantity: 2 }));
+  assert.ok(warm.ok, JSON.stringify(warm));
+  let version = warm.version;
+
+  // The counter must see the app's client (the code measured uses it), or every number below would be 0.
+  const probe = await measured(() => appPrisma.$queryRaw`SELECT 1`);
+  assert.ok(probe.sample.queries >= 1, "the pg counter did not see the app's client");
+
+  const table: Record<string, Sample[]> = {};
+  const keep = (name: string, s: Sample) => (table[name] ??= []).push(s);
+  const ok = (r: { ok: true; version: number } | { ok: false; error: string }) => {
+    assert.ok(r.ok, JSON.stringify(r));
+    version = r.version;
+  };
+
+  for (let i = 0; i < ADDS; i++) {
+    const add = await measured(() =>
+      addService(org.id, versionId, version, serviceSchema.parse({ parentId: nodeId("g1.1"), kind: "COMPOSITION", code: CHAIN[0], quantity: 1 })),
+    );
+    ok(add.value);
+    keep("adicionar 1 serviço SINAPI (receita de 6 níveis, 1 insumo ajustado)", add.sample);
+  }
+  assert.equal(await prisma.budgetNode.count({ where: { versionId, organizationId: org.id } }), BUDGET_MAX_NODES);
+
+  let treeBytes = 0;
+  const seen: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const open = await measured(async () => {
+      const budget = await getBudget(org.id, made.id, false);
+      return getBudgetTree(org.id, budget!.draft!.id);
+    });
+    assert.equal(open.value?.nodes.length, BUDGET_MAX_NODES);
+    treeBytes = Buffer.byteLength(JSON.stringify(open.value));
+    keep("abrir a página (getBudget + getBudgetTree)", open.sample);
+
+    const qty = await measured(() => updateNode(org.id, versionId, version, nodeId("s1"), nodeEditSchema.parse({ quantity: 3 + i })));
+    ok(qty.value);
+    keep("mudar 1 quantidade (recálculo dos 5.000)", qty.sample);
+
+    const bdi = await measured(() => updateBudgetHeader(org.id, ACTOR, made.id, version, header(26 + i)));
+    ok(bdi.value);
+    keep("trocar o BDI (as 5.000 linhas regravadas)", bdi.sample);
+
+    seen.push(await priceStats());
+    const many = await measured(() => searchSinapi(org.id, versionId, "medida", null));
+    assert.equal(many.value?.length, 30);
+    keep("buscar 'medida' (10.678 batem, 30 voltam)", many.sample);
+
+    const few = await measured(() => searchSinapi(org.id, versionId, "escavacao", null));
+    assert.equal(few.value?.length, 22);
+    keep("buscar 'escavacao' (22 batem)", few.sample);
+  }
+
+  const n = (x: number) => Math.round(x).toLocaleString("pt-BR");
+  console.log(`nós na versão: ${n(BUDGET_MAX_NODES)}; árvore que a página manda à tela (JSON): ${n(treeBytes / 1024)} KB`);
+  console.log(`sinapi_prices antes de cada busca 'medida' (linhas estimadas pelo Postgres/vivas): ${seen.join(" / ")}`);
+  for (const [name, samples] of Object.entries(table)) {
+    const each = (f: (s: Sample) => number) => samples.map((s) => n(f(s))).join(" / ");
+    console.log(
+      `${name}: ${each((s) => s.ms)} ms · idas ao banco ${each((s) => s.queries)} · linhas lidas ${each((s) => s.rows)}` +
+        ` (${each((s) => s.bytes / 1024)} KB) · linhas gravadas ${each((s) => s.written)}`,
+    );
+  }
+}
+
+async function cleanup() {
+  if (!ctx.org) return;
+  const where = { organizationId: ctx.org };
+  // Budgets first: budget_versions.sinapiTableId → sinapi_tables is RESTRICT (versions, nodes and adjusted prices go
+  // in cascade).
+  await prisma.budget.deleteMany({ where });
+  await prisma.budgetSettings.deleteMany({ where });
+  await prisma.sinapiPrice.deleteMany({ where });
+  await prisma.sinapiTable.deleteMany({ where });
+  await prisma.sinapiItem.deleteMany({ where });
+  await prisma.sinapiRecipeLine.deleteMany({ where });
+  await prisma.sinapiImport.deleteMany({ where });
+  await prisma.organization.deleteMany({ where: { id: ctx.org } });
+  console.log(`sobra: ${await prisma.organization.count({ where: { slug: { startsWith: "orc-medir-" } } })} empresa(s) orc-medir-`);
+}
+
+main()
+  .catch((e) => {
+    console.error(`\n❌ ${e instanceof Error ? e.message : e}`);
+    if (e instanceof Error && e.stack) console.error(e.stack);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await cleanup();
+    await prisma.$disconnect();
+    await appPrisma.$disconnect();
+  });

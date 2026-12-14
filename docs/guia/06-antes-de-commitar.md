@@ -648,7 +648,7 @@ sempre com o primeiro, sem o `cents` na cidade, nos serviços e no "Sem cidade",
 chave). Rode sempre que mexer em `dates.ts`, no período do Painel, no Valor dos formulários da oportunidade, na lista
 Fechadas ou nos serviços ganhos por região.
 
-`npm run check:orcamentos` testa sem banco a leitura do arquivo do SINAPI
+`npm run check:orcamentos` testa sem banco a leitura do arquivo do SINAPI, as regras e o cálculo do orçamento
 ([scripts/check-orcamentos.ts](../../scripts/check-orcamentos.ts)), sobre um xlsx sintético no layout da Caixa, montado
 na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); todo número nele é inventado):
 - o parser de célula: o mês da linha 3, o código (número, texto e a fórmula de link da Caixa), os decimais, os textos,
@@ -662,16 +662,23 @@ na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); t
 - a validação da 1ª fatia, com 16 recusas que dizem a aba, a linha e a coluna;
 - a leitura inteira com os valores exatos; a retomada (parar depois de 1, 2, 3, 5 e 8 linhas, com lotes de 1, 2 e
   1.000, dá as mesmas linhas de uma fatia só); a gravação lenta, que não pode perder aba; célula fora do formato, código
-  repetido, estados em outra ordem e aba de outro mês; o cursor e o erro de ida e volta pelo JSON.
+  repetido, estados em outra ordem e aba de outro mês; o cursor e o erro de ida e volta pelo JSON;
+- o orçamento: o código (4 dígitos e o ano), o cabeçalho (BDI de 0 a 100 e impostos de 0 a 50, com até duas casas;
+  o título, o cliente e o vínculo com o CRM), os nós (a quantidade e o teto dela, o item livre, os nomes e os códigos) e
+  o termo da busca (sem acento, minúsculo, até 100 caracteres e 6 palavras);
+- o motor do cálculo (`src/lib/budget/engine.ts`): a receita explodida em três níveis sem arredondar, a composição
+  publicada mais os insumos ajustados (60 dígitos guardam o centavo), o "sem custo" pela receita, o custo do insumo,
+  a linha ao centavo, o `too_large` e a soma pelos custos guardados.
 
 Roda no CI. Cada caso foi conferido com uma mutação que o quebra: sem a reordenação (falha pela armadilha), sem a guarda
 (a gravação lenta falha com `missing_sheet`), as colunas dos estados por posição fixa, sem os códigos gravados na
 própria fatia, o custo vazio aceito, o cursor sem a receita, a flag 3 aceita, sem a conferência do nome local, sem a
-ordem das abas, o mês da aba sem comparar ao do cursor e a coluna de estado conferida na aba de outro regime. **Depende
-de comportamento interno do exceljs 4.4.0 e do unzipper 0.10.14** (o comentário de `src/lib/sinapi/zip-order.ts`):
-numa troca de versão, é este check que avisa. Rode sempre que mexer em `src/lib/sinapi/` ou no xlsx sintético. Para
-testar na tela, `npx --no-install tsx --tsconfig scripts/tsconfig.server.json scripts/sinapi-fixture.ts <arquivo.xlsx>`
-grava o mesmo sintético fora do repositório (ele recusa um caminho dentro).
+ordem das abas, o mês da aba sem comparar ao do cursor e a coluna de estado conferida na aba de outro regime; as do
+orçamento estão nos planos do 7c-1 e do 7c-2. **Depende de comportamento interno do exceljs 4.4.0 e do unzipper
+0.10.14** (o comentário de `src/lib/sinapi/zip-order.ts`): numa troca de versão, é este check que avisa. Rode sempre que
+mexer em `src/lib/sinapi/`, em `src/lib/budget/` ou no xlsx sintético. Para testar na tela,
+`npx --no-install tsx --tsconfig scripts/tsconfig.server.json scripts/sinapi-fixture.ts <arquivo.xlsx>` grava o mesmo
+sintético fora do repositório (ele recusa um caminho dentro).
 
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
 ([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já
@@ -685,7 +692,7 @@ resumo sem o `TZ=UTC`, que passa numa máquina em Brasília. Cria a empresa `DAT
 falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `datas-br-` (antes, os
 lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer num período do CRM ou num mês do Financeiro.
 
-`npm run check:orcamentos:db` testa no Postgres local a importação do SINAPI em fatias
+`npm run check:orcamentos:db` testa no Postgres local a importação do SINAPI em fatias e o orçamento
 ([scripts/check-orcamentos-db.ts](../../scripts/check-orcamentos-db.ts)), sobre o mesmo xlsx sintético do
 `check:orcamentos`:
 - a importação de dois estados nos dois regimes em muitas fatias, com o cadastro e a receita gravados comparados coluna
@@ -701,16 +708,36 @@ lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer 
   aos do `createMany`; a tabela de outra empresa com a mesma importação, UF e regime, que não recebe preço; e a tabela
   sumida entre fatias, em que a fatia falha e volta atrás inteira;
 - a isolação: a empresa B não roda, não apaga nem vê a importação e as tabelas de A;
-- o estado do painel de envio e a última escolha (duas gravações ao mesmo tempo, uma linha só).
+- o estado do painel de envio e a última escolha (duas gravações ao mesmo tempo, uma linha só);
+- o orçamento: a tabela em uso que não se apaga; a numeração (cinco ao mesmo tempo, o ano de Brasília); o cliente e a
+  tabela de outra empresa recusados; o cabeçalho numa transação, com o rascunho primeiro; o padrão da empresa; as
+  consultas de uma empresa sem as de outra;
+- a montagem: etapas e serviços com os totais; os níveis; a versão velha (`conflict`) e a aprovada; a foto do preço;
+  editar, mover e apagar; o teto de 5.000 nós e o `too_large`, desfeitos; o BDI que recalcula tudo num comando; o nó
+  de outra versão ou empresa recusado; a receita em ciclo e a composição em dois níveis;
+- a busca: sem acento e pelo código; "sem custo" e "sem preço"; `%` e `_` literais; as 30 primeiras na ordem, com o
+  preço da 30ª; só o mês e a tabela da versão, e a versão de outra empresa dá `null`.
 
-Cada caso foi conferido com uma mutação que o quebra (a tabela do plano do 7b-2, Task 2). Cria as empresas
-`SINAPI-DB-A/B-<carimbo>` e as apaga, com os arquivos em `.media-private/sinapi/<empresa>/`, mesmo quando falha; se você
-matar o script no meio, apague à mão as organizações cujo `slug` começa com `sinapi-db-` (antes, as linhas `sinapi_*` e
-`budget_settings` delas) e essas pastas. Além do `assertLocalDatabase` e do `assertLocalRedis`, chama
-`assertLocalStorage` (mesmo arquivo), que recusa rodar com o armazenamento de arquivos de fora configurado. Roda só na
-sua máquina, não no CI. Rode sempre que mexer em `src/lib/sinapi/` ou em `src/lib/queries/sinapi.ts`.
+Cada caso foi conferido com uma mutação que o quebra (as tabelas dos planos do 7b-2, Task 2, do 7c-1 e do 7c-2). Cria as
+empresas `SINAPI-DB-A/B-<carimbo>` e as apaga, com os arquivos em `.media-private/sinapi/<empresa>/`, mesmo quando
+falha; se você matar o script no meio, apague à mão as organizações cujo `slug` começa com `sinapi-db-` (antes, os
+orçamentos, as oportunidades, os funis, os contatos, as empresas do CRM, as linhas `sinapi_*` e `budget_settings` delas)
+e essas pastas. Além do `assertLocalDatabase` e do `assertLocalRedis`, chama `assertLocalStorage` (mesmo arquivo), que
+recusa rodar com o armazenamento de arquivos de fora configurado. Roda só na sua máquina, não no CI. Rode sempre que
+mexer em `src/lib/sinapi/`, `src/lib/budget/`, `src/lib/queries/sinapi.ts`, `src/lib/queries/budget*.ts` ou
+`src/app/actions/budget*.ts`.
 A medição da fatia com o arquivo real é outro script, `npm run measure:sinapi -- <caminho do .xlsx>`: só números, no
 Postgres local, numa empresa temporária apagada no fim; o arquivo fica fora do repositório.
+
+A medida do orçamento no teto é `npm run measure:budget`: uma versão com 5.000 linhas e, para abrir a página, adicionar
+um serviço SINAPI, mudar uma quantidade, trocar o BDI e buscar, o tempo, as idas ao banco (cada comando que o driver
+`pg` manda, `BEGIN` e `COMMIT` incluídos), as linhas lidas e as gravadas. Só números, no Postgres local, numa empresa
+temporária (`ORC-MEDIR-<carimbo>`) apagada no fim; se você matar o script no meio, apague à mão a organização cujo
+`slug` começa com `orc-medir-` (antes, os orçamentos e as linhas `sinapi_*` dela). Ela mede logo depois de gravar o
+cadastro, sem `ANALYZE`, de propósito: é o pior caso das estatísticas do Postgres, o mesmo de logo depois de uma
+importação (foi assim que ela pegou a busca de 10 s que o 7c-2 corrigiu). Rode quando mexer no recálculo
+(`src/lib/budget/nodes.ts`, `engine.ts`), na leitura da árvore (`src/lib/queries/budget-tree.ts`) ou na busca
+(`src/lib/queries/budget-search.ts`).
 
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
