@@ -3490,6 +3490,8 @@ model SinapiTable {
   createdAt        DateTime     @default(now())
 
   prices SinapiPrice[]
+  /// The budget versions priced from this table: RESTRICT, so a table in use cannot be deleted (Orçamentos 7c-1).
+  versions BudgetVersion[]
 
   @@unique([organizationId, month, uf, regime])
   @@index([organizationId, importId])
@@ -3518,7 +3520,142 @@ model BudgetSettings {
   organizationId String         @unique
   lastUfs        String[]       @default([])
   lastRegimes    SinapiRegime[] @default([])
+  /// The company's default BDI and taxes, percent (spec 2026-12-08 §1): OWNER/ADMIN set them, every new budget starts
+  /// with them. 0–100 and 0–50, two decimals (src/lib/budget/rules.ts).
+  bdi            Decimal        @default(0) @db.Decimal(5, 2)
+  tax            Decimal        @default(0) @db.Decimal(5, 2)
   updatedAt      DateTime       @updatedAt
 
   @@map("budget_settings")
+}
+
+enum BudgetVersionStatus {
+  DRAFT
+  APPROVED
+}
+
+enum BudgetNodeKind {
+  GROUP
+  COMPOSITION
+  INPUT
+  FREE
+}
+
+/// A budget (Orçamentos 7c, spec 2026-12-08 §3). The title and the client belong to the budget and hold for every
+/// version (plan 7c-1, D6). The CRM links are ids across modules, without FK (guia 03), read tolerant to the orphan.
+model Budget {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// "0001/26": the number in the Brasília year (takeYearlyNumber, lock budget_code:<org>).
+  code           String
+  seqYear        Int
+  seqNumber      Int
+  title          String
+  opportunityId  String?
+  companyId      String?
+  contactId      String?
+  /// The client typed by hand: the only client without the CRM.
+  clientName     String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  versions BudgetVersion[]
+
+  @@unique([organizationId, code])
+  // Backs the lock of takeYearlyNumber: a path that forgets it fails instead of repeating a number.
+  @@unique([organizationId, seqYear, seqNumber])
+  @@index([organizationId, createdAt])
+  @@map("budgets")
+}
+
+/// A version of a budget: the SINAPI table it prices from, BDI and taxes, the totals. At most one open draft per
+/// budget (7c-3: the lock budget_draft:<budgetId> + a check, no partial index); an approved version never changes.
+model BudgetVersion {
+  id             String              @id @default(cuid())
+  organizationId String
+  budgetId       String
+  budget         Budget              @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  number         Int
+  status         BudgetVersionStatus @default(DRAFT)
+  /// RESTRICT: a table in use by a budget cannot be deleted (plan 7c-1, D4).
+  sinapiTableId  String
+  sinapiTable    SinapiTable         @relation(fields: [sinapiTableId], references: [id], onDelete: Restrict)
+  /// Percent: BDI 0–100, taxes 0–50, two decimals (src/lib/budget/rules.ts).
+  bdi            Decimal             @db.Decimal(5, 2)
+  tax            Decimal             @db.Decimal(5, 2)
+  totalCost      Decimal             @default(0) @db.Decimal(16, 2)
+  totalPrice     Decimal             @default(0) @db.Decimal(16, 2)
+  /// Optimistic concurrency: every write of the draft is an updateMany on (id, version) that raises it.
+  version        Int                 @default(0)
+  approvedById   String?
+  approvedAt     DateTime?
+  createdById    String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  nodes       BudgetNode[]
+  inputPrices BudgetInputPrice[]
+
+  @@unique([budgetId, number])
+  @@index([organizationId, budgetId])
+  @@index([organizationId, sinapiTableId])
+  @@map("budget_versions")
+}
+
+/// A line of a version: a group (levels 1–4) or a service (up to level 5): a SINAPI composition or input, or a free
+/// item. Read and written by 7c-2 (build and compute) and 7c-3 (adjust, version). The published cost is not kept: the
+/// version's table never changes, so it is read again from SinapiPrice (plan 7c-1, D1).
+model BudgetNode {
+  id             String         @id @default(cuid())
+  organizationId String
+  versionId      String
+  budgetVersion  BudgetVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  parentId       String?
+  parent         BudgetNode?    @relation("BudgetNodeTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children       BudgetNode[]   @relation("BudgetNodeTree")
+  /// The order among siblings, from 1.
+  position       Int
+  /// 1–4 for a group, up to 5 for a service.
+  depth          Int
+  kind           BudgetNodeKind
+  /// The SINAPI code (COMPOSITION, INPUT); null for GROUP and FREE.
+  code           String?
+  /// The snapshot of the SINAPI description, the group's name or the free item's description.
+  name           String         @db.Text
+  unit           String?
+  /// Above 0, three decimals; null for a GROUP.
+  quantity       Decimal?       @db.Decimal(14, 3)
+  /// The unit cost "photo" (spec §3); null while unknown ("sem custo" or "não encontrado").
+  unitCost       Decimal?       @db.Decimal(14, 2)
+  noCost         Boolean        @default(false)
+  notFound       Boolean        @default(false)
+  /// The sale unit price: round(unitCost × (1 + BDI) ÷ (1 − taxes), 2).
+  unitPrice      Decimal?       @db.Decimal(14, 2)
+  totalCost      Decimal        @default(0) @db.Decimal(16, 2)
+  totalPrice     Decimal        @default(0) @db.Decimal(16, 2)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([organizationId, versionId, parentId, position])
+  @@index([versionId, kind, code])
+  @@map("budget_nodes")
+}
+
+/// An input's price adjusted in a version (7c-3): it replaces the Caixa's price in that version only; the SINAPI table
+/// never changes.
+model BudgetInputPrice {
+  id             String        @id @default(cuid())
+  organizationId String
+  versionId      String
+  budgetVersion  BudgetVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  /// The SINAPI input code.
+  code           String
+  price          Decimal       @db.Decimal(14, 2)
+  updatedById    String?
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([versionId, code])
+  @@index([organizationId, versionId])
+  @@map("budget_input_prices")
 }
