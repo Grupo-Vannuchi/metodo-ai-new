@@ -111,6 +111,11 @@ export const TENANT_MODELS = new Set<string>([
   "SinapiTable",
   "SinapiPrice",
   "BudgetSettings",
+  // Orçamentos 7c: the budget, its versions, lines and adjusted input prices (spec 2026-12-08 §6).
+  "Budget",
+  "BudgetVersion",
+  "BudgetNode",
+  "BudgetInputPrice",
 ]);
 
 /**

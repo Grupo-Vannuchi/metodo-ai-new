@@ -2,7 +2,8 @@
  * Self-check of the SINAPI reading (Orçamentos 7b-2), with no database, network or `.env`: the cell parser
  * (src/lib/sinapi/layout.ts), the zip reordering (zip-order.ts), the steps and the cursor (cursor.ts), and the check
  * and the slices over a synthetic workbook in the Caixa's layout (read.ts, scripts/lib/sinapi-fixture.ts), and the
- * pure parts of the upload (upload.ts).
+ * pure parts of the upload (upload.ts); and the pure rules of the budget header (src/lib/budget/rules.ts: the code,
+ * BDI and taxes, the client).
  *
  * THE TRAP: `tmp.file`, from the same `tmp` module exceljs loads, is swapped for one that throws, for the whole run.
  * exceljs 4.4.0 writes a worksheet to a temp file when the sheet comes before xl/sharedStrings.xml and
@@ -59,6 +60,15 @@ import {
   type SliceBatch,
 } from "../src/lib/sinapi/read";
 import { acceptedSinapiType, markedRegimes, markedUfs } from "../src/lib/sinapi/upload";
+import {
+  BUDGET_BDI_MAX,
+  BUDGET_TAX_MAX,
+  budgetCode,
+  budgetDefaultsSchema,
+  budgetHeaderSchema,
+  hasCrmLink,
+  newBudgetSchema,
+} from "../src/lib/budget/rules";
 import {
   STREAM_FIRST,
   STREAM_GUARD_BYTES,
@@ -677,6 +687,66 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.equal(markedRegimes([]), null);
     },
   },
+  {
+    name: "budget code: 4 digits and the two-digit year; past 9999 it just grows",
+    fn: () => {
+      assert.equal(budgetCode(1, 2026), "0001/26");
+      assert.equal(budgetCode(12, 2027), "0012/27");
+      assert.equal(budgetCode(9999, 2026), "9999/26");
+      assert.equal(budgetCode(10000, 2026), "10000/26");
+    },
+  },
+  {
+    name: "budget header: BDI 0–100 and taxes 0–50, two decimals at most, kept as text for the Decimal",
+    fn: () => {
+      const base = { title: "Casa", bdi: 25, tax: 8.65 };
+      const ok = (v: object) => budgetHeaderSchema.safeParse({ ...base, ...v });
+      assert.equal(BUDGET_BDI_MAX, 100);
+      assert.equal(BUDGET_TAX_MAX, 50);
+      assert.deepEqual([ok({}).data?.bdi, ok({}).data?.tax], ["25.00", "8.65"]);
+      assert.equal(ok({ bdi: 0, tax: 0 }).success, true);
+      assert.equal(ok({ bdi: 100 }).data?.bdi, "100.00");
+      assert.equal(ok({ tax: 50 }).data?.tax, "50.00");
+      assert.equal(ok({ tax: 50.01 }).success, false, "taxes above 50% are refused");
+      assert.equal(ok({ tax: 100 }).success, false, "100% of taxes would divide by zero");
+      assert.equal(ok({ bdi: 100.01 }).success, false);
+      assert.equal(ok({ bdi: -0.01 }).success, false);
+      assert.equal(ok({ tax: 8.655 }).success, false, "three decimals are refused, never rounded in silence");
+      assert.equal(ok({ bdi: 0.1 + 0.2 }).data?.bdi, "0.30", "float noise is not a third decimal");
+      assert.equal(ok({ bdi: Number.NaN }).success, false);
+      assert.equal(ok({ bdi: Number.POSITIVE_INFINITY }).success, false);
+      assert.equal(ok({ bdi: "25" }).success, false, "a number, never a string");
+      assert.deepEqual(budgetDefaultsSchema.parse({ bdi: 22.5, tax: 0 }), { bdi: "22.50", tax: "0.00" });
+      assert.equal(budgetDefaultsSchema.safeParse({ bdi: 22.5, tax: 51 }).success, false);
+    },
+  },
+  {
+    name: "budget header: the title, the client (empty is null) and the CRM link; a new budget needs its table",
+    fn: () => {
+      const h = budgetHeaderSchema.parse({
+        title: "  Casa térrea  ",
+        clientName: "   ",
+        companyId: "",
+        bdi: 0,
+        tax: 0,
+      });
+      assert.deepEqual(
+        [h.title, h.clientName, h.opportunityId, h.companyId, h.contactId],
+        ["Casa térrea", null, null, null, null],
+      );
+      assert.equal(budgetHeaderSchema.safeParse({ title: "  ", bdi: 0, tax: 0 }).success, false, "a title is required");
+      assert.equal(budgetHeaderSchema.safeParse({ title: "x".repeat(161), bdi: 0, tax: 0 }).success, false);
+      assert.equal(budgetHeaderSchema.safeParse({ title: "x".repeat(160), bdi: 0, tax: 0 }).success, true);
+      const long = { title: "x", bdi: 0, tax: 0 };
+      assert.equal(budgetHeaderSchema.safeParse({ ...long, clientName: "y".repeat(161) }).success, false);
+      assert.equal(budgetHeaderSchema.safeParse({ ...long, companyId: "c".repeat(65) }).success, false);
+      assert.equal(hasCrmLink(h), false);
+      assert.equal(hasCrmLink({ ...h, contactId: "c1" }), true);
+      assert.equal(hasCrmLink({ ...h, opportunityId: "o1" }), true);
+      assert.equal(newBudgetSchema.safeParse({ title: "x", bdi: 0, tax: 0 }).success, false, "the table is required");
+      assert.equal(newBudgetSchema.parse({ title: "x", bdi: 0, tax: 0, sinapiTableId: " t1 " }).sinapiTableId, "t1");
+    },
+  },
 ];
 
 async function main() {
@@ -692,7 +762,10 @@ async function main() {
     console.log(`  ✓ ${c.name}`);
   }
   assert.equal(trap.calls, trap.expected, "tmp.file was reached outside the case that reads without the reordering");
-  console.log(`\n✅ Orçamentos (leitura do SINAPI): ${cases.length} checks passed, tmp.file never reached by the reader.`);
+  console.log(
+    `\n✅ Orçamentos (leitura do SINAPI e regras do orçamento): ${cases.length} checks passed, ` +
+      "tmp.file never reached by the reader.",
+  );
 }
 
 main().catch((e: unknown) => {

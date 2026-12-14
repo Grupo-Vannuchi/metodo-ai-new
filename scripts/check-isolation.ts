@@ -808,6 +808,74 @@ async function main() {
     });
     assert(wrongSinapiUpdate.count === 0, "updating org A's SINAPI table with org B filter affects 0 rows");
 
+    // 29) The budgets (Orçamentos 7c) are tenant-scoped: the budget, its versions, its lines and its adjusted prices,
+    // and the same code may exist in two companies. A budget's CRM link is resolved only inside the company, as
+    // createBudget and the budget page do (plan 7c-1, D5): org A's company and contact looked up with org B's filter
+    // are not found.
+    const budgetA = await prisma.budget.create({
+      data: { organizationId: orgA.id, code: "0001/26", seqYear: 2026, seqNumber: 1, title: "Casa térrea" },
+    });
+    await prisma.budget.create({
+      data: { organizationId: orgB.id, code: "0001/26", seqYear: 2026, seqNumber: 1, title: "Galpão" },
+    });
+    const budgetVersionA = await prisma.budgetVersion.create({
+      data: {
+        organizationId: orgA.id,
+        budgetId: budgetA.id,
+        number: 1,
+        sinapiTableId: sinapiTableA.id,
+        bdi: "25.00",
+        tax: "8.65",
+      },
+    });
+    const budgetGroupA = await prisma.budgetNode.create({
+      data: { organizationId: orgA.id, versionId: budgetVersionA.id, position: 1, depth: 1, kind: "GROUP", name: "Fundação" },
+    });
+    await prisma.budgetNode.create({
+      data: {
+        organizationId: orgA.id,
+        versionId: budgetVersionA.id,
+        parentId: budgetGroupA.id,
+        position: 1,
+        depth: 2,
+        kind: "FREE",
+        name: "Projeto estrutural",
+        unit: "un",
+        quantity: "1.000",
+        unitCost: "1500.00",
+      },
+    });
+    await prisma.budgetInputPrice.create({
+      data: { organizationId: orgA.id, versionId: budgetVersionA.id, code: "00001", price: "12.00" },
+    });
+    const [budgetsB, budgetVersionsB, budgetNodesB, budgetInputPricesB] = await Promise.all([
+      prisma.budget.findMany({ where: { organizationId: orgB.id } }),
+      prisma.budgetVersion.count({ where: { organizationId: orgB.id } }),
+      prisma.budgetNode.count({ where: { organizationId: orgB.id } }),
+      prisma.budgetInputPrice.count({ where: { organizationId: orgB.id } }),
+    ]);
+    assert(
+      budgetsB.length === 1 &&
+        budgetsB[0].title === "Galpão" &&
+        budgetVersionsB === 0 &&
+        budgetNodesB === 0 &&
+        budgetInputPricesB === 0,
+      "budgets, versions, lines and adjusted prices scoped to org B exclude org A's",
+    );
+    const wrongBudgetVersion = await prisma.budgetVersion.updateMany({
+      where: { id: budgetVersionA.id, organizationId: orgB.id },
+      data: { version: { increment: 1 } },
+    });
+    assert(wrongBudgetVersion.count === 0, "editing org A's budget version with org B filter affects 0 rows");
+    const [companyAForB, contactAForB] = await Promise.all([
+      prisma.company.findFirst({ where: { id: companyA.id, organizationId: orgB.id }, select: { id: true } }),
+      prisma.contact.findFirst({ where: { id: contactA.id, organizationId: orgB.id }, select: { id: true } }),
+    ]);
+    assert(
+      companyAForB === null && contactAForB === null,
+      "a budget's CRM link to org A's company or contact does not resolve for org B",
+    );
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -815,6 +883,9 @@ async function main() {
     await prisma.statusTransition.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
+    // Budgets (case 29) before the SINAPI tables: budget_versions.sinapiTableId → sinapi_tables is RESTRICT. The lines
+    // and the adjusted prices go with their version, and the versions with their budget (onDelete: Cascade).
+    await prisma.budget.deleteMany({ where: { organizationId: { in: created.orgs } } });
     // SINAPI (case 28): the prices first (they would go with their table, onDelete: Cascade); the rest has no FK.
     await prisma.sinapiPrice.deleteMany({ where: { organizationId: { in: created.orgs } } });
     await prisma.sinapiTable.deleteMany({ where: { organizationId: { in: created.orgs } } });

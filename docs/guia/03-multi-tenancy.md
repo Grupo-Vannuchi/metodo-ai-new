@@ -377,7 +377,8 @@ Postgres faz o que se espera dele.
   `organizationId` e em `TENANT_MODELS`. Entre elas vai só o id, sem FK: as linhas em massa (o cadastro e a receita do
   mês) são gravadas em lotes e, se a importação falhar, limpas pelo `importId`. Fora disso, o cadastro e a receita
   ficam, porque servem a todas as tabelas do mês. A exceção à falta de FK é o preço → tabela (`Cascade`: apagar a
-  tabela leva os preços dela). O preço tem o próprio `organizationId` e é sempre lido pelo `tenantDb`, nunca só
+  tabela leva os preços dela). A tabela usada por um orçamento não se apaga: a FK `RESTRICT` de `budget_versions`
+  recusa, a transação desfaz tudo e a action responde `table_in_use`. O preço tem o próprio `organizationId` e é sempre lido pelo `tenantDb`, nunca só
   pelo `tableId`. A tabela só aparece com `ready`, que liga junto com o READY da importação; a lista é
   `listSinapiTables` ([src/lib/queries/sinapi.ts](../../src/lib/queries/sinapi.ts)). A importação
   ([src/lib/sinapi/import.ts](../../src/lib/sinapi/import.ts)) e a exclusão de tabela
@@ -393,6 +394,14 @@ Postgres faz o que se espera dele.
   com o código 23505 do Postgres) vira erro da importação, com a aba e as linhas do lote. Provas: caso 28 do
   `check:isolation` e o `check:orcamentos:db` ([guia 06](06-antes-de-commitar.md)), que compara as linhas gravadas
   coluna a coluna e prova que outra empresa não vê, não roda e não apaga.
+- **O orçamento (Orçamentos 7c):** `budgets`, `budget_versions`, `budget_nodes` e `budget_input_prices`, todas com
+  `organizationId` no `TENANT_MODELS`. Dentro do módulo, as FKs seguem a regra de sempre (versão → orçamento, linha e
+  preço ajustado → versão, linha → linha mãe, em `Cascade`), e `budget_versions.sinapiTableId` → `sinapi_tables` é
+  `RESTRICT`: é ela que impede apagar a tabela em uso. Os elos com o CRM (`opportunityId`, `companyId`, `contactId`) não
+  têm FK, pela convenção: a gravação confere cada id por `tenantDb(org).<modelo>.findFirst` e recusa o de fora, e a
+  leitura também busca o nome por `tenantDb`, mostrando "removida" quando o elo não resolve (caso 29 do
+  `check:isolation`). O que apontar para `budget_versions` depois (a proposta, a obra) será `Restrict` ou `SetNull`,
+  nunca `Cascade`.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

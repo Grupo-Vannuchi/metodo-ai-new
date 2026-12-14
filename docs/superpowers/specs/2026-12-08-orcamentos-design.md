@@ -251,10 +251,12 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
 
 ### Cabeçalho
 
-- **O código:** "0001/26", sequencial por empresa e ano de Brasília, com o padrão do código da compra (5b):
-  - o maior do ano de Brasília + 1 (`nextYearCode` e `brasiliaYear2`), nunca uma contagem;
-  - sob `pg_advisory_xact_lock(hashtext('budget_code:<org>'))`;
-  - `@@unique([organizationId, code])` como segunda rede, com nova tentativa no P2002, fora da transação.
+- **O código:** "0001/26", sequencial por empresa e ano de Brasília, pelo ajudante comum das numerações anuais
+  (`takeYearlyNumber`, `src/lib/crm/yearly-number.ts`, o mesmo da oportunidade e da proposta):
+  - o maior `seqNumber` do ano de Brasília (`seqYear`) + 1, nunca uma contagem;
+  - sob `pg_advisory_xact_lock(hashtext('budget_code:<org>'))`, na transação que cria o orçamento;
+  - `@@unique([organizationId, seqYear, seqNumber])` e `@@unique([organizationId, code])` como segunda rede, com nova
+    tentativa no P2002, fora da transação.
 - **O título.**
 - **O cliente:**
   - com o CRM, a oportunidade, de onde vêm a empresa e o contato, ou a empresa e o contato direto;
@@ -269,6 +271,10 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
   não há regime padrão: cada orçamento escolhe o seu.
 - **BDI % e Impostos %:** vêm do padrão da empresa e podem ser editados. Os limites são 0 ≤ BDI ≤ 100% e
   0 ≤ Impostos ≤ 50%, validados no zod e testados no check. Com Impostos em 100%, a conta dividiria por zero.
+- **O cabeçalho e as versões** (decisão de 14/12, plano do 7c-1): o título e o cliente ficam no orçamento e valem
+  para todas as versões (a versão aprovada passa a mostrar o título novo); o BDI, os Impostos e a tabela são da
+  versão. O cabeçalho só se edita com um rascunho aberto, numa transação: primeiro o rascunho, condicionado ao
+  `version` (`conflict` se outra pessoa gravou antes), e só depois o título e o cliente.
 
 ### Estrutura
 
@@ -553,7 +559,7 @@ model BudgetSettings { organizationId @unique, bdi, tax, lastUfs String[], lastR
 - **A medição** com o arquivo real, local, foi feita antes do plano (ver "Medições"). O plano do 7b mede de novo a
   fatia.
 
-## 8. Entrega em 6 PRs
+## 8. Entrega em 8 PRs
 
 Cada um segue: plano → auditor → código → ponta a ponta + mutações → PR em rascunho → auditor → o Eduardo junta.
 
@@ -562,8 +568,13 @@ Cada um segue: plano → auditor → código → ponta a ponta + mutações → 
   - **7b-1:** o módulo em prévia, as telas e guardas, a migration de todas as tabelas do SINAPI e a lista das
     tabelas. Com migration.
   - **7b-2:** a rota de envio, as fatias, as travas, a importação abandonada e a exclusão de tabela. Sem migration.
-- **7c — o orçamento** (§3): montar, buscar, calcular, ajustar insumo, item livre, versões, aprovar, atualizar o mês
-  e o padrão da empresa. Com migration.
+- **7c — o orçamento** (§3), em três PRs, por sugestão da Dev e com o OK do auditor (14/12):
+  - **7c-1:** a migration de todas as tabelas do orçamento, a tabela SINAPI em uso protegida (`Restrict`), criar
+    com o código, o cabeçalho (título, cliente, tabela, BDI e Impostos), a lista e o padrão da empresa. Com
+    migration.
+  - **7c-2:** montar e calcular: a árvore, a busca, os três tipos de serviço, o motor, os totais e a medida com
+    5.000 linhas. Sem migration.
+  - **7c-3:** ajustar o insumo, aprovar, as versões e "Atualizar para outro mês". Sem migration.
 - **7d — gerar a Proposta** (§4): a migration no CRM, a trava no `updateProposal`, a coluna "Un.", a aba "Orçamento",
   o "mais orçados" e a IA.
 - **7e — virar o previsto da obra** (§5.2): `Obra.budgetVersionId`, a criação da obra e o corte. Com migration.
