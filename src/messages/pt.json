@@ -5205,6 +5205,7 @@
         "not_found": "O orçamento não foi encontrado.",
         "no_draft": "Este orçamento não tem rascunho aberto.",
         "conflict": "Outra pessoa salvou este orçamento antes. Recarregue a página para ver a versão nova.",
+        "too_large": "Um valor ficou grande demais para o orçamento (o preço de uma linha ou o total).",
         "unknown": "Não deu para salvar. Tente de novo."
       }
     },

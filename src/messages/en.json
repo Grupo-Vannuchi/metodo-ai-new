@@ -5205,6 +5205,7 @@
         "not_found": "The budget was not found.",
         "no_draft": "This budget has no open draft.",
         "conflict": "Someone else saved this budget first. Reload the page to see the new version.",
+        "too_large": "A value became too large for the budget (a line's price or the total).",
         "unknown": "Could not save. Try again."
       }
     },

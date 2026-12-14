@@ -21,7 +21,7 @@ export type BudgetHeaderResult =
   | { ok: true; version: number }
   | {
       ok: false;
-      error: "unauthorized" | "invalid" | "invalid_client" | "not_found" | "no_draft" | "conflict" | "unknown";
+      error: "unauthorized" | "invalid" | "invalid_client" | "not_found" | "no_draft" | "conflict" | "too_large" | "unknown";
     };
 export type BudgetDefaultsResult =
   | { ok: true }
