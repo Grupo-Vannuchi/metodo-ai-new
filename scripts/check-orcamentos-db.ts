@@ -1109,12 +1109,21 @@ check("search: by words without accents ('escavacao' finds 'ESCAVAÇÃO') and by
   assert.ok(inputs && inputs.length > 0 && inputs.every((h) => h.kind === "INPUT"));
 });
 
-check("search: % and _ are literal; 6 words at most; 30 results; the version's month only", async () => {
+check("search: % and _ are literal; 6 words at most; the first 30 in order, the 30th with its price; the version's month only", async () => {
   const { versionId } = await draftOn(tables.a);
   assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "%", null), [], "a literal %, found in no description");
   assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "_", null), []);
-  for (let i = 1; i <= 35; i++) await catalogItem(`9${String(i).padStart(3, "0")}`, `ITEM DE LOTE ${i}`, "INPUT");
-  assert.equal((await searchSinapi(ctx.orgA, versionId, "lote", null))?.length, 30);
+  // Written from 35 down to 1: the 30 are picked by the order, never by how the rows happen to lie on disk.
+  for (let i = 35; i >= 1; i--) await catalogItem(`9${String(i).padStart(3, "0")}`, `ITEM DE LOTE ${i}`, "INPUT");
+  await priceInA("INPUT", "9030", "12.34");
+  await priceInA("INPUT", "9031", "56.78");
+  const lot = await searchSinapi(ctx.orgA, versionId, "lote", null);
+  assert.deepEqual(
+    lot?.map((h) => h.code),
+    Array.from({ length: 30 }, (_, i) => `9${String(i + 1).padStart(3, "0")}`),
+  );
+  assert.deepEqual([lot?.[29].cost, lot?.[29].noCost], ["12.34", false], "the last one inside the limit keeps its price");
+  assert.ok(lot?.slice(0, 29).every((h) => h.cost === null && h.noCost));
   assert.equal(
     (await searchSinapi(ctx.orgA, versionId, "item de lote 35 item lote naoexiste", null))?.length,
     1,

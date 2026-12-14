@@ -53,17 +53,24 @@ export async function searchSinapi(
   // The month as text: a Date could go typed as timestamptz, and the session's time zone would move it a day (the
   // auditor's N1). Today Supabase and the local Postgres run in UTC.
   const month = v.sinapiTable.month.toISOString().slice(0, 10);
+  const exact = words.join(" ");
+  // The 30 items first, their prices after. Right after an import the planner's statistics are stale: it takes the
+  // price table for one row and reads it whole for every item that matches (10 s with 10,678 items, the 7c-2 measure).
+  // Picked first, the join is 30 lookups by the price's unique index. The same rows in the same order: the price is
+  // unique by (tableId, kind, code), and the item by (organizationId, month, kind, code) makes the order total.
   const rows = await db.$queryRaw<{ kind: string; code: string; description: string; unit: string; value: string | null }[]>`
     SELECT i."kind"::text AS kind, i."code", i."description", i."unit", p."value"::text AS value
-      FROM "sinapi_items" i
+      FROM (SELECT i."kind", i."code", i."description", i."unit"
+              FROM "sinapi_items" i
+             WHERE i."organizationId" = ${organizationId} AND i."month" = ${month}::date
+               ${kind ? Prisma.sql`AND i."kind" = ${kind}::"SinapiItemKind"` : Prisma.empty}
+               AND (${code ? Prisma.sql`i."code" LIKE ${`${like(code)}%`} ESCAPE '\\' OR` : Prisma.empty} (${described}))
+             ORDER BY (i."code" = ${exact}) DESC, i."kind", i."code"
+             LIMIT ${SEARCH_LIMIT}) i
       LEFT JOIN "sinapi_prices" p
         ON p."organizationId" = ${organizationId} AND p."tableId" = ${v.sinapiTableId}
        AND p."kind" = i."kind" AND p."code" = i."code"
-     WHERE i."organizationId" = ${organizationId} AND i."month" = ${month}::date
-       ${kind ? Prisma.sql`AND i."kind" = ${kind}::"SinapiItemKind"` : Prisma.empty}
-       AND (${code ? Prisma.sql`i."code" LIKE ${`${like(code)}%`} ESCAPE '\\' OR` : Prisma.empty} (${described}))
-     ORDER BY (i."code" = ${words.join(" ")}) DESC, i."kind", i."code"
-     LIMIT ${SEARCH_LIMIT}`;
+     ORDER BY (i."code" = ${exact}) DESC, i."kind", i."code"`;
   return rows.map((r) => {
     const k = r.kind === "INPUT" ? "INPUT" : "COMPOSITION";
     const noCost = r.value === null || (k === "COMPOSITION" && Number(r.value) === 0);
