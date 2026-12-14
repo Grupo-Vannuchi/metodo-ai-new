@@ -26,6 +26,8 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
   if (!budget) notFound();
   const t = await getTranslations("orcamentos");
   const ts = await getTranslations("sinapi");
+  // BDI and taxes as the page's language writes a percent: "25,00" in pt, "25.00" in en.
+  const pct = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const tableLabel = (x: BudgetTableRef) => `${x.uf} · ${formatSinapiMonth(x.month)} · ${ts(`regime.${x.regime}`)}`;
   const linkText = (l: CrmLink | null, what: "opportunity" | "company" | "contact") =>
     l === null ? null : "removed" in l ? t(`client.removed.${what}`) : l.name;
@@ -85,9 +87,9 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
             <li key={v.id} className="rounded-xl border border-border bg-card p-4 text-sm">
               <p className="font-medium">{t("versionLabel", { number: v.number, status: t(`status.${v.status}`) })}</p>
               <p className="text-muted-foreground">
-                {t("detail.table")}: {tableLabel(v.table)} · {t("detail.bdi")}: {v.bdi}% · {t("detail.tax")}:{" "}
-                {v.tax}% · {t("detail.cost")}: <span className="tabular-nums">{brl(v.totalCost)}</span> ·{" "}
-                {t("detail.price")}:{" "}
+                {t("detail.table")}: {tableLabel(v.table)} · {t("detail.bdi")}: {pct.format(Number(v.bdi))}% ·{" "}
+                {t("detail.tax")}: {pct.format(Number(v.tax))}% · {t("detail.cost")}:{" "}
+                <span className="tabular-nums">{brl(v.totalCost)}</span> · {t("detail.price")}:{" "}
                 <span className="tabular-nums">{brl(v.totalPrice)}</span>
               </p>
             </li>
