@@ -2,12 +2,13 @@
  * Database check of the SINAPI import (Orçamentos 7b-2): what only the real Postgres proves. The import in slices
  * (src/lib/sinapi/import.ts) and its raw writes (bulk-insert.ts), the deletion and the last choice (tables.ts), the upload
  * panel's state (src/lib/queries/sinapi.ts), the three locks (locks.ts) and the isolation between companies, over the
- * synthetic workbook (scripts/lib/sinapi-fixture.ts).
+ * synthetic workbook (scripts/lib/sinapi-fixture.ts); and the budget (Orçamentos 7c-1): creation with the code, the
+ * header, the client links and the company defaults (src/lib/budget/budgets.ts, src/lib/queries/budgets.ts).
  *
  * Creates two companies (`SINAPI-DB-A/B-<stamp>`) and ALWAYS deletes them with all they hold, and their files in
  * `.media-private/sinapi/<company>/`, even when a check fails. A run that is killed leaves them behind: delete by hand
- * the organizations whose `slug` starts with `sinapi-db-` (their sinapi_* rows and budget_settings first) and those
- * folders.
+ * the organizations whose `slug` starts with `sinapi-db-` (their budgets, sinapi_* rows, budget_settings and the CRM
+ * rows the budget cases create first) and those folders.
  *
  * Run: npm run check:orcamentos:db   (local only: the local Postgres up, a valid .env, files on the local disk)
  */
@@ -41,6 +42,9 @@ import {
   type SliceOutcome,
 } from "@/lib/sinapi/import";
 import { removeSinapiTable, saveLastChoice } from "@/lib/sinapi/tables";
+import { createBudget, getBudgetDefaults, saveBudgetDefaults, updateBudgetHeader } from "@/lib/budget/budgets";
+import { getBudget, listBudgets } from "@/lib/queries/budgets";
+import { budgetHeaderSchema, newBudgetSchema } from "@/lib/budget/rules";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:orcamentos:db", connectionString);
@@ -115,6 +119,38 @@ async function importRow(id: string) {
   assert.ok(row);
   return row;
 }
+
+/** A ready SP Onerado table of a month for the budget cases, through the real import (the synthetic file). */
+async function readyTable(org: string, month: string, date: Date) {
+  const { id } = await upload(org, ["SP"], ["ONERADO"], { month });
+  assert.deepEqual((await runAll(org, id)).last, { status: "ready", skipped: [] });
+  const table = await tableOf(org, date, "SP", "ONERADO");
+  assert.ok(table?.ready);
+  return table.id;
+}
+
+/** A company, a contact and an open opportunity of `org` (raw: the CRM's own actions are not under test). */
+async function crmOf(org: string) {
+  const company = await prisma.company.create({ data: { organizationId: org, name: `Cliente ${stamp}` } });
+  const contact = await prisma.contact.create({ data: { organizationId: org, name: `Contato ${stamp}` } });
+  const pipeline = await prisma.pipeline.create({
+    data: { organizationId: org, name: "Funil", order: 0, isDefault: true },
+  });
+  const stage = await prisma.stage.create({
+    data: { organizationId: org, pipelineId: pipeline.id, name: "Novo", order: 0 },
+  });
+  const opportunity = await prisma.opportunity.create({
+    data: { organizationId: org, pipelineId: pipeline.id, stageId: stage.id, title: `Obra ${stamp}` },
+  });
+  return { company: company.id, contact: contact.id, opportunity: opportunity.id };
+}
+
+const header = (v: Record<string, unknown> = {}) =>
+  budgetHeaderSchema.parse({ title: "Casa térrea", bdi: 25, tax: 8.65, ...v });
+const newBudget = (tableId: string, v: Record<string, unknown> = {}) =>
+  newBudgetSchema.parse({ title: "Casa térrea", bdi: 25, tax: 8.65, sinapiTableId: tableId, ...v });
+const OWNER = { userId: "check-owner", crm: true };
+const tables = { a: "", b: "" };
 
 const cases: { name: string; fn: () => Promise<void> }[] = [];
 const check = (name: string, fn: () => Promise<void>) => cases.push({ name, fn });
@@ -475,6 +511,202 @@ check("a table in use by a budget is not deleted (in_use), and the table, its pr
   assert.deepEqual(await rows(), { tables: 0, items: 0, lines: 0, prices: 0 });
 });
 
+check("budget: five created at once take 0001/26 to 0005/26, each with version 1 in draft on its table", async () => {
+  tables.a = await readyTable(ctx.orgA, "06/2026", new Date("2026-06-01T00:00:00Z"));
+  const now = new Date("2026-08-10T15:00:00Z");
+  const made = await Promise.all(
+    [1, 2, 3, 4, 5].map((i) => createBudget(ctx.orgA, OWNER, newBudget(tables.a, { title: `Obra ${i}` }), now)),
+  );
+  const codes = made.map((m) => (m.ok ? m.code : m.error)).sort();
+  assert.deepEqual(codes, ["0001/26", "0002/26", "0003/26", "0004/26", "0005/26"]);
+  const versions = await prisma.budgetVersion.findMany({ where: { organizationId: ctx.orgA } });
+  assert.equal(versions.length, 5);
+  for (const v of versions) {
+    assert.deepEqual(
+      [v.number, v.status, v.sinapiTableId, v.bdi.toFixed(2), v.tax.toFixed(2), v.version, v.totalPrice.toFixed(2)],
+      [1, "DRAFT", tables.a, "25.00", "8.65", 0, "0.00"],
+    );
+  }
+});
+
+check("budget: the number follows the Brasília year (23:30 of 31/12 is still the old year), never a count", async () => {
+  const lastOfYear = await createBudget(ctx.orgA, OWNER, newBudget(tables.a), new Date("2027-01-01T02:30:00Z"));
+  assert.deepEqual(lastOfYear.ok && lastOfYear.code, "0006/26");
+  const firstOfYear = await createBudget(ctx.orgA, OWNER, newBudget(tables.a), new Date("2027-01-01T03:30:00Z"));
+  assert.deepEqual(firstOfYear.ok && firstOfYear.code, "0001/27");
+  await prisma.budget.deleteMany({ where: { organizationId: ctx.orgA, seqYear: 2026, seqNumber: 3 } });
+  await prisma.budget.create({
+    data: {
+      organizationId: ctx.orgA,
+      code: "0040/26",
+      seqYear: 2026,
+      seqNumber: 40,
+      title: "Antigo",
+      createdAt: new Date("2026-01-05T12:00:00Z"),
+    },
+  });
+  const next = await createBudget(ctx.orgA, OWNER, newBudget(tables.a), new Date("2026-08-10T15:00:00Z"));
+  assert.deepEqual(next.ok && next.code, "0041/26", "the highest + 1: not the count + 1, not the newest + 1");
+});
+
+check("budget client: without the CRM any link is refused; with it, another company's id is refused, never nulled", async () => {
+  const mine = await crmOf(ctx.orgA);
+  const theirs = await crmOf(ctx.orgB);
+  const noCrm = { userId: "check-member", crm: false };
+  const refused = await createBudget(ctx.orgA, noCrm, newBudget(tables.a, { companyId: mine.company }));
+  assert.deepEqual(refused, { ok: false, error: "invalid_client" });
+  const typed = await createBudget(ctx.orgA, noCrm, newBudget(tables.a, { clientName: "Sr. Cliente" }));
+  assert.ok(typed.ok);
+  const foreign = [{ companyId: theirs.company }, { contactId: theirs.contact }, { opportunityId: theirs.opportunity }];
+  for (const link of foreign) {
+    assert.deepEqual(await createBudget(ctx.orgA, OWNER, newBudget(tables.a, link)), {
+      ok: false,
+      error: "invalid_client",
+    });
+  }
+  assert.deepEqual(await createBudget(ctx.orgA, OWNER, newBudget(tables.a, { opportunityId: "nope" })), {
+    ok: false,
+    error: "invalid_client",
+  });
+  const linked = await createBudget(
+    ctx.orgA,
+    OWNER,
+    newBudget(tables.a, { opportunityId: mine.opportunity, companyId: mine.company, contactId: mine.contact }),
+  );
+  assert.ok(linked.ok);
+  const row = await prisma.budget.findFirst({ where: { id: linked.id, organizationId: ctx.orgA } });
+  assert.deepEqual(
+    [row?.opportunityId, row?.companyId, row?.contactId],
+    [mine.opportunity, mine.company, mine.contact],
+  );
+});
+
+check("budget table: another company's table, or one still importing, is refused (table_not_ready)", async () => {
+  tables.b = await readyTable(ctx.orgB, "06/2026", new Date("2026-06-01T00:00:00Z"));
+  assert.deepEqual(await createBudget(ctx.orgA, OWNER, newBudget(tables.b)), { ok: false, error: "table_not_ready" });
+  await prisma.sinapiTable.updateMany({ where: { id: tables.a, organizationId: ctx.orgA }, data: { ready: false } });
+  try {
+    assert.deepEqual(await createBudget(ctx.orgA, OWNER, newBudget(tables.a)), { ok: false, error: "table_not_ready" });
+  } finally {
+    await prisma.sinapiTable.updateMany({ where: { id: tables.a, organizationId: ctx.orgA }, data: { ready: true } });
+  }
+});
+
+check("budget header: one transaction, the draft first on its version (conflict for the stale one), then title and client", async () => {
+  const made = await createBudget(ctx.orgA, OWNER, newBudget(tables.a, { title: "Antes" }));
+  assert.ok(made.ok);
+  const first = await updateBudgetHeader(ctx.orgA, OWNER, made.id, 0, header({ title: "Depois", bdi: 30, tax: 10 }));
+  assert.deepEqual(first, { ok: true, version: 1 });
+  const stale = await updateBudgetHeader(ctx.orgA, OWNER, made.id, 0, header({ title: "Perdida", bdi: 1 }));
+  assert.deepEqual(stale, { ok: false, error: "conflict" });
+  const budget = await prisma.budget.findFirst({ where: { id: made.id, organizationId: ctx.orgA } });
+  const draft = await prisma.budgetVersion.findFirst({ where: { budgetId: made.id, organizationId: ctx.orgA } });
+  assert.deepEqual(
+    [budget?.title, draft?.bdi.toFixed(2), draft?.tax.toFixed(2), draft?.version],
+    ["Depois", "30.00", "10.00", 1],
+    "the stale save wrote nothing, not even the title",
+  );
+  assert.deepEqual(await updateBudgetHeader(ctx.orgB, OWNER, made.id, 1, header()), { ok: false, error: "not_found" });
+});
+
+check("budget header: only with an open draft; the title and client hold for every version, the approved one too", async () => {
+  const made = await createBudget(ctx.orgA, OWNER, newBudget(tables.a, { title: "V1" }));
+  assert.ok(made.ok);
+  await prisma.budgetVersion.updateMany({
+    where: { budgetId: made.id, organizationId: ctx.orgA },
+    data: { status: "APPROVED", approvedAt: new Date() },
+  });
+  assert.deepEqual(await updateBudgetHeader(ctx.orgA, OWNER, made.id, 0, header({ title: "X" })), {
+    ok: false,
+    error: "no_draft",
+  });
+  await prisma.budgetVersion.create({
+    data: { organizationId: ctx.orgA, budgetId: made.id, number: 2, sinapiTableId: tables.a, bdi: "25", tax: "8.65" },
+  });
+  assert.deepEqual(await updateBudgetHeader(ctx.orgA, OWNER, made.id, 0, header({ title: "Título novo", bdi: 12 })), {
+    ok: true,
+    version: 1,
+  });
+  const detail = await getBudget(ctx.orgA, made.id, true);
+  assert.equal(detail?.title, "Título novo");
+  const [v2, v1] = detail?.versions ?? [];
+  assert.deepEqual([v2?.number, v2?.status, v2?.bdi], [2, "DRAFT", "12.00"]);
+  assert.deepEqual([v1?.number, v1?.status, v1?.bdi], [1, "APPROVED", "25.00"], "the approved version keeps its BDI");
+  assert.equal(detail?.draft?.number, 2);
+});
+
+check("budget client on edit: without the CRM the stored links stay; a removed link reads 'removed', never breaks", async () => {
+  const mine = await crmOf(ctx.orgA);
+  const made = await createBudget(
+    ctx.orgA,
+    OWNER,
+    newBudget(tables.a, { companyId: mine.company, opportunityId: mine.opportunity }),
+  );
+  assert.ok(made.ok);
+  const member = { userId: "check-member", crm: false };
+  assert.deepEqual(await updateBudgetHeader(ctx.orgA, member, made.id, 0, header({ companyId: mine.company })), {
+    ok: false,
+    error: "invalid_client",
+  });
+  assert.deepEqual(await updateBudgetHeader(ctx.orgA, member, made.id, 0, header({ title: "Sem CRM" })), {
+    ok: true,
+    version: 1,
+  });
+  const kept = await prisma.budget.findFirst({ where: { id: made.id, organizationId: ctx.orgA } });
+  assert.deepEqual([kept?.title, kept?.companyId, kept?.opportunityId], ["Sem CRM", mine.company, mine.opportunity]);
+  await prisma.opportunity.deleteMany({ where: { id: mine.opportunity, organizationId: ctx.orgA } });
+  await prisma.company.deleteMany({ where: { id: mine.company, organizationId: ctx.orgA } });
+  const detail = await getBudget(ctx.orgA, made.id, true);
+  assert.deepEqual(detail?.opportunity, { id: mine.opportunity, removed: true });
+  assert.deepEqual(detail?.company, { id: mine.company, removed: true });
+  const listed = (await listBudgets(ctx.orgA, true)).find((r) => r.id === made.id);
+  assert.deepEqual(listed?.client, { kind: "removed", what: "company" });
+  assert.deepEqual((await listBudgets(ctx.orgA, false)).find((r) => r.id === made.id)?.client, { kind: "crm" });
+  assert.equal((await getBudget(ctx.orgA, made.id, false))?.crmHidden, true);
+});
+
+check("budget defaults: 0 and 0 without a row; saved with the upload's last choice in one row, never a P2002 out", async () => {
+  const org = ctx.orgB;
+  await prisma.budgetSettings.deleteMany({ where: { organizationId: org } });
+  assert.deepEqual(await getBudgetDefaults(org), { bdi: "0.00", tax: "0.00" });
+  await Promise.all([
+    saveBudgetDefaults(org, { bdi: "22.50", tax: "6.00" }),
+    saveLastChoice(org, ["SP"], ["ONERADO"]),
+  ]);
+  assert.equal(await prisma.budgetSettings.count({ where: { organizationId: org } }), 1);
+  await saveLastChoice(org, ["RJ"], ["DESONERADO"]);
+  assert.deepEqual(
+    await getBudgetDefaults(org),
+    { bdi: "22.50", tax: "6.00" },
+    "the upload's choice keeps the defaults",
+  );
+  await saveBudgetDefaults(org, { bdi: "0.00", tax: "50.00" });
+  const row = await prisma.budgetSettings.findFirst({ where: { organizationId: org } });
+  assert.deepEqual([row?.lastUfs, row?.bdi.toFixed(2), row?.tax.toFixed(2)], [["RJ"], "0.00", "50.00"]);
+});
+
+check("budget queries: the list and the detail of one company never show another's", async () => {
+  const august = new Date("2026-08-10T15:00:00Z");
+  const made = await createBudget(ctx.orgB, OWNER, newBudget(tables.b, { title: "Da B" }), august);
+  assert.ok(made.ok);
+  assert.equal(made.code, "0001/26", "the number is per company");
+  assert.equal(await getBudget(ctx.orgA, made.id, true), null);
+  assert.ok(!(await listBudgets(ctx.orgA, true)).some((r) => r.id === made.id));
+  const listB = await listBudgets(ctx.orgB, true);
+  assert.deepEqual(
+    listB.map((r) => [
+      r.code,
+      r.title,
+      r.table.uf,
+      r.table.regime,
+      r.latest.number,
+      r.latest.status,
+      r.latest.totalPrice,
+    ]),
+    [["0001/26", "Da B", "SP", "ONERADO", 1, "DRAFT", "0.00"]],
+  );
+});
+
 async function main() {
   try {
     const a = await prisma.organization.create({ data: { name: `SINAPI-DB-A-${stamp}`, slug: `sinapi-db-a-${stamp}` } });
@@ -490,13 +722,18 @@ async function main() {
       }
       console.log(`  ✓ ${c.name}`);
     }
-    console.log(`\n✅ SINAPI import (database): ${cases.length} checks passed.`);
+    console.log(`\n✅ Orçamentos (database): ${cases.length} checks passed.`);
   } finally {
     const orgs = [ctx.orgA, ctx.orgB].filter(Boolean);
     if (orgs.length) {
       const where = { organizationId: { in: orgs } };
       // Budgets first: budget_versions.sinapiTableId → sinapi_tables is RESTRICT (their versions go in cascade).
       await prisma.budget.deleteMany({ where });
+      await prisma.opportunity.deleteMany({ where });
+      await prisma.stage.deleteMany({ where });
+      await prisma.pipeline.deleteMany({ where });
+      await prisma.contact.deleteMany({ where });
+      await prisma.company.deleteMany({ where });
       await prisma.sinapiPrice.deleteMany({ where });
       await prisma.sinapiTable.deleteMany({ where });
       await prisma.sinapiItem.deleteMany({ where });
