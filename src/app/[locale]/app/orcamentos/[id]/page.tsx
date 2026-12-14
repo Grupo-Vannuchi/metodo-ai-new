@@ -7,14 +7,16 @@ import { resolveLocale } from "@/i18n/routing";
 import { budgetFormOptions, getBudget, type BudgetTableRef, type CrmLink } from "@/lib/queries/budgets";
 import { formatSinapiMonth } from "@/lib/sinapi/format";
 import { BudgetForm } from "@/components/orcamentos/budget-form";
+import { getBudgetTree } from "@/lib/queries/budget-tree";
+import { BudgetTree } from "@/components/orcamentos/budget-tree";
 
 export const dynamic = "force-dynamic";
 
 const brl = (s: string) => Number(s).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const kept = (l: CrmLink | null) => (l && !("removed" in l) ? l.id : "");
 
-/** One budget: the header (editable while a draft is open, plan 7c-1, D6) and its versions. The building of the
- *  budget (stages, services, totals) arrives in 7c-2. */
+/** One budget: the header (editable while a draft is open, plan 7c-1, D6), its versions and the build (plan 7c-2,
+ *  D9): the open draft's, or the newest version's, read only, when there is no draft. */
 export default async function BudgetPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
   const { locale: raw, id } = await params;
   const locale = resolveLocale(raw);
@@ -38,6 +40,8 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
     budget.crmHidden ? t("detail.crmHidden") : null,
   ].filter((x): x is string => Boolean(x));
   const options = budget.draft && crm ? await budgetFormOptions(ctx.organizationId, true) : null;
+  const shown = budget.draft ?? budget.versions[0] ?? null;
+  const tree = shown ? await getBudgetTree(ctx.organizationId, shown.id) : null;
 
   return (
     <>
@@ -93,9 +97,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
         </ul>
       </section>
 
-      <p className="rounded-xl border border-dashed border-border p-6 text-center text-muted-foreground">
-        {t("detail.building")}
-      </p>
+      {tree ? <BudgetTree budgetId={budget.id} tree={tree} editable={budget.draft !== null} /> : null}
     </>
   );
 }
