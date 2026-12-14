@@ -2,8 +2,8 @@
  * Self-check of the SINAPI reading (Orçamentos 7b-2), with no database, network or `.env`: the cell parser
  * (src/lib/sinapi/layout.ts), the zip reordering (zip-order.ts), the steps and the cursor (cursor.ts), and the check
  * and the slices over a synthetic workbook in the Caixa's layout (read.ts, scripts/lib/sinapi-fixture.ts), and the
- * pure parts of the upload (upload.ts); and the pure rules of the budget header (src/lib/budget/rules.ts: the code,
- * BDI and taxes, the client).
+ * pure parts of the upload (upload.ts); the pure rules of the budget header and nodes (src/lib/budget/rules.ts: the
+ * code, BDI and taxes, the client, quantities and free items); and the budget engine (src/lib/budget/engine.ts).
  *
  * THE TRAP: `tmp.file`, from the same `tmp` module exceljs loads, is swapped for one that throws, for the whole run.
  * exceljs 4.4.0 writes a worksheet to a temp file when the sheet comes before xl/sharedStrings.xml and
@@ -24,6 +24,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { Readable } from "node:stream";
 import ExcelJS from "exceljs";
+import { Prisma } from "@prisma/client";
 import {
   buildSteps,
   newCursor,
@@ -62,13 +63,38 @@ import {
 import { acceptedSinapiType, markedRegimes, markedUfs } from "../src/lib/sinapi/upload";
 import {
   BUDGET_BDI_MAX,
+  BUDGET_MAX_NODES,
   BUDGET_TAX_MAX,
   budgetCode,
   budgetDefaultsSchema,
   budgetHeaderSchema,
+  freeItemSchema,
+  groupSchema,
   hasCrmLink,
+  initiallyCollapsed,
   newBudgetSchema,
+  nodeEditSchema,
+  searchWords,
+  serviceSchema,
 } from "../src/lib/budget/rules";
+import {
+  D,
+  MAX_TOTAL,
+  MAX_UNIT,
+  TooLarge,
+  compositionCost,
+  explode,
+  fits,
+  inputCost,
+  lineMoney,
+  money,
+  priceBook,
+  rollUp,
+  summary,
+  toD,
+  type MoneyNode,
+  type PriceBook,
+} from "../src/lib/budget/engine";
 import {
   STREAM_FIRST,
   STREAM_GUARD_BYTES,
@@ -83,7 +109,7 @@ import {
   FIXTURE_RECIPES,
   RECIPE_ONLY_INPUT,
   buildSinapiFixture,
-  compositionCost,
+  compositionCost as fixtureCompositionCost,
   inputPrice,
   type FixtureOptions,
 } from "./lib/sinapi-fixture";
@@ -183,7 +209,7 @@ function expectedPrices(pairs: readonly SinapiTablePair[]): PriceRow[] {
       regime: p.regime,
       kind: "COMPOSITION",
       code: c.code,
-      value: compositionCost(c.code, p.uf, p.regime).toFixed(2),
+      value: fixtureCompositionCost(c.code, p.uf, p.regime).toFixed(2),
     })),
   ]);
 }
@@ -251,6 +277,42 @@ function rename(b: Buffer, z: ReturnType<typeof zipEntries>, from: string, to: s
   b.write(to, e.cd + 46, "utf8");
   b.write(to, e.local + 30, "utf8");
 }
+
+type RecipeSpec = Record<string, ["INPUT" | "COMPOSITION", string, string][]>;
+
+/** A price book for the engine cases, from plain strings, through the engine's own border (priceBook), like the rows
+ *  pricing.ts reads. */
+function book(v: {
+  recipes?: RecipeSpec;
+  inputs?: Record<string, string | null>;
+  comps?: Record<string, string>;
+  adjusted?: Record<string, string>;
+}): PriceBook {
+  return priceBook({
+    recipes: Object.entries(v.recipes ?? {}).flatMap(([compositionCode, lines]) =>
+      lines.map(([kind, itemCode, coefficient]) => ({ compositionCode, kind, itemCode, coefficient })),
+    ),
+    inputPrices: Object.entries(v.inputs ?? {}).map(([code, value]) => ({ code, value })),
+    compositionCosts: Object.entries(v.comps ?? {}).map(([code, value]) => ({ code, value })),
+    adjusted: Object.entries(v.adjusted ?? {}).map(([code, price]) => ({ code, price })),
+  });
+}
+
+/** P → Q (2,5) and x (0,1234567); Q → R (0,3) and x (1,5); R → x (0,0000001) and y (4). */
+const THREE_LEVELS: RecipeSpec = {
+  P: [
+    ["COMPOSITION", "Q", "2.5"],
+    ["INPUT", "x", "0.1234567"],
+  ],
+  Q: [
+    ["COMPOSITION", "R", "0.3"],
+    ["INPUT", "x", "1.5"],
+  ],
+  R: [
+    ["INPUT", "x", "0.0000001"],
+    ["INPUT", "y", "4"],
+  ],
+};
 
 // ---- cases -----------------------------------------------------------------------------------------------------
 const cases: { name: string; fn: () => Promise<void> | void }[] = [
@@ -745,6 +807,198 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.equal(hasCrmLink({ ...h, opportunityId: "o1" }), true);
       assert.equal(newBudgetSchema.safeParse({ title: "x", bdi: 0, tax: 0 }).success, false, "the table is required");
       assert.equal(newBudgetSchema.parse({ title: "x", bdi: 0, tax: 0, sinapiTableId: " t1 " }).sinapiTableId, "t1");
+    },
+  },
+  {
+    name: "budget engine: explode multiplies the coefficients down three levels, never rounding; a cycle or no recipe is null",
+    fn: () => {
+      const b = book({ recipes: { ...THREE_LEVELS, S: [["COMPOSITION", "T", "1"]], T: [["COMPOSITION", "S", "1"]] } });
+      const p = explode(b, "P");
+      assert.ok(p);
+      assert.equal(p.get("x")?.toString(), "3.873456775", "0,1234567 + 2,5 × (1,5 + 0,3 × 0,0000001)");
+      assert.equal(p.get("y")?.toString(), "3", "2,5 × 0,3 × 4");
+      assert.equal(explode(b, "S"), null, "S → T → S is a cycle: null, never a loop");
+      assert.equal(explode(b, "Z"), null, "a composition without a recipe");
+      assert.equal(explode(book({ recipes: { P: [["COMPOSITION", "Z", "1"]] } }), "P"), null, "a child without a recipe");
+    },
+  },
+  {
+    name: "budget engine: a published composition plus its adjusted inputs; 60 digits keep the cent (1,00, not 1,01)",
+    fn: () => {
+      const base = { recipes: THREE_LEVELS, inputs: { x: "10.00", y: "20.00" }, comps: { P: "100.00", Q: "5", R: "1" } };
+      assert.equal(compositionCost(book(base), "P")?.toString(), "100", "no adjustment: the published cost");
+      assert.equal(compositionCost(book({ comps: { L: "7.50" } }), "L")?.toString(), "7.5", "no adjustment, no recipe needed");
+      const adjusted = compositionCost(book({ ...base, adjusted: { x: "12.00" } }), "P");
+      assert.equal(adjusted?.toString(), "107.74691355", "100 + 3,873456775 × (12 − 10), not rounded");
+      assert.equal(money(adjusted!).toFixed(2), "107.75");
+      // Plan 7c-2, "O caso de precisão do P2": the exact value is 1,00499999999999999999997. The values come as the
+      // database gives them, Prisma.Decimal with 20 digits: priceBook converts them at the border (the auditor's B3).
+      const db = (s: string) => new Prisma.Decimal(s);
+      const precise = compositionCost(
+        priceBook({
+          recipes: [
+            { compositionCode: "A", kind: "COMPOSITION", itemCode: "B", coefficient: db("1.3244467") },
+            { compositionCode: "B", kind: "COMPOSITION", itemCode: "C", coefficient: db("0.0028147") },
+            { compositionCode: "C", kind: "INPUT", itemCode: "X", coefficient: db("0.7410113") },
+          ],
+          inputPrices: [{ code: "X", value: db("10.00") }],
+          compositionCosts: [
+            { code: "A", value: db("1.00") },
+            { code: "B", value: db("5.00") },
+            { code: "C", value: db("5.00") },
+          ],
+          adjusted: [{ code: "X", price: db("11.81") }],
+        }),
+        "A",
+      );
+      assert.equal(precise?.toString(), "1.00499999999999999999997");
+      assert.equal(money(precise!).toFixed(2), "1.00", "with 20 digits this would be 1,01");
+      assert.equal(new D("0.1").precision(), 1);
+      assert.equal(D.precision, 60);
+    },
+  },
+  {
+    name: "budget engine: 'sem custo' by the recipe, recursively; a missing price keeps it null; cycles are null; base 0",
+    fn: () => {
+      const recipes: RecipeSpec = {
+        ...THREE_LEVELS,
+        N: [["INPUT", "x", "2"], ["COMPOSITION", "P", "0.5"], ["COMPOSITION", "M", "1"]],
+        M: [["INPUT", "y", "3"]],
+        U: [["INPUT", "nopr", "1"]],
+        C1: [["COMPOSITION", "C2", "1"]],
+        C2: [["COMPOSITION", "C1", "1"]],
+        S: [["COMPOSITION", "T", "1"]],
+        T: [["COMPOSITION", "S", "1"]],
+        G: [["INPUT", "semcaixa", "2"]],
+      };
+      const comps = { P: "100.00", Q: "5", R: "1", N: "0", M: "0", U: "0", C1: "0", C2: "0", S: "10.00", T: "10.00", G: "50.00" };
+      const inputs = { x: "10.00", y: "20.00", nopr: null, semcaixa: null };
+      assert.equal(compositionCost(book({ recipes, comps, inputs }), "N")?.toString(), "130", "2 × 10 + 0,5 × 100 + 3 × 20");
+      const adj = book({ recipes, comps, inputs, adjusted: { x: "12.00" } });
+      assert.equal(compositionCost(adj, "N")?.toString(), "137.873456775", "the child P with its adjustment");
+      assert.equal(compositionCost(adj, "U"), null, "an input without price: still 'sem custo'");
+      assert.equal(compositionCost(book({ recipes, comps, inputs, adjusted: { nopr: "5" } }), "U")?.toString(), "5");
+      assert.equal(compositionCost(adj, "C1"), null, "a cycle between 'sem custo' compositions");
+      assert.equal(compositionCost(adj, "S"), null, "a cycle in a published one, once it is exploded (P3)");
+      // The base 0 (Q6): the adjusted input without a Caixa price counts its whole price; measured 0 times in SP.
+      assert.equal(compositionCost(book({ recipes, comps, inputs, adjusted: { semcaixa: "3" } }), "G")?.toString(), "56");
+      assert.equal(compositionCost(adj, "NOPE"), null, "not in the table");
+    },
+  },
+  {
+    name: "budget engine: input cost; a line to the cent (PU 4 × CU at BDI 100 and taxes 50); too_large past the column",
+    fn: () => {
+      const b = book({ inputs: { x: "10.00", nopr: null }, adjusted: { x: "12.00" } });
+      assert.equal(inputCost(b, "x")?.toString(), "12");
+      assert.equal(inputCost(book({ inputs: { x: "10.00" } }), "x")?.toString(), "10");
+      assert.equal(inputCost(b, "nopr"), null);
+      assert.equal(inputCost(b, "absent"), null);
+      const s1 = lineMoney(toD("2.5"), toD("107.75"), toD("25"), toD("8.65"));
+      assert.deepEqual(
+        [s1.unitPrice?.toFixed(2), s1.totalCost.toFixed(2), s1.totalPrice.toFixed(2)],
+        ["147.44", "269.38", "368.60"],
+        "PU = round(107,75 × 1,25 ÷ 0,9135); cost round(269,375) half up",
+      );
+      const four = lineMoney(toD("1"), toD("10.00"), toD("100"), toD("50"));
+      assert.equal(four.unitPrice?.toFixed(2), "40.00");
+      const none = lineMoney(toD("3"), null, toD("25"), toD("8.65"));
+      assert.deepEqual([none.unitPrice, none.totalCost.toFixed(2), none.totalPrice.toFixed(2)], [null, "0.00", "0.00"]);
+      assert.equal(fits(MAX_UNIT, MAX_UNIT), true);
+      assert.equal(fits(MAX_UNIT.plus("0.01"), MAX_UNIT), false);
+      assert.equal(fits(MAX_TOTAL, MAX_TOTAL), true);
+      assert.equal(fits(MAX_TOTAL.plus("0.01"), MAX_TOTAL), false);
+      assert.doesNotThrow(() => lineMoney(toD("1"), MAX_UNIT, toD("0"), toD("0")));
+      assert.throws(() => lineMoney(toD("1"), MAX_UNIT.plus("0.01"), toD("0"), toD("0")), TooLarge);
+      assert.throws(() => lineMoney(toD("100.001"), MAX_UNIT, toD("0"), toD("0")), TooLarge, "the line's total past (16,2)");
+    },
+  },
+  {
+    name: "budget engine: roll-up from the stored costs; lines without cost add 0 and count apart; the summary",
+    fn: () => {
+      const n = (id: string, parentId: string | null, kind: MoneyNode["kind"], quantity?: string, unitCost?: string | null) => ({
+        id,
+        parentId,
+        kind,
+        quantity: quantity === undefined ? null : toD(quantity),
+        unitCost: unitCost === undefined || unitCost === null ? null : toD(unitCost),
+      });
+      const nodes: MoneyNode[] = [
+        n("G1", null, "GROUP"),
+        n("G2", "G1", "GROUP"),
+        n("S1", "G2", "COMPOSITION", "2.5", "107.75"),
+        n("S2", "G2", "INPUT", "1", null),
+        n("S3", "G1", "COMPOSITION", "3", "10.00"),
+        n("F", "G1", "FREE", "1", "0"),
+      ];
+      const r = rollUp(nodes, toD("25"), toD("8.65"));
+      const show = (id: string) => {
+        const m = r.byId.get(id)!;
+        return [m.totalCost.toFixed(2), m.totalPrice.toFixed(2), m.noCost];
+      };
+      assert.deepEqual(show("G2"), ["269.38", "368.60", 1]);
+      assert.deepEqual(show("G1"), ["299.38", "409.64", 1], "S1 + S3; S2 out of the total; F at 0 is not 'sem custo'");
+      assert.deepEqual(show("S2"), ["0.00", "0.00", 1]);
+      assert.deepEqual([r.totalCost.toFixed(2), r.totalPrice.toFixed(2), r.noCost], ["299.38", "409.64", 1]);
+      const s = summary(r.totalCost, r.totalPrice, toD("8.65"));
+      assert.deepEqual([s.taxes.toFixed(2), s.bdi.toFixed(2)], ["35.43", "74.83"], "taxes round(409,64 × 8,65%); BDI the rest");
+      // 100 × MAX_UNIT = 99.999.999.999.999,00 fits; + 1,00 = 100.000.000.000.000,00 does not (the auditor's B1).
+      const big = [n("G", null, "GROUP"), n("a", "G", "FREE", "100", MAX_UNIT.toFixed(2)), n("b", "G", "FREE", "1", "1.00")];
+      assert.throws(() => rollUp(big, toD("0"), toD("0")), TooLarge, "a group past (16,2)");
+    },
+  },
+  {
+    name: "budget rules: the nodes (quantity above 0 with 3 places and its cap, the free item's cost, names, codes)",
+    fn: () => {
+      assert.equal(BUDGET_MAX_NODES, 5000);
+      const svc = (v: object) => serviceSchema.safeParse({ parentId: "g1", kind: "COMPOSITION", code: "2001", quantity: 1, ...v });
+      assert.equal(svc({}).data?.quantity, "1.000");
+      assert.equal(svc({ quantity: 0 }).success, false, "zero is refused");
+      assert.equal(svc({ quantity: -1 }).success, false);
+      assert.equal(svc({ quantity: 1.0005 }).success, false, "four places are refused");
+      assert.equal(svc({ quantity: 0.001 }).data?.quantity, "0.001");
+      assert.equal(svc({ quantity: 9_999_999.999 }).data?.quantity, "9999999.999");
+      assert.equal(svc({ quantity: 10_000_000 }).success, false);
+      assert.equal(svc({ code: "20 01" }).success, false);
+      assert.equal(svc({ kind: "FREE" }).success, false, "a free item goes through freeItemSchema");
+      const free = (v: object) =>
+        freeItemSchema.safeParse({ parentId: "g1", name: "Projeto", unit: "un", unitCost: 0, quantity: 1, ...v });
+      assert.equal(free({}).data?.unitCost, "0.00", "0 stays in the draft (Q5)");
+      assert.equal(free({ unitCost: -0.01 }).success, false);
+      assert.equal(free({ unitCost: 999_999_999.99 }).data?.unitCost, "999999999.99");
+      assert.equal(free({ unitCost: 343_065_156.54 }).data?.unitCost, "343065156.54", "decided on the text (B2)");
+      assert.equal(free({ unitCost: 1.005 }).success, false, "three places in a cost are refused");
+      assert.equal(free({ unitCost: 1_000_000_000 }).success, false);
+      assert.equal(free({ name: " " }).success, false);
+      assert.equal(free({ unit: "x".repeat(21) }).success, false);
+      assert.equal(groupSchema.safeParse({ parentId: null, name: "x".repeat(161) }).success, false);
+      assert.equal(groupSchema.parse({ parentId: "", name: " Fundação " }).parentId, null);
+      assert.equal(nodeEditSchema.safeParse({}).success, false, "an edit changes something");
+      assert.equal(nodeEditSchema.parse({ quantity: 2 }).quantity, "2.000");
+    },
+  },
+  {
+    name: "budget search term: no accents, lower case, at most 100 characters and 6 words; empty is null",
+    fn: () => {
+      assert.deepEqual(searchWords("  ESCAVAÇÃO   Manual "), ["escavacao", "manual"]);
+      assert.deepEqual(searchWords("a b c d e f g h"), ["a", "b", "c", "d", "e", "f"]);
+      assert.equal(searchWords("x".repeat(150))?.[0].length, 100);
+      assert.equal(searchWords("   "), null);
+      assert.deepEqual(searchWords("50%_\\"), ["50%_\\"], "the wildcards are escaped in the query, not dropped here");
+    },
+  },
+  {
+    name: "budget build: up to 500 lines it opens all open; at 501 the level-1 stages open folded (plan D9)",
+    fn: () => {
+      // Two stages, a sub-stage in the first and services after them: the lines a version holds, in the tree's order.
+      const lines = (n: number) => [
+        { id: "s1", depth: 1, kind: "GROUP" },
+        { id: "s1.1", depth: 2, kind: "GROUP" },
+        { id: "s2", depth: 1, kind: "GROUP" },
+        ...Array.from({ length: n - 3 }, (_, i) => ({ id: `l${i}`, depth: 3, kind: "COMPOSITION" })),
+      ];
+      assert.deepEqual(initiallyCollapsed(lines(500)), []);
+      assert.deepEqual(initiallyCollapsed(lines(501)), ["s1", "s2"], "only level 1: the sub-stage opens with its stage");
+      assert.deepEqual(initiallyCollapsed([]), []);
     },
   },
 ];

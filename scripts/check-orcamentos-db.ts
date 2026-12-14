@@ -3,7 +3,9 @@
  * (src/lib/sinapi/import.ts) and its raw writes (bulk-insert.ts), the deletion and the last choice (tables.ts), the upload
  * panel's state (src/lib/queries/sinapi.ts), the three locks (locks.ts) and the isolation between companies, over the
  * synthetic workbook (scripts/lib/sinapi-fixture.ts); and the budget (Orçamentos 7c-1): creation with the code, the
- * header, the client links and the company defaults (src/lib/budget/budgets.ts, src/lib/queries/budgets.ts).
+ * header, the client links and the company defaults (src/lib/budget/budgets.ts, src/lib/queries/budgets.ts); and its
+ * nodes (Orçamentos 7c-2): the price book, the writes with the version, the recompute and the tree
+ * (src/lib/budget/pricing.ts, nodes.ts, src/lib/queries/budget-tree.ts).
  *
  * Creates two companies (`SINAPI-DB-A/B-<stamp>`) and ALWAYS deletes them with all they hold, and their files in
  * `.media-private/sinapi/<company>/`, even when a check fails. A run that is killed leaves them behind: delete by hand
@@ -44,7 +46,27 @@ import {
 import { removeSinapiTable, saveLastChoice } from "@/lib/sinapi/tables";
 import { createBudget, getBudgetDefaults, saveBudgetDefaults, updateBudgetHeader } from "@/lib/budget/budgets";
 import { getBudget, listBudgets } from "@/lib/queries/budgets";
-import { budgetHeaderSchema, newBudgetSchema } from "@/lib/budget/rules";
+import {
+  budgetHeaderSchema,
+  freeItemSchema,
+  groupSchema,
+  newBudgetSchema,
+  nodeEditSchema,
+  serviceSchema,
+} from "@/lib/budget/rules";
+import { toD, lineMoney, money } from "@/lib/budget/engine";
+import {
+  BudgetWriteMismatch,
+  addFreeItem,
+  addGroup,
+  addService,
+  deleteNode,
+  moveNode,
+  updateNode,
+  writeNodeMoney,
+} from "@/lib/budget/nodes";
+import { getBudgetTree } from "@/lib/queries/budget-tree";
+import { searchSinapi } from "@/lib/queries/budget-search";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:orcamentos:db", connectionString);
@@ -151,6 +173,56 @@ const newBudget = (tableId: string, v: Record<string, unknown> = {}) =>
   newBudgetSchema.parse({ title: "Casa térrea", bdi: 25, tax: 8.65, sinapiTableId: tableId, ...v });
 const OWNER = { userId: "check-owner", crm: true };
 const tables = { a: "", b: "" };
+const AUG = new Date("2026-08-10T15:00:00Z");
+const g = (parentId: string | null, name: string) => groupSchema.parse({ parentId: parentId ?? "", name });
+const svc = (parentId: string, kind: "COMPOSITION" | "INPUT", code: string, quantity: number) =>
+  serviceSchema.parse({ parentId, kind, code, quantity });
+const free = (parentId: string, name: string, unitCost: number, quantity: number) =>
+  freeItemSchema.parse({ parentId, name, unit: "un", unitCost, quantity });
+/** A new budget on table A with BDI 25 and taxes 8,65, and its draft version (version 0). */
+async function draftOn(tableId: string, org = ctx.orgA) {
+  const made = await createBudget(org, OWNER, newBudget(tableId), AUG);
+  assert.ok(made.ok);
+  const v = await prisma.budgetVersion.findFirst({ where: { budgetId: made.id, organizationId: org } });
+  assert.ok(v);
+  return { budgetId: made.id, versionId: v.id };
+}
+/** The nodes of a version, by name. */
+async function nodesOf(versionId: string, org = ctx.orgA) {
+  const rows = await prisma.budgetNode.findMany({ where: { versionId, organizationId: org } });
+  return new Map(rows.map((r) => [r.name, r]));
+}
+const SP = (code: string) => inputPrice(code, "SP", "ONERADO");
+const SPC = (code: string) => compositionCost(code, "SP", "ONERADO");
+/** Raw catalog rows in table A's month (or another month), like the fixture's import: an item, its price in table A
+ *  and a recipe. Only codes the fixture does not use (3xxx, 4xxx, 5xxx, 9xxx). */
+async function tableA() {
+  return (await prisma.sinapiTable.findFirst({ where: { id: tables.a, organizationId: ctx.orgA } }))!;
+}
+async function catalogItem(code: string, description: string, kind: "COMPOSITION" | "INPUT", month?: Date) {
+  const t = await tableA();
+  await prisma.sinapiItem.create({
+    data: { organizationId: ctx.orgA, month: month ?? t.month, kind, code, description, unit: "M3", importId: t.importId },
+  });
+}
+async function priceInA(kind: "COMPOSITION" | "INPUT", code: string, value: string) {
+  await prisma.sinapiPrice.create({ data: { organizationId: ctx.orgA, tableId: tables.a, kind, code, value } });
+}
+async function recipeInA(code: string, lines: ["INPUT" | "COMPOSITION", string, string][]) {
+  const t = await tableA();
+  await prisma.sinapiRecipeLine.createMany({
+    data: lines.map(([kind, itemCode, coefficient], i) => ({
+      organizationId: ctx.orgA,
+      month: t.month,
+      compositionCode: code,
+      position: i + 1,
+      kind,
+      itemCode,
+      coefficient,
+      importId: t.importId,
+    })),
+  });
+}
 
 const cases: { name: string; fn: () => Promise<void> }[] = [];
 const check = (name: string, fn: () => Promise<void>) => cases.push({ name, fn });
@@ -705,6 +777,366 @@ check("budget queries: the list and the detail of one company never show another
     ]),
     [["0001/26", "Da B", "SP", "ONERADO", 1, "DRAFT", "0.00"]],
   );
+});
+
+check("nodes: stages and SINAPI services; name, unit and cost come from the table; the totals by group and version", async () => {
+  const { versionId } = await draftOn(tables.a);
+  let v = 0;
+  const step = async (r: Promise<{ ok: boolean; version?: number }>) => {
+    const out = await r;
+    assert.ok(out.ok, JSON.stringify(out));
+    v = out.version!;
+  };
+  await step(addGroup(ctx.orgA, versionId, v, g(null, "Fundação")));
+  const fund = (await nodesOf(versionId)).get("Fundação")!;
+  await step(addGroup(ctx.orgA, versionId, v, g(fund.id, "Sapatas")));
+  const sap = (await nodesOf(versionId)).get("Sapatas")!;
+  await step(addService(ctx.orgA, versionId, v, svc(sap.id, "COMPOSITION", "2001", 2.5)));
+  await step(addService(ctx.orgA, versionId, v, svc(fund.id, "INPUT", "1005", 4)));
+  await step(addService(ctx.orgA, versionId, v, svc(sap.id, "COMPOSITION", "2004", 1)));
+  assert.equal(v, 5, "every write raised the version once");
+  const by = await nodesOf(versionId);
+  const c2001 = by.get("COMPOSICAO SINTETICA 2001")!;
+  assert.deepEqual([c2001.unit, c2001.depth, c2001.unitCost?.toFixed(2), c2001.noCost], ["M2", 3, SPC("2001").toFixed(2), false]);
+  assert.equal(by.get("INSUMO SINTETICO 1005")?.unitCost?.toFixed(2), SP("1005")!.toFixed(2));
+  const c2004 = by.get("COMPOSICAO SINTETICA 2004 SEM CUSTO")!;
+  assert.deepEqual([c2004.unitCost, c2004.noCost, c2004.unitPrice], [null, true, null], "1999 has no price: 'sem custo'");
+  const l1 = lineMoney(toD("2.5"), toD(SPC("2001")), toD("25"), toD("8.65"));
+  const l2 = lineMoney(toD("4"), toD(SP("1005")!), toD("25"), toD("8.65"));
+  assert.equal(c2001.totalPrice.toFixed(2), l1.totalPrice.toFixed(2));
+  assert.equal(by.get("Sapatas")?.totalPrice.toFixed(2), l1.totalPrice.toFixed(2), "the line without cost adds 0");
+  assert.equal(by.get("Fundação")?.totalCost.toFixed(2), l1.totalCost.plus(l2.totalCost).toFixed(2));
+  const version = await prisma.budgetVersion.findFirst({ where: { id: versionId, organizationId: ctx.orgA } });
+  assert.equal(version?.totalPrice.toFixed(2), l1.totalPrice.plus(l2.totalPrice).toFixed(2));
+  const tree = await getBudgetTree(ctx.orgA, versionId);
+  assert.deepEqual(
+    tree?.nodes.map((n) => `${n.depth}:${n.name}`),
+    ["1:Fundação", "2:Sapatas", "3:COMPOSICAO SINTETICA 2001", "3:COMPOSICAO SINTETICA 2004 SEM CUSTO", "2:INSUMO SINTETICO 1005"],
+  );
+  assert.equal(tree?.nodes.find((n) => n.name === "Sapatas")?.noCostBelow, 1);
+  assert.equal(tree?.summary.noCost, 1);
+  assert.equal(tree?.version, 5);
+});
+
+check("nodes: groups to level 4 and services to 5, inside a group; a parent of another version or company is not_found", async () => {
+  const { versionId } = await draftOn(tables.a);
+  let v = 0;
+  let parent: string | null = null;
+  for (const name of ["L1", "L2", "L3", "L4"]) {
+    const r = await addGroup(ctx.orgA, versionId, v, g(parent, name));
+    assert.ok(r.ok);
+    v = r.version;
+    parent = (await nodesOf(versionId)).get(name)!.id;
+  }
+  assert.deepEqual(await addGroup(ctx.orgA, versionId, v, g(parent, "L5")), { ok: false, error: "too_deep" });
+  const deep = await addService(ctx.orgA, versionId, v, svc(parent!, "COMPOSITION", "2002", 1));
+  assert.ok(deep.ok, "a service at level 5");
+  v = deep.version;
+  const service = (await nodesOf(versionId)).get("COMPOSICAO SINTETICA 2002")!;
+  assert.deepEqual(await addService(ctx.orgA, versionId, v, svc(service.id, "INPUT", "1001", 1)), {
+    ok: false,
+    error: "not_found",
+  });
+  const other = await draftOn(tables.a);
+  const r1 = await addGroup(ctx.orgA, other.versionId, 0, g(null, "Outra"));
+  assert.ok(r1.ok);
+  const otherGroup = (await nodesOf(other.versionId)).get("Outra")!;
+  assert.deepEqual(await addService(ctx.orgA, versionId, v, svc(otherGroup.id, "INPUT", "1001", 1)), {
+    ok: false,
+    error: "not_found",
+  });
+  assert.deepEqual(await addGroup(ctx.orgB, versionId, v, g(null, "Da B")), { ok: false, error: "not_found" });
+  assert.deepEqual(await addService(ctx.orgA, versionId, v, svc(parent!, "COMPOSITION", "9999", 1)), {
+    ok: false,
+    error: "not_in_table",
+  });
+  const after = await prisma.budgetVersion.findFirst({ where: { id: versionId, organizationId: ctx.orgA } });
+  assert.equal(after?.version, v, "the refused writes rolled the version back");
+});
+
+check("nodes: a stale version is conflict and writes nothing; an approved version is no_draft", async () => {
+  const { versionId } = await draftOn(tables.a);
+  assert.ok((await addGroup(ctx.orgA, versionId, 0, g(null, "A"))).ok);
+  assert.deepEqual(await addGroup(ctx.orgA, versionId, 0, g(null, "B")), { ok: false, error: "conflict" });
+  assert.equal((await nodesOf(versionId)).has("B"), false);
+  await prisma.budgetVersion.updateMany({ where: { id: versionId, organizationId: ctx.orgA }, data: { status: "APPROVED" } });
+  assert.deepEqual(await addGroup(ctx.orgA, versionId, 1, g(null, "C")), { ok: false, error: "no_draft" });
+});
+
+check("nodes: the photo — a table price changed after the line went in never moves it; only adding reads the table", async () => {
+  const { versionId } = await draftOn(tables.a);
+  let r = await addGroup(ctx.orgA, versionId, 0, g(null, "G"));
+  assert.ok(r.ok);
+  const gid = (await nodesOf(versionId)).get("G")!.id;
+  r = await addService(ctx.orgA, versionId, r.version, svc(gid, "COMPOSITION", "2003", 1));
+  assert.ok(r.ok);
+  const where = { organizationId: ctx.orgA, tableId: tables.a, kind: "COMPOSITION" as const, code: "2003" };
+  await prisma.sinapiPrice.updateMany({ where, data: { value: "999.99" } });
+  try {
+    const line = (await nodesOf(versionId)).get("COMPOSICAO SINTETICA 2003")!;
+    r = await updateNode(ctx.orgA, versionId, r.version, line.id, nodeEditSchema.parse({ quantity: 2 }));
+    assert.ok(r.ok);
+    const kept = (await nodesOf(versionId)).get("COMPOSICAO SINTETICA 2003")!;
+    assert.equal(kept.unitCost?.toFixed(2), SPC("2003").toFixed(2), "the stored unit cost, not the new table price");
+    assert.equal(kept.totalCost.toFixed(2), money(toD(SPC("2003")).times(2)).toFixed(2));
+    r = await addService(ctx.orgA, versionId, r.version, svc(gid, "COMPOSITION", "2003", 1));
+    assert.ok(r.ok);
+    const lines = await prisma.budgetNode.findMany({ where: { versionId, organizationId: ctx.orgA, code: "2003" } });
+    assert.deepEqual(lines.map((l) => l.unitCost?.toFixed(2)).sort(), [SPC("2003").toFixed(2), "999.99"].sort());
+  } finally {
+    await prisma.sinapiPrice.updateMany({ where, data: { value: SPC("2003").toFixed(2) } });
+  }
+});
+
+check("nodes: edits by kind; up and down swap with the sibling; deleting a group takes its children and its totals", async () => {
+  const { versionId } = await draftOn(tables.a);
+  let r = await addGroup(ctx.orgA, versionId, 0, g(null, "G"));
+  assert.ok(r.ok);
+  const gid = (await nodesOf(versionId)).get("G")!.id;
+  r = await addFreeItem(ctx.orgA, versionId, r.version, free(gid, "Projeto", 0, 1));
+  assert.ok(r.ok);
+  r = await addService(ctx.orgA, versionId, r.version, svc(gid, "INPUT", "1001", 3));
+  assert.ok(r.ok);
+  const by = await nodesOf(versionId);
+  const projeto = by.get("Projeto")!;
+  const input = by.get("INSUMO SINTETICO 1001")!;
+  assert.equal(projeto.unitCost?.toFixed(2), "0.00", "a free item at 0 stays in the draft");
+  r = await updateNode(ctx.orgA, versionId, r.version, projeto.id, nodeEditSchema.parse({ unitCost: 1500, name: "Projeto executivo" }));
+  assert.ok(r.ok);
+  assert.deepEqual(await updateNode(ctx.orgA, versionId, r.version, input.id, nodeEditSchema.parse({ name: "x" })), {
+    ok: false,
+    error: "invalid",
+  });
+  assert.deepEqual(await updateNode(ctx.orgA, versionId, r.version, gid, nodeEditSchema.parse({ quantity: 1 })), {
+    ok: false,
+    error: "invalid",
+  });
+  r = await moveNode(ctx.orgA, versionId, r.version, input.id, "up");
+  assert.ok(r.ok);
+  const order = (await getBudgetTree(ctx.orgA, versionId))!.nodes.map((n) => n.name);
+  assert.deepEqual(order, ["G", "INSUMO SINTETICO 1001", "Projeto executivo"]);
+  const before = await prisma.budgetVersion.findFirst({ where: { id: versionId, organizationId: ctx.orgA } });
+  assert.ok(before && before.totalCost.gt(0));
+  r = await deleteNode(ctx.orgA, versionId, r.version, gid);
+  assert.ok(r.ok);
+  assert.equal(await prisma.budgetNode.count({ where: { versionId, organizationId: ctx.orgA } }), 0);
+  const after = await prisma.budgetVersion.findFirst({ where: { id: versionId, organizationId: ctx.orgA } });
+  assert.deepEqual([after?.totalCost.toFixed(2), after?.totalPrice.toFixed(2)], ["0.00", "0.00"]);
+});
+
+check("nodes: too_many at 5.000 and too_large past the column, both undone (version and rows)", async () => {
+  const { versionId } = await draftOn(tables.a);
+  await prisma.budgetNode.createMany({
+    data: Array.from({ length: 4999 }, (_, i) => ({
+      organizationId: ctx.orgA,
+      versionId,
+      position: i + 1,
+      depth: 1,
+      kind: "GROUP" as const,
+      name: `G${i + 1}`,
+    })),
+  });
+  const r = await addGroup(ctx.orgA, versionId, 0, g(null, "the 5.000th"));
+  assert.ok(r.ok);
+  assert.deepEqual(await addGroup(ctx.orgA, versionId, r.version, g(null, "the 5.001st")), { ok: false, error: "too_many" });
+  const big = await draftOn(tables.a);
+  const b1 = await addGroup(ctx.orgA, big.versionId, 0, g(null, "G"));
+  assert.ok(b1.ok);
+  const gid = (await nodesOf(big.versionId)).get("G")!.id;
+  assert.deepEqual(await addFreeItem(ctx.orgA, big.versionId, b1.version, free(gid, "Grande", 999_999_999.99, 9_999_999.999)), {
+    ok: false,
+    error: "too_large",
+  });
+  assert.equal((await nodesOf(big.versionId)).has("Grande"), false);
+  const v = await prisma.budgetVersion.findFirst({ where: { id: big.versionId, organizationId: ctx.orgA } });
+  assert.equal(v?.version, b1.version);
+});
+
+check("header: BDI and taxes recompute every line's PU and price from the stored costs, in one statement", async () => {
+  const { budgetId, versionId } = await draftOn(tables.a);
+  let r = await addGroup(ctx.orgA, versionId, 0, g(null, "G"));
+  assert.ok(r.ok);
+  const gid = (await nodesOf(versionId)).get("G")!.id;
+  for (const code of ["2001", "2002", "2003"]) {
+    r = await addService(ctx.orgA, versionId, r.version, svc(gid, "COMPOSITION", code, 1.5));
+    assert.ok(r.ok);
+  }
+  const h = await updateBudgetHeader(ctx.orgA, OWNER, budgetId, r.version, header({ bdi: 30, tax: 10 }));
+  assert.ok(h.ok);
+  const lines = await prisma.budgetNode.findMany({ where: { versionId, organizationId: ctx.orgA, kind: "COMPOSITION" } });
+  for (const l of lines) {
+    const m = lineMoney(toD("1.5"), toD(l.unitCost!), toD("30"), toD("10"));
+    assert.deepEqual([l.unitPrice?.toFixed(2), l.totalPrice.toFixed(2)], [m.unitPrice?.toFixed(2), m.totalPrice.toFixed(2)]);
+  }
+  const sum = lines.reduce((s, l) => s.plus(toD(l.totalPrice)), toD(0));
+  const version = await prisma.budgetVersion.findFirst({ where: { id: versionId, organizationId: ctx.orgA } });
+  assert.equal(version?.totalPrice.toFixed(2), sum.toFixed(2));
+});
+
+check("nodes: the one-statement write counts its rows: another version's or company's node is refused, rolled back", async () => {
+  const mine = await draftOn(tables.a);
+  const r = await addGroup(ctx.orgA, mine.versionId, 0, g(null, "Minha"));
+  assert.ok(r.ok);
+  const theirs = await draftOn(tables.b, ctx.orgB);
+  const rb = await addGroup(ctx.orgB, theirs.versionId, 0, g(null, "Da B"));
+  assert.ok(rb.ok);
+  const theirNode = (await nodesOf(theirs.versionId, ctx.orgB)).get("Da B")!;
+  const row = { id: theirNode.id, unitPrice: null, totalCost: toD("1"), totalPrice: toD("1") };
+  await assert.rejects(
+    prisma.$transaction((tx) => writeNodeMoney(tx, ctx.orgA, mine.versionId, [row])),
+    BudgetWriteMismatch,
+  );
+  await assert.rejects(
+    prisma.$transaction((tx) => writeNodeMoney(tx, ctx.orgB, mine.versionId, [row])),
+    BudgetWriteMismatch,
+    "the right company but another version",
+  );
+  const still = await prisma.budgetNode.findFirst({ where: { id: theirNode.id, organizationId: ctx.orgB } });
+  assert.equal(still?.totalCost.toFixed(2), "0.00");
+  const mineNode = (await nodesOf(mine.versionId)).get("Minha")!;
+  assert.deepEqual(await deleteNode(ctx.orgA, theirs.versionId, 0, mineNode.id), { ok: false, error: "not_found" });
+  assert.deepEqual(await deleteNode(ctx.orgA, mine.versionId, r.version, theirNode.id), { ok: false, error: "not_found" });
+});
+
+check("pricing: a recipe cycle in the month loads without a loop, and the line stays 'sem custo' when it is exploded", async () => {
+  const { versionId } = await draftOn(tables.a);
+  const month = (await prisma.sinapiTable.findFirst({ where: { id: tables.a, organizationId: ctx.orgA } }))!.month;
+  const importId = (await prisma.sinapiTable.findFirst({ where: { id: tables.a, organizationId: ctx.orgA } }))!.importId;
+  // 2002 → 2001, and 2001 → 2002 is already in the fixture: a cycle, only in this month of company A.
+  const extra = await prisma.sinapiRecipeLine.create({
+    data: { organizationId: ctx.orgA, month, compositionCode: "2002", position: 99, kind: "COMPOSITION", itemCode: "2001", coefficient: "1", importId },
+  });
+  try {
+    await prisma.budgetInputPrice.create({ data: { organizationId: ctx.orgA, versionId, code: "1001", price: "50.00" } });
+    let r = await addGroup(ctx.orgA, versionId, 0, g(null, "G"));
+    assert.ok(r.ok);
+    const gid = (await nodesOf(versionId)).get("G")!.id;
+    r = await addService(ctx.orgA, versionId, r.version, svc(gid, "COMPOSITION", "2001", 1));
+    assert.ok(r.ok, "no loop");
+    const line = (await nodesOf(versionId)).get("COMPOSICAO SINTETICA 2001")!;
+    assert.deepEqual([line.unitCost, line.noCost], [null, true], "the cycle, exploded for the adjustment: 'sem custo'");
+  } finally {
+    await prisma.sinapiRecipeLine.deleteMany({ where: { id: extra.id, organizationId: ctx.orgA } });
+  }
+});
+
+check("nodes: a node of ANOTHER DRAFT of the same company is not_found for update, move and delete, and stays intact (P7)", async () => {
+  const one = await draftOn(tables.a);
+  const two = await draftOn(tables.a);
+  const r1 = await addGroup(ctx.orgA, one.versionId, 0, g(null, "Do rascunho 1"));
+  assert.ok(r1.ok);
+  let r2 = await addGroup(ctx.orgA, two.versionId, 0, g(null, "Primeira"));
+  assert.ok(r2.ok);
+  r2 = await addGroup(ctx.orgA, two.versionId, r2.version, g(null, "Segunda"));
+  assert.ok(r2.ok);
+  const theirs = (await nodesOf(two.versionId)).get("Segunda")!;
+  const notFound = { ok: false, error: "not_found" };
+  const edit = nodeEditSchema.parse({ name: "Mudado" });
+  assert.deepEqual(await updateNode(ctx.orgA, one.versionId, r1.version, theirs.id, edit), notFound);
+  assert.deepEqual(await moveNode(ctx.orgA, one.versionId, r1.version, theirs.id, "up"), notFound);
+  assert.deepEqual(await moveNode(ctx.orgA, one.versionId, r1.version, theirs.id, "down"), notFound);
+  assert.deepEqual(await deleteNode(ctx.orgA, one.versionId, r1.version, theirs.id), notFound);
+  const after = (await nodesOf(two.versionId)).get("Segunda");
+  assert.deepEqual([after?.name, after?.position], ["Segunda", 2], "the other draft's node: same name, same place, still there");
+  const v1 = await prisma.budgetVersion.findFirst({ where: { id: one.versionId, organizationId: ctx.orgA } });
+  assert.equal(v1?.version, r1.version, "the refused writes rolled the version back");
+});
+
+check("pricing: a composition reached at two depths (A → D and A → B → D) loads once; the exploded quantity is right (P3)", async () => {
+  const { versionId } = await draftOn(tables.a);
+  for (const [code, name] of [["5001", "LOSANGO A"], ["5002", "LOSANGO B"], ["5003", "LOSANGO D"]] as const) {
+    await catalogItem(code, name, "COMPOSITION");
+  }
+  await catalogItem("5101", "INSUMO DO LOSANGO X", "INPUT");
+  await catalogItem("5102", "INSUMO DO LOSANGO Y", "INPUT");
+  await priceInA("COMPOSITION", "5001", "100.00");
+  await priceInA("COMPOSITION", "5002", "20.00");
+  await priceInA("COMPOSITION", "5003", "7.00");
+  await priceInA("INPUT", "5101", "10.00");
+  await priceInA("INPUT", "5102", "3.00");
+  await recipeInA("5001", [["COMPOSITION", "5003", "2"], ["COMPOSITION", "5002", "3"]]);
+  await recipeInA("5002", [["COMPOSITION", "5003", "0.5"]]);
+  await recipeInA("5003", [["INPUT", "5101", "1.5"], ["INPUT", "5102", "4"]]);
+  await prisma.budgetInputPrice.create({ data: { organizationId: ctx.orgA, versionId, code: "5101", price: "12.00" } });
+  let r = await addGroup(ctx.orgA, versionId, 0, g(null, "G"));
+  assert.ok(r.ok);
+  const gid = (await nodesOf(versionId)).get("G")!.id;
+  r = await addService(ctx.orgA, versionId, r.version, svc(gid, "COMPOSITION", "5001", 1));
+  assert.ok(r.ok);
+  // X in one A: 2 × 1,5 (A → D) + 3 × 0,5 × 1,5 (A → B → D) = 5,25; 100 + 5,25 × (12 − 10) = 110,50. D loaded twice
+  // would double its lines: 10,5 × 2 → 121,00.
+  assert.equal((await nodesOf(versionId)).get("LOSANGO A")?.unitCost?.toFixed(2), "110.50");
+});
+
+check("nodes: a SINAPI unit cost past Decimal(14,2) is too_large before the create, never Postgres' 22003 (P6)", async () => {
+  const { versionId } = await draftOn(tables.a);
+  await catalogItem("4001", "COMPOSICAO GIGANTE", "COMPOSITION");
+  await catalogItem("4101", "INSUMO DA GIGANTE", "INPUT");
+  await priceInA("COMPOSITION", "4001", "999999999999.99");
+  await priceInA("INPUT", "4101", "1.00");
+  await recipeInA("4001", [["INPUT", "4101", "1"]]);
+  await prisma.budgetInputPrice.create({ data: { organizationId: ctx.orgA, versionId, code: "4101", price: "2.00" } });
+  const r = await addGroup(ctx.orgA, versionId, 0, g(null, "G"));
+  assert.ok(r.ok);
+  const gid = (await nodesOf(versionId)).get("G")!.id;
+  // 999.999.999.999,99 + 1 × (2 − 1) = 1.000.000.000.000,99: one digit past the column.
+  assert.deepEqual(await addService(ctx.orgA, versionId, r.version, svc(gid, "COMPOSITION", "4001", 1)), {
+    ok: false,
+    error: "too_large",
+  });
+  assert.equal((await nodesOf(versionId)).has("COMPOSICAO GIGANTE"), false);
+  const v = await prisma.budgetVersion.findFirst({ where: { id: versionId, organizationId: ctx.orgA } });
+  assert.equal(v?.version, r.version, "rolled back");
+});
+
+check("search: by words without accents ('escavacao' finds 'ESCAVAÇÃO') and by code; 'sem custo' and 'sem preço' marked", async () => {
+  const { versionId } = await draftOn(tables.a);
+  await catalogItem("3001", "ESCAVAÇÃO MANUAL DE VALA", "COMPOSITION");
+  await prisma.sinapiPrice.create({
+    data: { organizationId: ctx.orgA, tableId: tables.a, kind: "COMPOSITION", code: "3001", value: "0" },
+  });
+  await catalogItem("1998", "CIMENTO PORTLAND", "INPUT");
+  const hit = await searchSinapi(ctx.orgA, versionId, "escavacao", null);
+  assert.deepEqual(hit?.map((h) => [h.code, h.noCost]), [["3001", true]], "published 0: 'sem custo'");
+  assert.equal((await searchSinapi(ctx.orgA, versionId, "Escavação  vala", null))?.length, 1);
+  const cement = await searchSinapi(ctx.orgA, versionId, "cimento", "INPUT");
+  assert.deepEqual(cement?.map((h) => [h.code, h.cost, h.noCost]), [["1998", null, true]], "no price row: 'sem preço'");
+  const byCode = await searchSinapi(ctx.orgA, versionId, "200", null);
+  assert.deepEqual(byCode?.map((h) => h.code), ["2001", "2002", "2003", "2004"]);
+  assert.deepEqual(byCode?.map((h) => h.noCost), [false, false, false, true]);
+  assert.equal(byCode?.[0].cost, SPC("2001").toFixed(2));
+  const inputs = await searchSinapi(ctx.orgA, versionId, "sintetico", "INPUT");
+  assert.ok(inputs && inputs.length > 0 && inputs.every((h) => h.kind === "INPUT"));
+});
+
+check("search: % and _ are literal; 6 words at most; the first 30 in order, the 30th with its price; the version's month only", async () => {
+  const { versionId } = await draftOn(tables.a);
+  assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "%", null), [], "a literal %, found in no description");
+  assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "_", null), []);
+  // Written from 35 down to 1: the 30 are picked by the order, never by how the rows happen to lie on disk.
+  for (let i = 35; i >= 1; i--) await catalogItem(`9${String(i).padStart(3, "0")}`, `ITEM DE LOTE ${i}`, "INPUT");
+  await priceInA("INPUT", "9030", "12.34");
+  await priceInA("INPUT", "9031", "56.78");
+  const lot = await searchSinapi(ctx.orgA, versionId, "lote", null);
+  assert.deepEqual(
+    lot?.map((h) => h.code),
+    Array.from({ length: 30 }, (_, i) => `9${String(i + 1).padStart(3, "0")}`),
+  );
+  assert.deepEqual([lot?.[29].cost, lot?.[29].noCost], ["12.34", false], "the last one inside the limit keeps its price");
+  assert.ok(lot?.slice(0, 29).every((h) => h.cost === null && h.noCost));
+  assert.equal(
+    (await searchSinapi(ctx.orgA, versionId, "item de lote 35 item lote naoexiste", null))?.length,
+    1,
+    "the 7th word ('naoexiste', in no description) is dropped",
+  );
+  await catalogItem("3001", "ESCAVAÇÃO MANUAL DE VALA", "COMPOSITION", new Date("2026-05-01T00:00:00Z"));
+  assert.equal((await searchSinapi(ctx.orgA, versionId, "3001", null))?.length, 1, "May's catalog is not the version's");
+});
+
+check("search: the table and the month come from the company's version; another company's version is null", async () => {
+  const { versionId } = await draftOn(tables.a);
+  assert.equal(await searchSinapi(ctx.orgB, versionId, "sintetica", null), null);
+  assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "   ", null), []);
 });
 
 async function main() {

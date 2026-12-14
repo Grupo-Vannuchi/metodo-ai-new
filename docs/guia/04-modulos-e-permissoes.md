@@ -505,7 +505,10 @@ um orçamento não se apaga (`table_in_use`). Quem tem a tela `orcamentos` cria 
 rascunho ([src/app/actions/budgets.ts](../../src/app/actions/budgets.ts)); o padrão de BDI e Impostos é OWNER/ADMIN
 (`saveBudgetDefaultsAction`). Os seletores de oportunidade, empresa e contato só aparecem com a tela `crm`
 (`canUseScreen(ctx, "crm")`, resolvido no server e passado como prop), e a action recusa qualquer elo do CRM sem ela
-(`invalid_client`). A montagem do orçamento (etapas, serviços e totais) chega no 7c-2.
+(`invalid_client`). A montagem (etapas até o nível 4; serviços até o 5: composição, insumo ou item livre) é de quem
+tem a tela `orcamentos`, só no rascunho ([src/app/actions/budget-nodes.ts](../../src/app/actions/budget-nodes.ts)):
+cada gravação leva o `version` da versão, e quem salvou com o velho recebe `conflict`. A busca do SINAPI lê a tabela e
+o mês da versão da empresa, nunca do cliente.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca

@@ -1,0 +1,104 @@
+import "server-only";
+import type { BudgetNodeKind, BudgetVersionStatus } from "@prisma/client";
+import { tenantDb } from "@/lib/tenant-db";
+import { summary, toD } from "@/lib/budget/engine";
+
+export type TreeNode = {
+  id: string;
+  parentId: string | null;
+  depth: number;
+  kind: BudgetNodeKind;
+  code: string | null;
+  name: string;
+  unit: string | null;
+  quantity: string | null;
+  unitCost: string | null;
+  unitPrice: string | null;
+  totalCost: string;
+  totalPrice: string;
+  noCost: boolean;
+  /** For a group: the lines without cost under it, out of its total (plan D7). */
+  noCostBelow: number;
+};
+
+export type BudgetTree = {
+  versionId: string;
+  version: number;
+  status: BudgetVersionStatus;
+  /** Depth first, by position: the order the screen shows. */
+  nodes: TreeNode[];
+  summary: { cost: string; price: string; taxes: string; bdi: string; noCost: number };
+};
+
+/** A version's nodes in the screen's order, with the "sem custo" counts and the summary (spec §3). null when the
+ *  version is not this company's. */
+export async function getBudgetTree(organizationId: string, versionId: string): Promise<BudgetTree | null> {
+  const db = tenantDb(organizationId);
+  const v = await db.budgetVersion.findFirst({
+    where: { id: versionId },
+    select: { id: true, version: true, status: true, tax: true, totalCost: true, totalPrice: true },
+  });
+  if (!v) return null;
+  const rows = await db.budgetNode.findMany({
+    where: { versionId },
+    orderBy: [{ depth: "asc" }, { position: "asc" }],
+    select: {
+      id: true,
+      parentId: true,
+      depth: true,
+      kind: true,
+      code: true,
+      name: true,
+      unit: true,
+      quantity: true,
+      unitCost: true,
+      unitPrice: true,
+      totalCost: true,
+      totalPrice: true,
+      noCost: true,
+    },
+  });
+  const children = new Map<string | null, typeof rows>();
+  for (const r of rows) {
+    const list = children.get(r.parentId);
+    if (list) list.push(r);
+    else children.set(r.parentId, [r]);
+  }
+  const nodes: TreeNode[] = [];
+  const walk = (parentId: string | null): number => {
+    let noCost = 0;
+    for (const r of children.get(parentId) ?? []) {
+      const node: TreeNode = {
+        id: r.id,
+        parentId: r.parentId,
+        depth: r.depth,
+        kind: r.kind,
+        code: r.code,
+        name: r.name,
+        unit: r.unit,
+        quantity: r.quantity === null ? null : r.quantity.toFixed(3),
+        unitCost: r.unitCost === null ? null : r.unitCost.toFixed(2),
+        unitPrice: r.unitPrice === null ? null : r.unitPrice.toFixed(2),
+        totalCost: r.totalCost.toFixed(2),
+        totalPrice: r.totalPrice.toFixed(2),
+        noCost: r.kind !== "GROUP" && r.unitCost === null,
+        noCostBelow: 0,
+      };
+      nodes.push(node);
+      if (r.kind === "GROUP") {
+        node.noCostBelow = walk(r.id);
+        noCost += node.noCostBelow;
+      } else if (node.noCost) noCost += 1;
+    }
+    return noCost;
+  };
+  const noCost = walk(null);
+  const s = summary(toD(v.totalCost), toD(v.totalPrice), toD(v.tax));
+  return {
+    versionId: v.id,
+    version: v.version,
+    status: v.status,
+    nodes,
+    summary: { cost: s.cost.toFixed(2), price: s.price.toFixed(2), taxes: s.taxes.toFixed(2), bdi: s.bdi.toFixed(2), noCost },
+  };
+}

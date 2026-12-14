@@ -5205,6 +5205,7 @@
         "not_found": "O orçamento não foi encontrado.",
         "no_draft": "Este orçamento não tem rascunho aberto.",
         "conflict": "Outra pessoa salvou este orçamento antes. Recarregue a página para ver a versão nova.",
+        "too_large": "Um valor ficou grande demais para o orçamento (o preço de uma linha ou o total).",
         "unknown": "Não deu para salvar. Tente de novo."
       }
     },
@@ -5216,9 +5217,74 @@
       "versions": "Versões",
       "cost": "Custo",
       "price": "Preço",
-      "building": "A montagem do orçamento (etapas, serviços e totais) chega na próxima etapa.",
       "noDraft": "Sem rascunho aberto: o cabeçalho não se edita.",
       "crmHidden": "Vinculado ao CRM (sem acesso para ver o nome)."
+    },
+    "build": {
+      "title": "Montagem",
+      "readOnly": "Sem rascunho aberto: a montagem só se lê.",
+      "addStage": "+ Etapa",
+      "addSubstage": "+ Subetapa",
+      "addService": "+ Serviço",
+      "addFree": "+ Item livre",
+      "col": {
+        "item": "Item",
+        "unit": "Un.",
+        "quantity": "Qtd.",
+        "unitCost": "Custo unit.",
+        "unitPrice": "Preço unit.",
+        "totalCost": "Custo",
+        "totalPrice": "Preço"
+      },
+      "noCost": "sem custo",
+      "noCostBelow": "{n, plural, one {# linha sem custo, fora do total} other {# linhas sem custo, fora do total}}",
+      "empty": "Nenhuma etapa ainda. Comece por \"+ Etapa\".",
+      "up": "Subir",
+      "down": "Descer",
+      "remove": "Apagar",
+      "confirmRemove": "Apagar \"{name}\"? Uma etapa leva junto tudo o que está dentro dela.",
+      "edit": "Mudar a quantidade",
+      "save": "Salvar",
+      "cancel": "Cancelar",
+      "collapse": "Recolher",
+      "expand": "Abrir",
+      "groupName": "Nome da etapa",
+      "summary": { "cost": "Custo", "bdi": "BDI", "taxes": "Impostos", "price": "Preço final" },
+      "search": {
+        "title": "Adicionar serviço em \"{parent}\"",
+        "placeholder": "Código ou descrição",
+        "go": "Buscar",
+        "kind": "Tipo",
+        "all": "Todos",
+        "compositions": "Composições",
+        "inputs": "Insumos",
+        "noCost": "sem custo",
+        "noPrice": "sem preço",
+        "none": "Nada encontrado.",
+        "quantity": "Quantidade",
+        "add": "Adicionar",
+        "close": "Fechar"
+      },
+      "free": {
+        "title": "Item livre em \"{parent}\"",
+        "name": "Descrição",
+        "unit": "Unidade",
+        "unitCost": "Custo unitário",
+        "quantity": "Quantidade",
+        "add": "Adicionar"
+      },
+      "error": {
+        "unauthorized": "Você não tem acesso aos orçamentos.",
+        "not_found": "O item não foi encontrado nesta versão.",
+        "no_draft": "Esta versão não está mais em rascunho.",
+        "conflict": "Outra pessoa salvou este orçamento antes. A montagem foi atualizada: confira e faça de novo.",
+        "invalid": "Confira os campos: a quantidade é maior que zero, com até 3 casas, e o custo tem até 2.",
+        "too_deep": "Chegou ao último nível: etapas vão até o nível 4, e serviços até o 5.",
+        "too_many": "A versão chegou ao teto de 5.000 linhas.",
+        "not_in_table": "Este código não está na tabela do orçamento.",
+        "too_large": "Um valor ficou grande demais para o orçamento (o preço de uma linha ou o total).",
+        "unknown": "Não deu para salvar. Tente de novo."
+      }
     }
   },
   "sinapi": {

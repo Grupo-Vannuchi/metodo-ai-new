@@ -3,6 +3,8 @@ import { tenantDb } from "@/lib/tenant-db";
 import { takeYearlyNumber } from "@/lib/crm/yearly-number";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/whatsapp-cloud/prisma-errors";
 import { budgetCode, hasCrmLink, type BudgetDefaults, type BudgetHeader, type NewBudget } from "@/lib/budget/rules";
+import { TooLarge, toD } from "@/lib/budget/engine";
+import { NODE_TX, recompute } from "@/lib/budget/nodes";
 
 /**
  * The budget's writes (Orçamentos 7c-1): create with the code, edit the header of the draft, the company defaults.
@@ -113,7 +115,7 @@ export async function updateBudgetHeader(
   expectedVersion: number,
   input: BudgetHeader,
 ): Promise<
-  { ok: true; version: number } | { ok: false; error: "not_found" | "no_draft" | "conflict" | "invalid_client" }
+  { ok: true; version: number } | { ok: false; error: "not_found" | "no_draft" | "conflict" | "invalid_client" | "too_large" }
 > {
   const db = tenantDb(organizationId);
   const budget = await db.budget.findFirst({ where: { id: budgetId }, select: { id: true } });
@@ -127,21 +129,28 @@ export async function updateBudgetHeader(
     select: { id: true },
   });
   if (!draft) return { ok: false, error: "no_draft" };
-  return db.$transaction(async (tx) => {
-    const moved = await tx.budgetVersion.updateMany({
-      where: { id: draft.id, status: "DRAFT", version: expectedVersion },
-      data: { bdi: input.bdi, tax: input.tax, version: { increment: 1 } },
-    });
-    if (moved.count !== 1) return { ok: false as const, error: "conflict" as const };
-    const links = actor.crm
-      ? { opportunityId: input.opportunityId, companyId: input.companyId, contactId: input.contactId }
-      : {};
-    await tx.budget.updateMany({
-      where: { id: budgetId },
-      data: { title: input.title, clientName: input.clientName, ...links },
-    });
-    return { ok: true as const, version: expectedVersion + 1 };
-  });
+  try {
+    return await db.$transaction(async (tx) => {
+      const moved = await tx.budgetVersion.updateMany({
+        where: { id: draft.id, status: "DRAFT", version: expectedVersion },
+        data: { bdi: input.bdi, tax: input.tax, version: { increment: 1 } },
+      });
+      if (moved.count !== 1) return { ok: false as const, error: "conflict" as const };
+      // The BDI or the taxes may have changed: every line's PU and price, from the stored costs (plan 7c-2, D1).
+      await recompute(tx, organizationId, { id: draft.id, bdi: toD(input.bdi), tax: toD(input.tax) });
+      const links = actor.crm
+        ? { opportunityId: input.opportunityId, companyId: input.companyId, contactId: input.contactId }
+        : {};
+      await tx.budget.updateMany({
+        where: { id: budgetId },
+        data: { title: input.title, clientName: input.clientName, ...links },
+      });
+      return { ok: true as const, version: expectedVersion + 1 };
+    }, NODE_TX);
+  } catch (error) {
+    if (error instanceof TooLarge) return { ok: false, error: "too_large" };
+    throw error;
+  }
 }
 
 /** The company's default BDI and taxes, as text with two decimals; "0.00" and "0.00" without a row (plan D7). */
