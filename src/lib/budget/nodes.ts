@@ -39,7 +39,10 @@ export class BudgetWriteMismatch extends Error {
   }
 }
 
-const NODE_TX = { maxWait: 5_000, timeout: 20_000 } as const;
+/** The transaction limits of every write that recomputes the version (the nodes and the header's BDI and taxes): at
+ *  the cap a recompute reads and rewrites 5,000 rows, which over the trip to the production database can take longer
+ *  than Prisma's default 5 s (the auditor's A1; the 7c-2 measure times it). */
+export const NODE_TX = { maxWait: 5_000, timeout: 20_000 } as const;
 
 type NodeTx = Pick<Prisma.TransactionClient, "$executeRaw"> &
   Pick<TenantDb, "budgetVersion" | "budgetNode" | "sinapiItem" | "sinapiRecipeLine" | "sinapiPrice" | "budgetInputPrice">;

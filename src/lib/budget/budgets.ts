@@ -4,7 +4,7 @@ import { takeYearlyNumber } from "@/lib/crm/yearly-number";
 import { isForeignKeyViolation, isUniqueViolation } from "@/lib/whatsapp-cloud/prisma-errors";
 import { budgetCode, hasCrmLink, type BudgetDefaults, type BudgetHeader, type NewBudget } from "@/lib/budget/rules";
 import { TooLarge, toD } from "@/lib/budget/engine";
-import { recompute } from "@/lib/budget/nodes";
+import { NODE_TX, recompute } from "@/lib/budget/nodes";
 
 /**
  * The budget's writes (Orçamentos 7c-1): create with the code, edit the header of the draft, the company defaults.
@@ -146,7 +146,7 @@ export async function updateBudgetHeader(
         data: { title: input.title, clientName: input.clientName, ...links },
       });
       return { ok: true as const, version: expectedVersion + 1 };
-    });
+    }, NODE_TX);
   } catch (error) {
     if (error instanceof TooLarge) return { ok: false, error: "too_large" };
     throw error;
