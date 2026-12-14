@@ -5144,7 +5144,83 @@
     "title": "Orçamentos",
     "subtitle": "Orçamentos de obra com as composições e os preços da tabela SINAPI.",
     "empty": "Nenhum orçamento ainda.",
-    "goSinapi": "Ver as tabelas SINAPI"
+    "goSinapi": "Ver as tabelas SINAPI",
+    "new": "Novo orçamento",
+    "noTables": "Para criar um orçamento, suba antes uma tabela SINAPI.",
+    "truncated": "Mostrando os {n} orçamentos mais novos.",
+    "col": {
+      "code": "Código",
+      "title": "Título",
+      "client": "Cliente",
+      "table": "Tabela",
+      "version": "Versão",
+      "total": "Preço total",
+      "createdAt": "Criado em"
+    },
+    "status": {
+      "DRAFT": "Rascunho",
+      "APPROVED": "Aprovada"
+    },
+    "versionLabel": "v{number} · {status}",
+    "client": {
+      "removed": {
+        "opportunity": "oportunidade removida",
+        "company": "empresa removida",
+        "contact": "contato removido"
+      },
+      "crm": "Vinculado ao CRM"
+    },
+    "defaults": {
+      "title": "Padrão da empresa",
+      "hint": "Vêm preenchidos em todo orçamento novo e podem ser mudados em cada um.",
+      "save": "Salvar padrão",
+      "error": {
+        "forbidden": "Só o dono e os administradores mudam o padrão.",
+        "invalid": "Confira os valores: BDI de 0 a 100% e Impostos de 0 a 50%, com até 2 casas.",
+        "unknown": "Não deu para salvar. Tente de novo."
+      }
+    },
+    "form": {
+      "newTitle": "Novo orçamento",
+      "editTitle": "Cabeçalho",
+      "title": "Título",
+      "opportunity": "Oportunidade",
+      "company": "Empresa",
+      "contact": "Contato",
+      "clientName": "Cliente (nome)",
+      "clientNameHint": "Use quando o cliente não está no CRM.",
+      "table": "Tabela SINAPI",
+      "tableHint": "Estado, mês e regime. Não muda depois de criado.",
+      "bdi": "BDI (%)",
+      "tax": "Impostos (%)",
+      "limits": "BDI de 0 a 100% e Impostos de 0 a 50%, com até 2 casas.",
+      "create": "Criar orçamento",
+      "save": "Salvar cabeçalho",
+      "cancel": "Cancelar",
+      "error": {
+        "unauthorized": "Você não tem acesso aos orçamentos.",
+        "invalid": "Confira os campos: o título é obrigatório; BDI de 0 a 100% e Impostos de 0 a 50%, com até 2 casas.",
+        "invalid_client": "O cliente escolhido não é desta empresa ou não existe mais.",
+        "table_not_ready": "A tabela escolhida não está pronta ou não existe mais.",
+        "not_found": "O orçamento não foi encontrado.",
+        "no_draft": "Este orçamento não tem rascunho aberto.",
+        "conflict": "Outra pessoa salvou este orçamento antes. Recarregue a página para ver a versão nova.",
+        "unknown": "Não deu para salvar. Tente de novo."
+      }
+    },
+    "detail": {
+      "back": "Voltar",
+      "client": "Cliente",
+      "table": "Tabela",
+      "bdi": "BDI",
+      "tax": "Impostos",
+      "versions": "Versões",
+      "cost": "Custo",
+      "price": "Preço",
+      "building": "A montagem do orçamento (etapas, serviços e totais) chega na próxima etapa.",
+      "noDraft": "Sem rascunho aberto: o cabeçalho não se edita.",
+      "crmHidden": "Vinculado ao CRM (sem acesso para ver o nome)."
+    }
   },
   "sinapi": {
     "title": "Tabelas SINAPI",

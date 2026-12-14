@@ -380,6 +380,10 @@ export const MODULE_DETAILS: Record<ModuleId, ModuleDetail> = {
         title: "Tabelas SINAPI",
         desc: "Por mês, estado e regime, com o número de insumos e de composições e quantas estão sem custo.",
       },
+      {
+        title: "Orçamento",
+        desc: "Código anual, o cliente do CRM ou digitado, a tabela SINAPI de um mês, estado e regime, e o BDI e os Impostos, com o padrão da empresa.",
+      },
     ],
   },
   marketing: {

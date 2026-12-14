@@ -5144,7 +5144,83 @@
     "title": "Budgets",
     "subtitle": "Construction budgets with the compositions and prices of the SINAPI table.",
     "empty": "No budgets yet.",
-    "goSinapi": "See the SINAPI tables"
+    "goSinapi": "See the SINAPI tables",
+    "new": "New budget",
+    "noTables": "To create a budget, upload a SINAPI table first.",
+    "truncated": "Showing the {n} newest budgets.",
+    "col": {
+      "code": "Code",
+      "title": "Title",
+      "client": "Client",
+      "table": "Table",
+      "version": "Version",
+      "total": "Total price",
+      "createdAt": "Created on"
+    },
+    "status": {
+      "DRAFT": "Draft",
+      "APPROVED": "Approved"
+    },
+    "versionLabel": "v{number} · {status}",
+    "client": {
+      "removed": {
+        "opportunity": "opportunity removed",
+        "company": "company removed",
+        "contact": "contact removed"
+      },
+      "crm": "Linked to the CRM"
+    },
+    "defaults": {
+      "title": "Company defaults",
+      "hint": "They come filled in every new budget and can be changed in each one.",
+      "save": "Save defaults",
+      "error": {
+        "forbidden": "Only the owner and the admins change the defaults.",
+        "invalid": "Check the values: BDI from 0 to 100% and taxes from 0 to 50%, with up to 2 decimals.",
+        "unknown": "Could not save. Try again."
+      }
+    },
+    "form": {
+      "newTitle": "New budget",
+      "editTitle": "Header",
+      "title": "Title",
+      "opportunity": "Opportunity",
+      "company": "Company",
+      "contact": "Contact",
+      "clientName": "Client (name)",
+      "clientNameHint": "Use it when the client is not in the CRM.",
+      "table": "SINAPI table",
+      "tableHint": "State, month and regime. It does not change after creation.",
+      "bdi": "BDI (%)",
+      "tax": "Taxes (%)",
+      "limits": "BDI from 0 to 100% and taxes from 0 to 50%, with up to 2 decimals.",
+      "create": "Create budget",
+      "save": "Save header",
+      "cancel": "Cancel",
+      "error": {
+        "unauthorized": "You do not have access to the budgets.",
+        "invalid": "Check the fields: the title is required; BDI from 0 to 100% and taxes from 0 to 50%, with up to 2 decimals.",
+        "invalid_client": "The chosen client is not from this company or no longer exists.",
+        "table_not_ready": "The chosen table is not ready or no longer exists.",
+        "not_found": "The budget was not found.",
+        "no_draft": "This budget has no open draft.",
+        "conflict": "Someone else saved this budget first. Reload the page to see the new version.",
+        "unknown": "Could not save. Try again."
+      }
+    },
+    "detail": {
+      "back": "Back",
+      "client": "Client",
+      "table": "Table",
+      "bdi": "BDI",
+      "tax": "Taxes",
+      "versions": "Versions",
+      "cost": "Cost",
+      "price": "Price",
+      "building": "Building the budget (stages, services and totals) comes in the next step.",
+      "noDraft": "No open draft: the header cannot be edited.",
+      "crmHidden": "Linked to the CRM (no access to see the name)."
+    }
   },
   "sinapi": {
     "title": "SINAPI tables",

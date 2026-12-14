@@ -500,8 +500,12 @@ pasta própria em `/app` (`/app/orcamentos` e `/app/sinapi`), e o layout e **cad
 não aparece. Subir o arquivo, continuar uma importação e apagar tabela são de OWNER/ADMIN: o painel de envio e o botão
 de apagar só aparecem para eles, e a rota `POST /api/sinapi/imports` e as actions de
 [src/app/actions/sinapi.ts](../../src/app/actions/sinapi.ts) conferem de novo (a tela `sinapi` com o módulo, depois o
-papel). Abrir a tela, para qualquer um que a tenha, expira a importação parada há 2 h (sem cron). A tela `orcamentos`
-mostra só o estado vazio até o 7c.
+papel). Abrir a tela, para qualquer um que a tenha, expira a importação parada há 2 h (sem cron). A tabela usada por
+um orçamento não se apaga (`table_in_use`). Quem tem a tela `orcamentos` cria um orçamento e edita o cabeçalho do
+rascunho ([src/app/actions/budgets.ts](../../src/app/actions/budgets.ts)); o padrão de BDI e Impostos é OWNER/ADMIN
+(`saveBudgetDefaultsAction`). Os seletores de oportunidade, empresa e contato só aparecem com a tela `crm`
+(`canUseScreen(ctx, "crm")`, resolvido no server e passado como prop), e a action recusa qualquer elo do CRM sem ela
+(`invalid_client`). A montagem do orçamento (etapas, serviços e totais) chega no 7c-2.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
