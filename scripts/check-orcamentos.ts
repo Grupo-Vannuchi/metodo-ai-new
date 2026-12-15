@@ -63,6 +63,7 @@ import {
 import { acceptedSinapiType, markedRegimes, markedUfs } from "../src/lib/sinapi/upload";
 import {
   BUDGET_BDI_MAX,
+  BUDGET_INPUTS_FIRST,
   BUDGET_MAX_NODES,
   BUDGET_TAX_MAX,
   budgetCode,
@@ -78,6 +79,7 @@ import {
   nodeEditSchema,
   searchWords,
   serviceSchema,
+  visibleInputs,
 } from "../src/lib/budget/rules";
 import {
   D,
@@ -1013,6 +1015,22 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.equal(p({ code: "" }).success, false);
       assert.equal(inputCodeSchema.safeParse({ code: " 1001 " }).data?.code, "1001");
       assert.equal(inputCodeSchema.safeParse({ code: "%" }).success, false);
+    },
+  },
+  {
+    name: "budget input list on screen: the first 200 in the list's order, every adjusted one, and all on request",
+    fn: () => {
+      assert.equal(BUDGET_INPUTS_FIRST, 200);
+      const rows = Array.from({ length: 205 }, (_, i) => ({ code: String(i), adjusted: i === 203 }));
+      const shown = visibleInputs(rows, false);
+      assert.equal(shown.length, 201, "the first 200 and the adjusted one past them");
+      assert.deepEqual(
+        shown.map((r) => r.code),
+        [...Array.from({ length: 200 }, (_, i) => String(i)), "203"],
+        "in the list's order: an adjusted price (and its way back) is never hidden",
+      );
+      assert.equal(visibleInputs(rows, true).length, 205, "all on request");
+      assert.deepEqual(visibleInputs(rows.slice(0, 10), false), rows.slice(0, 10), "under the cut, all of them");
     },
   },
   {

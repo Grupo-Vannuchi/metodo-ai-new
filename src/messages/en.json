@@ -5303,7 +5303,8 @@
           "caixa": "Caixa price",
           "price": "Budget price",
           "value": "Value"
-        }
+        },
+        "showAll": "Show all {n} inputs"
       },
       "confirmRemoveGroup": "Delete the stage \"{name}\" and everything in it?",
       "confirmRemoveLine": "Delete \"{name}\"?"

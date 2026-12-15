@@ -90,6 +90,19 @@ export const BUDGET_FREE_COST_MAX = 999_999_999.99;
  */
 export const BUDGET_OPEN_COLLAPSED_OVER = 500;
 
+/**
+ * Plan 7c-3a, D7: the input list shows its first rows (its own order: without a price first, then the largest values)
+ * until asked for all. Measured on 15/12/2026 in dev, 5,000 lines and 1,922 inputs: the page ready in 3.7 s with the
+ * whole list against 1.0 s without it, ~1.3 s of it the hydration of the rows, past the rule's 3 s.
+ */
+export const BUDGET_INPUTS_FIRST = 200;
+
+/** The list's rows on screen: the first BUDGET_INPUTS_FIRST and every adjusted one (an adjustment and its way back
+ *  are never hidden), or all of them. */
+export function visibleInputs<T extends { adjusted: boolean }>(rows: readonly T[], all: boolean): T[] {
+  return rows.filter((r, i) => all || i < BUDGET_INPUTS_FIRST || r.adjusted);
+}
+
 /** The groups folded when the build opens: none up to BUDGET_OPEN_COLLAPSED_OVER lines, the level-1 ones above it. */
 export function initiallyCollapsed(nodes: readonly { id: string; depth: number; kind: string }[]): string[] {
   if (nodes.length <= BUDGET_OPEN_COLLAPSED_OVER) return [];

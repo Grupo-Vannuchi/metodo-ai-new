@@ -147,6 +147,12 @@ decimal.js), zod 4, next-intl, lucide-react. Sem dependência nova.
   (o preço editado no lugar, como a quantidade) e, se ajustado, "Voltar ao preço da Caixa". Sem rascunho, só leitura. A
   gravação usa o `version` da montagem e a mesma resposta (`finish`): no ok e no `conflict`, a página recarrega e a lista
   vem recalculada.
+  - **O corte (decidido com o auditor depois da fase 5000 da Task 6).** O painel mostra as primeiras
+    `BUDGET_INPUTS_FIRST` (200) linhas na ordem da lista e, além delas, todo insumo ajustado (o ajuste e a volta nunca
+    ficam escondidos); abaixo da tabela, se houver escondidos, o botão "Mostrar todos os {n} insumos" (n = o total da
+    lista). A regra é pura (`visibleInputs` em `rules.ts`), com um caso no `check:orcamentos`. O motivo: no dev, com
+    5.000 linhas e 1.922 insumos, a tela com a lista inteira ficou pronta em ~3,7 s, contra ~1,0 s sem a lista, ~1,3 s
+    disso a hidratação das linhas; a regra é 3 s. A lista continua calculada inteira no servidor (o total e a ordem).
 - **D8. Quem faz o quê.** Ver a lista: quem tem a tela `orcamentos`. Ajustar e voltar: quem tem a tela, só no rascunho
   (spec §1, como a montagem).
 - **D9. Os acertos de tela.**
@@ -165,7 +171,7 @@ decimal.js), zod 4, next-intl, lucide-react. Sem dependência nova.
   - na prova local, com um orçamento de 5.000 linhas e receitas geradas (a lista com milhares de insumos): o tempo até
     a tela pronta com a lista, e o do clique à tela atualizada no ajuste e na troca de quantidade, com a lista aberta e
     fechada. Se a tela com a lista passar de 3 s, a execução para antes do PR e a forma da lista é decidida com o
-    auditor (o B4).
+    auditor (o B4). Passou (~3,7 s com a lista inteira): o auditor decidiu o corte do D7.
 
   Os números vão ao auditor. O remédio do (1), se houver, é decidido depois, fora do 3a.
 
@@ -1698,6 +1704,12 @@ começa com o APROVADO.
   Commit "[Orçamentos] - Mostra os insumos do orçamento e o ajuste de preço na montagem" (os arquivos da Task 4). O
   hash vai ao auditor. A tela é conferida na prova local (Task 6).
 
+- **Nota (depois da fase 5000 da Task 6):** o painel ganhou o corte do D7 num commit à parte, com o auditor:
+  `BUDGET_INPUTS_FIRST` e `visibleInputs(rows, all)` em `src/lib/budget/rules.ts` (o caso puro no
+  `check:orcamentos`, que cai sem o `|| r.adjusted` e com `i <= BUDGET_INPUTS_FIRST`), o estado `all` no
+  `budget-inputs-panel.tsx` e a chave `orcamentos.build.inputs.showAll` ("Mostrar todos os {n} insumos" / "Show all {n}
+  inputs"; 4605 → 4606, e o `CLAUDE.md` junto).
+
 ### Task 5: os acertos de tela 2, 3, 6 e 7
 
 **Files:**
@@ -1928,7 +1940,10 @@ automação nas telas locais, com os cliques que gravam no Postgres local, (3) o
     nunca inventado: o custo guardado é o que adicionar a linha agora daria (o invariante do D3), e os totais saem do
     mesmo `rollUp`.
 
-  A lista do B com `?insumos=1` tem os 2.400 insumos gerados e os da 3004 (1999 e 1004).
+  A lista do B com `?insumos=1` tem 1.922 insumos: 1.920 gerados, mais os da 3004 (1999 e 1004). Não os 2.400 e poucos
+  que este plano dizia: 600 é múltiplo de 4, então as linhas de composição (as de índice não múltiplo de 4) só usam as
+  450 composições com `k` não múltiplo de 4, e parte dos insumos diretos já está nas receitas delas. O roteiro compara
+  a contagem com a do `expect("B")` (o `getBudgetInputs`), nunca com um número escrito.
 
 - [ ] **Step 6: o roteiro `$S/7c3a/7c3a_tela.py` (fora do repositório), fase por fase**
 
@@ -1949,7 +1964,7 @@ automação nas telas locais, com os cliques que gravam no Postgres local, (3) o
   | selo | o selo nunca colado ao nome (item 2): no grupo, "<nome> 1 linha sem custo, fora do total" com o espaço no `innerText`; na linha 3004, o selo visível abaixo da descrição, fora do corte |
   | en | a lista em inglês |
   | membro | o membro com a tela ajusta; a versão sem rascunho mostra a lista sem "Ajustar" |
-  | 5000 | o B, sem e com `?insumos=1` (a lista com os 2.400 e poucos insumos): (a) o tempo até a tela pronta com `?insumos=1`; (b) com a lista aberta, o clique de salvar uma quantidade até a tela atualizada; (c) um ajuste (o primeiro insumo gerado da lista) até a tela atualizada; e, para comparar, (a) e (b) sem a lista (a nota do 1). Se (a) passar de 3 s: **parar** antes do PR e decidir com o auditor (por exemplo, os N primeiros com "mostrar todos") |
+  | 5000 | o B, sem e com `?insumos=1` (a lista com os 1.922 insumos; ver acima): (a) o tempo até a tela pronta com `?insumos=1`; (b) com a lista aberta, o clique de salvar uma quantidade até a tela atualizada; (c) um ajuste (o primeiro insumo gerado da lista) até a tela atualizada; e, para comparar, (a) e (b) sem a lista (a nota do 1). Se (a) passar de 3 s: **parar** antes do PR e decidir com o auditor (por exemplo, os N primeiros com "mostrar todos"). Passou (~3,7 s com a lista inteira); com o corte do D7, a rodada nova confere também: as linhas na tela antes do clique = min(200, contagem) + os ajustados além delas; (d) o clique em "Mostrar todos os {n} insumos" até as linhas na tela = a contagem do `expect("B")` (só o tempo, fora do critério). O critério continua (a) ≤ 3 s |
   | chamadas | o POST da action de ajuste sem sessão: `unauthorized`; com a versão velha: `conflict` (como o `chamadas.sh` do 7c-2, a URL sem `/pt`) |
 
   No fim: `down`, `info` com tudo 0 e o cookie apagado; o dev parado pelo PID (conferindo a linha de comando).
@@ -1992,5 +2007,6 @@ Tudo volta ao estado de antes; o roteiro vai em `$S/7c3a/prod/`, como o do 7c-2.
 - **Nomes e tipos:** `touchedBy`, `inputList`, `InputLine`, `InputRow` (Task 2) são os que as Tasks 3, 4 e 6 usam;
   `priceBookForCodes`, `Repriced`, `inDraft`, `NodeRefused`, `setInputPrice`, `resetInputPrice` (Task 3) idem;
   `BudgetInputs`, `getBudgetInputs`, `setInputPriceAction`, `resetInputPriceAction` (Task 4) idem.
-- **As contagens:** `check:orcamentos` 28 → 31; `check:orcamentos:db` 42 → 47; as chaves 4587 → 4604 → 4605.
+- **As contagens:** `check:orcamentos` 28 → 31 → 32 (o corte do D7); `check:orcamentos:db` 42 → 47; as chaves 4587 → 4604
+  → 4605 → 4606.
 - **Sem migration:** `budget_input_prices`, `unitCost`, `noCost` e o índice `[versionId, kind, code]` são do 7c-1.

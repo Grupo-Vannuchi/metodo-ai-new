@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { resetInputPriceAction, setInputPriceAction, type NodeActionResult } from "@/app/actions/budget-nodes";
-import { BUDGET_FREE_COST_MAX } from "@/lib/budget/rules";
+import { BUDGET_FREE_COST_MAX, visibleInputs } from "@/lib/budget/rules";
 import type { BudgetInputs } from "@/lib/queries/budget-inputs";
 
 const brl = (s: string) => Number(s).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -13,9 +13,9 @@ const link = "text-primary hover:underline disabled:opacity-50";
 
 /**
  * The list "Insumos do orçamento" (spec §3; plan 7c-3a, D6 and D7): each input with its total quantity, the Caixa's
- * price, the budget's and the value; the ones without a price first, marked. In a draft, a price is adjusted in place
- * or taken back to the Caixa's; the answer goes to the build's `finish` (the page refreshes and the list comes
- * recomputed).
+ * price, the budget's and the value; the ones without a price first, marked. Only the first rows and the adjusted ones
+ * until asked for all (BUDGET_INPUTS_FIRST, the 7c-3a measure). In a draft, a price is adjusted in place or taken back
+ * to the Caixa's; the answer goes to the build's `finish` (the page refreshes and the list comes recomputed).
  */
 export function BudgetInputsPanel({
   budgetId,
@@ -36,8 +36,10 @@ export function BudgetInputsPanel({
   const tb = useTranslations("orcamentos.build");
   const locale = useLocale();
   const [editing, setEditing] = useState<{ code: string; value: string } | null>(null);
+  const [all, setAll] = useState(false);
   const [pending, start] = useTransition();
   const qty = (s: string) => Number(s).toLocaleString(locale, { maximumFractionDigits: 4 });
+  const shown = visibleInputs(inputs.rows, all);
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -76,7 +78,7 @@ export function BudgetInputsPanel({
               </tr>
             </thead>
             <tbody>
-              {inputs.rows.map((r) => (
+              {shown.map((r) => (
                 <tr key={r.code} className={`border-b border-border last:border-0 ${r.price === null ? "bg-amber-500/10" : ""}`}>
                   <td className="px-3 py-2">
                     <span className="line-clamp-2" title={`${r.code} · ${r.description}`}>
@@ -156,6 +158,13 @@ export function BudgetInputsPanel({
           </table>
         </div>
       )}
+      {shown.length < inputs.rows.length ? (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={() => setAll(true)}>
+            {t("showAll", { n: inputs.rows.length })}
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }

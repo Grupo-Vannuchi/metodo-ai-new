@@ -666,7 +666,8 @@ na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); t
 - o orçamento: o código (4 dígitos e o ano), o cabeçalho (BDI de 0 a 100 e impostos de 0 a 50, com até duas casas;
   o título, o cliente e o vínculo com o CRM), os nós (a quantidade e o teto dela, o item livre, os nomes e os códigos),
   o termo da busca (sem acento, minúsculo, até 100 caracteres e 6 palavras), a montagem que abre com as etapas
-  recolhidas acima de 500 linhas e o preço ajustado (maior que 0, 2 casas, o teto);
+  recolhidas acima de 500 linhas, a lista de insumos na tela (as 200 primeiras e todo ajustado, ou todas a pedido) e o
+  preço ajustado (maior que 0, 2 casas, o teto);
 - o motor do cálculo (`src/lib/budget/engine.ts`): a receita explodida em três níveis sem arredondar, a composição
   publicada mais os insumos ajustados (60 dígitos guardam o centavo), o "sem custo" pela receita, o custo do insumo,
   a linha ao centavo, o `too_large` e a soma pelos custos guardados; quem um ajuste de insumo toca (a receita que o
