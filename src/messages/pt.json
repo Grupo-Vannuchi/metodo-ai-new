@@ -5304,7 +5304,7 @@
           "price": "Preço do orçamento",
           "value": "Valor"
         },
-        "showAll": "Mostrar todos os {n} insumos"
+        "showAll": "Mostrar todos os {n, number} insumos"
       },
       "confirmRemoveGroup": "Apagar a etapa \"{name}\" e tudo o que está dentro dela?",
       "confirmRemoveLine": "Apagar \"{name}\"?"

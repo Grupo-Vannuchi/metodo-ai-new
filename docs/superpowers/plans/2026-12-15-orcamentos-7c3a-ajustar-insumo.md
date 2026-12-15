@@ -1707,8 +1707,9 @@ começa com o APROVADO.
 - **Nota (depois da fase 5000 da Task 6):** o painel ganhou o corte do D7 num commit à parte, com o auditor:
   `BUDGET_INPUTS_FIRST` e `visibleInputs(rows, all)` em `src/lib/budget/rules.ts` (o caso puro no
   `check:orcamentos`, que cai sem o `|| r.adjusted` e com `i <= BUDGET_INPUTS_FIRST`), o estado `all` no
-  `budget-inputs-panel.tsx` e a chave `orcamentos.build.inputs.showAll` ("Mostrar todos os {n} insumos" / "Show all {n}
-  inputs"; 4605 → 4606, e o `CLAUDE.md` junto).
+  `budget-inputs-panel.tsx` e a chave `orcamentos.build.inputs.showAll` ("Mostrar todos os {n, number} insumos" /
+  "Show all {n, number} inputs"; 4605 → 4606, e o `CLAUDE.md` junto). O `{n, number}` e não o `{n}` simples: no
+  next-intl, o simples sai como `String(n)` ("1922"); a prova da fase 5000 pegou.
 
 ### Task 5: os acertos de tela 2, 3, 6 e 7
 

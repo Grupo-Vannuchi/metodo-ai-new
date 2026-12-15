@@ -5304,7 +5304,7 @@
           "price": "Budget price",
           "value": "Value"
         },
-        "showAll": "Show all {n} inputs"
+        "showAll": "Show all {n, number} inputs"
       },
       "confirmRemoveGroup": "Delete the stage \"{name}\" and everything in it?",
       "confirmRemoveLine": "Delete \"{name}\"?"
