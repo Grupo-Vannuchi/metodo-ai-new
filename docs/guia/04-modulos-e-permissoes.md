@@ -508,7 +508,8 @@ rascunho ([src/app/actions/budgets.ts](../../src/app/actions/budgets.ts)); o pad
 (`invalid_client`). A montagem (etapas até o nível 4; serviços até o 5: composição, insumo ou item livre) é de quem
 tem a tela `orcamentos`, só no rascunho ([src/app/actions/budget-nodes.ts](../../src/app/actions/budget-nodes.ts)):
 cada gravação leva o `version` da versão, e quem salvou com o velho recebe `conflict`. A busca do SINAPI lê a tabela e
-o mês da versão da empresa, nunca do cliente.
+o mês da versão da empresa, nunca do cliente. A lista "Insumos do orçamento" (a página com `?insumos=1`) é de quem tem
+a tela; ajustar o preço de um insumo, ou voltar ao da Caixa, só no rascunho, com o `version` como as outras gravações.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca

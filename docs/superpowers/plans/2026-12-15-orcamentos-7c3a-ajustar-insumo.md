@@ -1351,7 +1351,10 @@ começa com o APROVADO.
   Expected: PASS, `47 checks passed`.
 
   Mutações: o `priceBookForCodes` sem `for (const a of adjusted) inputs.add(a.code)` cai no preço da Caixa de 1006
-  (`null`); a consulta sem os insumos diretos (`inputs: []`) cai na quantidade de 1005 (`1.2000`).
+  (`null`); a consulta sem os insumos diretos (`inputs: []`) cai na caixa de 1003 (null); a previsão de antes (a
+  quantidade de 1005) estava errada, porque a quantidade sai das linhas. Por isso o caso ganhou, com o OK do auditor,
+  a linha INPUT 1003 × 3 (um insumo que nenhuma receita usada alcança), o 1003 na lista ordenada e a asserção
+  "a direct input no recipe reaches: its Caixa price from the direct line".
 
 - [ ] **Step 5: as actions em `src/app/actions/budget-nodes.ts`**
 

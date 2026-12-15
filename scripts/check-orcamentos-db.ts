@@ -71,6 +71,7 @@ import {
 } from "@/lib/budget/nodes";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
 import { searchSinapi } from "@/lib/queries/budget-search";
+import { getBudgetInputs } from "@/lib/queries/budget-inputs";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:orcamentos:db", connectionString);
@@ -1295,6 +1296,50 @@ check("input price: conflict, not_in_table, another company's version, too_large
   await prisma.budgetVersion.updateMany({ where: { id: versionId, organizationId: ctx.orgA }, data: { status: "APPROVED" } });
   assert.deepEqual(await setInputPrice(ctx.orgA, "u", versionId, v, adj("1001", 5)), { ok: false, error: "no_draft" });
   assert.deepEqual(await resetInputPrice(ctx.orgA, versionId, v, "1001"), { ok: false, error: "no_draft" });
+});
+
+check("inputs: the list sums the exploded recipes and the direct inputs; without price first; the adjusted one kept", async () => {
+  const { versionId } = await draftOn(tables.a);
+  let v = 0;
+  const step = async (r: Promise<{ ok: boolean; version?: number; error?: string }>) => {
+    const out = await r;
+    assert.ok(out.ok, JSON.stringify(out));
+    v = out.version!;
+  };
+  await step(addGroup(ctx.orgA, versionId, v, g(null, "G")));
+  const gid = (await nodesOf(versionId)).get("G")!.id;
+  await step(addService(ctx.orgA, versionId, v, svc(gid, "COMPOSITION", "2003", 2)));
+  await step(addService(ctx.orgA, versionId, v, svc(gid, "COMPOSITION", "2004", 1)));
+  await step(addService(ctx.orgA, versionId, v, svc(gid, "INPUT", "1005", 4)));
+  await step(addService(ctx.orgA, versionId, v, svc(gid, "INPUT", "1003", 3)));
+  await step(addFreeItem(ctx.orgA, versionId, v, free(gid, "Projeto", 100, 1)));
+  await step(setInputPrice(ctx.orgA, "check-owner", versionId, v, adj("1006", 9))); // used by no line
+  const list = await getBudgetInputs(ctx.orgA, versionId);
+  assert.ok(list);
+  const row = (code: string) => list.rows.find((r) => r.code === code)!;
+  assert.deepEqual(list.rows.map((r) => r.code).sort(), ["1001", "1002", "1003", "1004", "1005", "1006", "1999"], "no free item, once each");
+  assert.equal(list.rows[0].code, "1999", "without a price, first");
+  assert.deepEqual(
+    [row("1999").quantity, row("1999").caixa, row("1999").price, row("1999").description, row("1999").unit],
+    ["2.0000", null, null, "INSUMO SO DA RECEITA 1999", "M"],
+  );
+  // 1005: 2 × 0,6 (inside 2003) + 4 (the direct line).
+  assert.deepEqual([row("1005").quantity, row("1005").caixa, row("1005").adjusted], ["5.2000", SP("1005")!.toFixed(2), false]);
+  assert.equal(row("1001").quantity, "0.1091", "2 × 0,05 × 1,0912345 (2003 → 2002 → 1001)");
+  assert.deepEqual(
+    [row("1003").quantity, row("1003").caixa, row("1003").price],
+    ["3.0000", SP("1003")!.toFixed(2), SP("1003")!.toFixed(2)],
+    "a direct input no recipe reaches: its Caixa price from the direct line",
+  );
+  assert.deepEqual(
+    [row("1006").quantity, row("1006").caixa, row("1006").price, row("1006").adjusted, row("1006").value],
+    ["0.0000", SP("1006")!.toFixed(2), "9.00", true, "0.00"],
+    "adjusted and unused: shown, with the Caixa's price",
+  );
+  const values = list.rows.filter((r) => r.value !== null).map((r) => toD(r.value!));
+  assert.ok(values.every((x, i) => i === 0 || values[i - 1].gte(x)), "by value, the largest first");
+  assert.equal(list.unexploded, 0);
+  assert.equal(await getBudgetInputs(ctx.orgB, versionId), null, "another company's version");
 });
 
 async function main() {

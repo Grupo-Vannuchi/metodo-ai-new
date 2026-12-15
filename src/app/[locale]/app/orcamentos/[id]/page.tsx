@@ -8,6 +8,7 @@ import { budgetFormOptions, getBudget, type BudgetTableRef, type CrmLink } from 
 import { formatSinapiMonth } from "@/lib/sinapi/format";
 import { BudgetForm } from "@/components/orcamentos/budget-form";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
+import { getBudgetInputs } from "@/lib/queries/budget-inputs";
 import { BudgetTree } from "@/components/orcamentos/budget-tree";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +17,15 @@ const brl = (s: string) => Number(s).toLocaleString("pt-BR", { style: "currency"
 const kept = (l: CrmLink | null) => (l && !("removed" in l) ? l.id : "");
 
 /** One budget: the header (editable while a draft is open, plan 7c-1, D6), its versions and the build (plan 7c-2,
- *  D9): the open draft's, or the newest version's, read only, when there is no draft. */
-export default async function BudgetPage({ params }: { params: Promise<{ locale: string; id: string }> }) {
+ *  D9): the open draft's, or the newest version's, read only, when there is no draft; and, with ?insumos=1, its input
+ *  list (plan 7c-3a). */
+export default async function BudgetPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string; id: string }>;
+  searchParams: Promise<{ insumos?: string | string[] }>;
+}) {
   const { locale: raw, id } = await params;
   const locale = resolveLocale(raw);
   const ctx = await requireOrgContext(locale);
@@ -42,6 +50,10 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
   const options = budget.draft && crm ? await budgetFormOptions(ctx.organizationId, true) : null;
   const shown = budget.draft ?? budget.versions[0] ?? null;
   const tree = shown ? await getBudgetTree(ctx.organizationId, shown.id) : null;
+  // The input list costs a recipe explosion of the whole version: only when asked (plan 7c-3a, D6), like the
+  // contact's mailbox (?caixa=1).
+  const insumos = (await searchParams).insumos;
+  const inputs = shown && (Array.isArray(insumos) ? insumos[0] : insumos) === "1" ? await getBudgetInputs(ctx.organizationId, shown.id) : null;
 
   return (
     <>
@@ -97,7 +109,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
         </ul>
       </section>
 
-      {tree ? <BudgetTree budgetId={budget.id} tree={tree} editable={budget.draft !== null} /> : null}
+      {tree ? <BudgetTree budgetId={budget.id} tree={tree} editable={budget.draft !== null} inputs={inputs} /> : null}
     </>
   );
 }

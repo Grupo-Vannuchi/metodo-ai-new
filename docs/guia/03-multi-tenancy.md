@@ -140,13 +140,14 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
 
 ## Onde cada coisa vive
 
-- **Leitura:** DAL em [src/lib/queries/](../../src/lib/queries/) — 74 arquivos, um por
+- **Leitura:** DAL em [src/lib/queries/](../../src/lib/queries/) — 75 arquivos, um por
   domínio, mais a pasta `mcp/` (abaixo). Os mais novos são os do módulo Orçamentos:
   [sinapi.ts](../../src/lib/queries/sinapi.ts) (as tabelas e o painel de envio), [budgets.ts](../../src/lib/queries/budgets.ts)
   (a lista e o detalhe), [budget-tree.ts](../../src/lib/queries/budget-tree.ts) (a árvore de uma versão, com os
-  totais) e [budget-search.ts](../../src/lib/queries/budget-search.ts) (a busca no SINAPI, em SQL cru, na lista das
-  exceções abaixo). Os três primeiros leem só por `tenantDb`, e o id de um orçamento ou de uma versão de outra
-  empresa dá `null`. Antes deles, o mais novo era
+  totais), [budget-search.ts](../../src/lib/queries/budget-search.ts) (a busca no SINAPI, em SQL cru, na lista das
+  exceções abaixo) e [budget-inputs.ts](../../src/lib/queries/budget-inputs.ts) (a lista de insumos de uma versão,
+  calculada pela receita só quando a página pede, `?insumos=1`). Todos menos a busca leem só por `tenantDb`, e o id
+  de um orçamento ou de uma versão de outra empresa dá `null`. Antes deles, o mais novo era
   [contact-emails.ts](../../src/lib/queries/contact-emails.ts): os envios em massa de um contato, para a seção
   "E-mails" da ficha (`listContactBroadcasts`, por `tenantDb`). O destinatário aponta para o contato sem chave
   estrangeira, e quem veio de planilha nem tem `contactId`, então a busca é pelo id OU pelo endereço. Os
