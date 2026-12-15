@@ -800,7 +800,7 @@ ele pedir entram em commits seguintes, e a Task 0 só começa com o APROVADO.
   }
   ```
 
-  e oito casos no fim da lista, antes do `main`:
+  e nove casos no fim da lista, antes do `main`:
 
   ```ts
   check("versions: a new version copies the version's fields, every column of every node (the parent by the map) and the adjusted prices (A1)", async () => {
@@ -966,6 +966,29 @@ ele pedir entram em commits seguintes, e a Task 0 só começa com o APROVADO.
     assert.deepEqual(await deleting, { ok: false, error: "approved" });
     assert.ok(await prisma.budget.findFirst({ where: { id: b.budgetId, organizationId: ctx.orgA } }), "the approved budget stays");
     assert.equal(await prisma.budgetNode.count({ where: { versionId: b.versionId, organizationId: ctx.orgA } }), 3);
+  });
+
+  check("versions: another company never waits for (nor holds) this budget's lock: each write answers not_found at once (A2)", async () => {
+    // The auditor's ajuste 1: with the budget's lock held, the four writes from company B with A's budgetId answer
+    // not_found without waiting. Without the findFirst before the lock, they would wait for A's lock (and, with it free,
+    // hold it), and this case falls.
+    const d = await approvableDraft();
+    const held = await holdingBudgetLock(d.budgetId, async () => undefined);
+    try {
+      const calls = [
+        newVersion(ctx.orgB, "check-owner", d.budgetId),
+        approveVersion(ctx.orgB, "check-owner", d.budgetId, d.versionId, d.version),
+        deleteDraft(ctx.orgB, d.budgetId, d.versionId, d.version),
+        deleteBudget(ctx.orgB, d.budgetId),
+      ];
+      for (const [i, call] of calls.entries()) assert.equal(await stillPending(call), false, `write ${i} did not wait`);
+      for (const call of calls) assert.deepEqual(await call, { ok: false, error: "not_found" });
+    } finally {
+      held.release();
+      await held.done;
+    }
+    const row = await prisma.budgetVersion.findFirstOrThrow({ where: { id: d.versionId, organizationId: ctx.orgA } });
+    assert.deepEqual([row.status, row.version], ["DRAFT", d.version], "company A's draft untouched");
   });
 
   check("delete the draft: only with an approved version (only_version), on its version (conflict), never the approved one (no_draft)", async () => {
@@ -1378,7 +1401,7 @@ ele pedir entram em commits seguintes, e a Task 0 só começa com o APROVADO.
 - [ ] **Step 6: rodar e ver passar**
 
   Run: `npm run check:orcamentos:db`
-  Expected: `55 checks passed` (47 + 8).
+  Expected: `56 checks passed` (47 + 9).
 
 - [ ] **Step 7: as mutações (cada uma derruba o caso dela; desfazer depois de cada)**
 
@@ -1394,7 +1417,7 @@ ele pedir entram em commits seguintes, e a Task 0 só começa com o APROVADO.
   | o `updateMany` da aprovação sem `version: expectedVersion` e sem a conferência antes | o `conflict` |
   | `deleteDraft` sem a contagem de APPROVED | `only_version` |
   | `deleteBudget` sem a contagem de APPROVED | "approved is refused" e o "approve and delete never cross" |
-  | `lockBudget` sem o `findFirst` (a trava sempre) | o `not_found` de outra empresa (nova versão) |
+  | `lockBudget` sem o `findFirst` (a trava sempre) | outra empresa nunca espera a trava (as quatro esperam e o `stillPending` dá `true`) |
 
 - [ ] **Step 8: a medida de aprovar, da cópia e de apagar**
 
@@ -1456,7 +1479,7 @@ ele pedir entram em commits seguintes, e a Task 0 só começa com o APROVADO.
   Guia 06, na lista do `check:orcamentos:db`, um item novo depois do da busca:
   "- as versões: a nova versão copia todas as colunas de cada linha (a lista do `information_schema`), o pai pelo mapa
   e os ajustes, numa árvore de 3 níveis; só sem rascunho; a trava (a nova versão espera e vê o outro rascunho; aprovar
-  e apagar o orçamento esperam um ao outro); cada bloqueio da aprovação sozinho, o `conflict` e a versão aprovada que
+  e apagar o orçamento esperam um ao outro; outra empresa nunca espera a trava); cada bloqueio da aprovação sozinho, o `conflict` e a versão aprovada que
   recusa toda gravação; apagar o rascunho (só com uma aprovada) e o orçamento nunca aprovado (o número do fim volta, o
   do meio não);". E "(as tabelas dos planos do 7b-2, Task 2, do 7c-1, do 7c-2 e do 7c-3a)" ganha "e do 7c-3b-1". No
   parágrafo do `measure:budget`: "e apagar um orçamento de 5.000 linhas (...)" vira "e, com a tabela a ~50 mil linhas,
@@ -1478,20 +1501,27 @@ ele pedir entram em commits seguintes, e a Task 0 só começa com o APROVADO.
   No fim da lista do `scripts/check-orcamentos-db.ts`:
 
   ```ts
-  check("search: inside the same start, the code in numeric order (9082 before 90114), inside the 30 too (D10)", async () => {
+  check("search: the code in numeric order, also when picking the 30 (9000 before 10000, 10029 left out; D10)", async () => {
     const { versionId } = await draftOn(tables.a);
-    // As text, "90114" < "9082"; as a number, 9082 < 90114.
-    await catalogItem("90114", "ESCAVACAO HORIZONTAL EM SOLO", "COMPOSITION");
-    await catalogItem("9082", "ESCAVACAO MECANIZADA DE VALA", "COMPOSITION");
-    const hits = await searchSinapi(ctx.orgA, versionId, "escavacao", "COMPOSITION");
-    assert.deepEqual(hits?.map((h) => h.code).filter((c) => c === "9082" || c === "90114"), ["9082", "90114"]);
+    // 31 items with a word no other case uses (the auditor's ajuste 2, like the 7c-3a's "lote"). As text, "10000" to
+    // "10029" come before "9000" and take the 30 places; as a number, 9000 comes first and 10029 is left out. So the
+    // inner ORDER BY (which 30) and the outer one (their order) each have a check that falls without length().
+    for (let i = 0; i < 30; i++) await catalogItem(String(10_000 + i), `LOTEC ITEM ${i}`, "COMPOSITION");
+    await catalogItem("9000", "LOTEC ITEM NOVE MIL", "COMPOSITION");
+    const hits = await searchSinapi(ctx.orgA, versionId, "lotec", "COMPOSITION");
+    assert.equal(hits?.length, 30);
+    assert.equal(hits?.[0].code, "9000", "the smallest number first (the outer ORDER BY)");
+    assert.ok(!hits?.some((h) => h.code === "10029"), "the largest number is the one left out (the inner ORDER BY)");
   });
   ```
+
+  Os códigos não colidem: o fixture usa 1001–1006, 1998, 1999 e 2001–2005, e o caso do "lote" do 7c-3a usa
+  9001–9035 como INPUT, com a palavra "lote" ("lotec" não a contém, e aquele caso roda antes).
 
 - [ ] **Step 2: rodar e ver falhar**
 
   Run: `npm run check:orcamentos:db`
-  Expected: FAIL no caso novo (`["90114", "9082"]`).
+  Expected: FAIL no caso novo (o 9000 fica de fora das 30).
 
 - [ ] **Step 3: as duas `ORDER BY`**
 
@@ -1516,17 +1546,17 @@ ele pedir entram em commits seguintes, e a Task 0 só começa com o APROVADO.
 - [ ] **Step 4: rodar e ver passar; a mutação**
 
   Run: `npm run check:orcamentos:db`
-  Expected: `56 checks passed`. Mutação: tirar o `length(i."code"),` só da `ORDER BY` de dentro: o caso novo continua
-  passando (são 2 itens, bem abaixo das 30) e os outros também; tirar das duas: o caso novo cai. Anotar as duas
-  rodadas para o auditor (a de dentro decide quais 30 entram, e com poucos itens não aparece; ela fica pela ordem
-  total, como no D1 do 7c-3a).
+  Expected: `57 checks passed`. Mutações (desfazer depois de cada): tirar o `length(i."code"),` só da `ORDER BY` de
+  dentro: o caso novo cai (o 9000 fica de fora e o 10029 entra); tirar só da de fora: o caso novo cai (o 10000 vem
+  primeiro). As duas rodadas vão ao auditor.
 
 - [ ] **Step 5: guias e commit**
 
   Guia 03, no item "**A busca do orçamento no SINAPI**": "depois o tipo e o código (a ordem é total, e vale também na
   escolha das 30)" vira "depois o tipo e o código em ordem numérica (pelo tamanho e depois pelo texto; a ordem é total,
   e vale também na escolha das 30)". Guia 06, no item da busca do `check:orcamentos:db`: "a descrição que começa com a
-  primeira palavra na frente, também dentro das 30" ganha "; o código em ordem numérica (9082 antes de 90114)".
+  primeira palavra na frente, também dentro das 30" ganha "; o código em ordem numérica, também na escolha das 30
+  (9000 antes de 10000)".
 
   Validações completas; commit "[Orçamentos] - Ordena a busca do SINAPI pelo código como número". O hash vai ao
   auditor.
@@ -1951,7 +1981,7 @@ automação nas telas locais, com os cliques que gravam no Postgres local, (3) o
   | bloqueios | A: o quadro "Para aprovar, falta resolver:" com "A etapa \"Vazia\" está vazia: preencha ou apague." e o botão Aprovar desligado; apagar a etapa "Vazia" (confirmação): o quadro some e o botão liga |
   | aprovar | A: Aprovar → a confirmação → "v1 · Aprovada", "Aprovada em <hoje> por <nome>", a montagem só de leitura (sem "Adicionar etapa"), o botão "Nova versão" aparece e "Apagar o orçamento" some |
   | nova versão | B: "Nova versão" → v2 em rascunho, a montagem editável com as mesmas linhas e os mesmos totais da v1, e o 1004 ajustado na lista de insumos |
-  | versão antiga | B: "Ver" na v1 → `?versao=1`, o aviso "só para leitura", sem botões de gravação, a lista de insumos com `?versao=1&insumos=1`; "Voltar à versão atual" → a v2 |
+  | versão antiga | B: "Ver" na v1 → `?versao=1`, o aviso "só para leitura", sem botões de gravação: a árvore sem "+ Serviço", "+ Subetapa", "+ Item livre" e sem os botões de linha; a lista de insumos com `?versao=1&insumos=1`, sem "Ajustar" e sem "Voltar ao preço da Caixa"; "Voltar à versão atual" → a v2 |
   | 404 | `?versao=99`, `?versao=0` e `?versao=abc`: a página 404 |
   | apagar o rascunho | B: "Apagar o rascunho" → a confirmação (cancelar: nada muda) → confirmar: a v2 some, a tela mostra a v1, "Nova versão" volta |
   | apagar o orçamento | C: "Apagar o orçamento" → a confirmação com o código → a lista sem C; criar um orçamento novo: o código de C de volta |
@@ -1997,5 +2027,5 @@ pelo botão. O roteiro vai em `$S/7c3b1/prod/` e passa pelo auditor antes.
   `formatInputQuantity` (Task 1) são os que as Tasks 2 e 4 usam; `newVersion`, `approveVersion`, `deleteDraft`,
   `deleteBudget`, `copyVersion`, `VersionActionResult` e as quatro actions (Task 2) idem; `TreeNode.position` e
   `notFound` (Task 2) entram no `approvalBlockers(tree.nodes)` da página (Task 4).
-- **As contagens:** `check:orcamentos` 32 → 35; `check:orcamentos:db` 47 → 55 → 56; as chaves 4606 → 4637.
+- **As contagens:** `check:orcamentos` 32 → 35; `check:orcamentos:db` 47 → 56 → 57; as chaves 4606 → 4637.
 - **A migration:** só o índice; os arquivos de produção, o passo 0 e a conferência (Task 0, Step 5).
