@@ -1321,19 +1321,19 @@ check("inputs: the list sums the exploded recipes and the direct inputs; without
   assert.equal(list.rows[0].code, "1999", "without a price, first");
   assert.deepEqual(
     [row("1999").quantity, row("1999").caixa, row("1999").price, row("1999").description, row("1999").unit],
-    ["2.0000", null, null, "INSUMO SO DA RECEITA 1999", "M"],
+    ["2", null, null, "INSUMO SO DA RECEITA 1999", "M"],
   );
   // 1005: 2 × 0,6 (inside 2003) + 4 (the direct line).
-  assert.deepEqual([row("1005").quantity, row("1005").caixa, row("1005").adjusted], ["5.2000", SP("1005")!.toFixed(2), false]);
-  assert.equal(row("1001").quantity, "0.1091", "2 × 0,05 × 1,0912345 (2003 → 2002 → 1001)");
+  assert.deepEqual([row("1005").quantity, row("1005").caixa, row("1005").adjusted], ["5.2", SP("1005")!.toFixed(2), false]);
+  assert.equal(row("1001").quantity, "0.10912345", "2 × 0,05 × 1,0912345 (2003 → 2002 → 1001)");
   assert.deepEqual(
     [row("1003").quantity, row("1003").caixa, row("1003").price],
-    ["3.0000", SP("1003")!.toFixed(2), SP("1003")!.toFixed(2)],
+    ["3", SP("1003")!.toFixed(2), SP("1003")!.toFixed(2)],
     "a direct input no recipe reaches: its Caixa price from the direct line",
   );
   assert.deepEqual(
     [row("1006").quantity, row("1006").caixa, row("1006").price, row("1006").adjusted, row("1006").value],
-    ["0.0000", SP("1006")!.toFixed(2), "9.00", true, "0.00"],
+    ["0", SP("1006")!.toFixed(2), "9.00", true, "0.00"],
     "adjusted and unused: shown, with the Caixa's price",
   );
   const values = list.rows.filter((r) => r.value !== null).map((r) => toD(r.value!));

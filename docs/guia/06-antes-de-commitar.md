@@ -663,11 +663,13 @@ na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); t
 - a leitura inteira com os valores exatos; a retomada (parar depois de 1, 2, 3, 5 e 8 linhas, com lotes de 1, 2 e
   1.000, dá as mesmas linhas de uma fatia só); a gravação lenta, que não pode perder aba; célula fora do formato, código
   repetido, estados em outra ordem e aba de outro mês; o cursor e o erro de ida e volta pelo JSON;
-- o orçamento: o código (4 dígitos e o ano), o cabeçalho (BDI de 0 a 100 e impostos de 0 a 50, com até duas casas;
-  o título, o cliente e o vínculo com o CRM), os nós (a quantidade e o teto dela, o item livre, os nomes e os códigos),
-  o termo da busca (sem acento, minúsculo, até 100 caracteres e 6 palavras), a montagem que abre com as etapas
-  recolhidas acima de 500 linhas, a lista de insumos na tela (as 200 primeiras e todo ajustado, ou todas a pedido) e o
-  preço ajustado (maior que 0, 2 casas, o teto);
+- o orçamento: o código (4 dígitos e o ano), o cabeçalho (BDI de 0 a 100 e impostos de 0 a 50, com até duas casas; o
+  título, o cliente e o vínculo com o CRM), os nós (a quantidade e o teto dela, o item livre, os nomes e os códigos), o
+  termo da busca (sem acento, minúsculo, até 100 caracteres e 6 palavras), a montagem que abre com as etapas recolhidas
+  acima de 500 linhas, a lista de insumos na tela (as 200 primeiras e todo ajustado, ou todas a pedido), a quantidade da
+  lista na tela (até 4 casas, ou 4 algarismos significativos abaixo de 1), o preço ajustado (maior que 0, 2 casas, o
+  teto), os bloqueios da aprovação (nenhum serviço, sem custo, não encontrado, item livre a 0 e a etapa vazia, com a
+  primeira pela ordem da árvore) e o `?versao=N`;
 - o motor do cálculo (`src/lib/budget/engine.ts`): a receita explodida em três níveis sem arredondar, a composição
   publicada mais os insumos ajustados (60 dígitos guardam o centavo), o "sem custo" pela receita, o custo do insumo,
   a linha ao centavo, o `too_large` e a soma pelos custos guardados; quem um ajuste de insumo toca (a receita que o
@@ -679,10 +681,10 @@ Roda no CI. Cada caso foi conferido com uma mutação que o quebra: sem a reorde
 (a gravação lenta falha com `missing_sheet`), as colunas dos estados por posição fixa, sem os códigos gravados na
 própria fatia, o custo vazio aceito, o cursor sem a receita, a flag 3 aceita, sem a conferência do nome local, sem a
 ordem das abas, o mês da aba sem comparar ao do cursor e a coluna de estado conferida na aba de outro regime; as do
-orçamento estão nos planos do 7c-1, do 7c-2 e do 7c-3a. **Depende de comportamento interno do exceljs 4.4.0 e do
-unzipper 0.10.14** (o comentário de `src/lib/sinapi/zip-order.ts`): numa troca de versão, é este check que avisa. Rode
-sempre que mexer em `src/lib/sinapi/`, em `src/lib/budget/` ou no xlsx sintético. Para testar na tela,
-`npx --no-install tsx --tsconfig scripts/tsconfig.server.json scripts/sinapi-fixture.ts <arquivo.xlsx>` grava o mesmo
+orçamento estão nos planos do 7c-1, do 7c-2, do 7c-3a e do 7c-3b-1. **Depende de comportamento interno do exceljs 4.4.0
+e do unzipper 0.10.14** (o comentário de `src/lib/sinapi/zip-order.ts`): numa troca de versão, é este check que avisa.
+Rode sempre que mexer em `src/lib/sinapi/`, em `src/lib/budget/` ou no xlsx sintético. Para testar na tela, `npx
+--no-install tsx --tsconfig scripts/tsconfig.server.json scripts/sinapi-fixture.ts <arquivo.xlsx>` grava o mesmo
 sintético fora do repositório (ele recusa um caminho dentro).
 
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro

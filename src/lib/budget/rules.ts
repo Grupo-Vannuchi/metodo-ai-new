@@ -215,3 +215,111 @@ export function searchWords(term: string): string[] | null {
   const words = plain.split(/\s+/).filter(Boolean).slice(0, SEARCH_MAX_WORDS);
   return words.length > 0 ? words : null;
 }
+
+/** A node as the approval reads it (plan 7c-3b-1, D4): its place in the tree and what blocks. Money as text. */
+export type BlockerNode = {
+  id: string;
+  parentId: string | null;
+  position: number;
+  kind: "GROUP" | "COMPOSITION" | "INPUT" | "FREE";
+  name: string;
+  unitCost: string | null;
+  noCost: boolean;
+  notFound: boolean;
+};
+
+/** What stops a draft from being approved (spec §3, "Versões"). */
+export type ApprovalBlockers = {
+  /** No service (a composition, an input or a free item) in the whole version. */
+  noService: boolean;
+  /** SINAPI lines without a unit cost ("sem custo"). */
+  noCost: number;
+  /** SINAPI lines not found in the version's table (marked by the month change, 7c-3b-2). */
+  notFound: number;
+  /** Free items whose cost is not above 0. */
+  freeZero: number;
+  /** Groups with no service anywhere below them; the first in the tree's order (depth first, by position). */
+  empty: { count: number; first: string } | null;
+};
+
+/**
+ * The approval's blockers (plan 7c-3b-1, D4; the auditor's A3): a service is a COMPOSITION, INPUT or FREE line, never a
+ * GROUP; an empty stage is a GROUP without any service in its whole subtree. Pure: the page runs it over the tree it
+ * already loads, and approveVersion runs it again inside the transaction.
+ */
+export function approvalBlockers(nodes: readonly BlockerNode[]): ApprovalBlockers {
+  const children = new Map<string | null, BlockerNode[]>();
+  for (const n of nodes) {
+    const list = children.get(n.parentId);
+    if (list) list.push(n);
+    else children.set(n.parentId, [n]);
+  }
+  for (const list of children.values()) list.sort((a, b) => a.position - b.position);
+  let services = 0;
+  let noCost = 0;
+  let notFound = 0;
+  let freeZero = 0;
+  const below = new Map<string, number>();
+  const count = (parentId: string | null): number => {
+    let total = 0;
+    for (const n of children.get(parentId) ?? []) {
+      if (n.kind === "GROUP") {
+        const inside = count(n.id);
+        below.set(n.id, inside);
+        total += inside;
+        continue;
+      }
+      total += 1;
+      services += 1;
+      if (n.kind === "FREE") {
+        if (n.unitCost === null || Number(n.unitCost) <= 0) freeZero += 1;
+      } else if (n.notFound) notFound += 1;
+      else if (n.noCost || n.unitCost === null) noCost += 1;
+    }
+    return total;
+  };
+  count(null);
+  let emptyCount = 0;
+  let first: string | null = null;
+  const walk = (parentId: string | null) => {
+    for (const n of children.get(parentId) ?? []) {
+      if (n.kind !== "GROUP") continue;
+      if (below.get(n.id) === 0) {
+        emptyCount += 1;
+        first ??= n.name;
+      }
+      walk(n.id);
+    }
+  };
+  walk(null);
+  return {
+    noService: services === 0,
+    noCost,
+    notFound,
+    freeZero,
+    empty: first === null ? null : { count: emptyCount, first },
+  };
+}
+
+/** Any blocker stops the approval. */
+export function isBlocked(b: ApprovalBlockers): boolean {
+  return b.noService || b.noCost > 0 || b.notFound > 0 || b.freeZero > 0 || b.empty !== null;
+}
+
+/** ?versao=N on the budget page (plan 7c-3b-1, D8): absent is null (the usual version); a whole number from 1 to 9999
+ *  is that version; anything else is "invalid", and the page answers notFound, never the usual version in silence
+ *  (the auditor's A4). */
+export function versionParam(raw: string | string[] | undefined): number | null | "invalid" {
+  if (raw === undefined) return null;
+  const s = Array.isArray(raw) ? raw[0] : raw;
+  if (s === undefined || !/^[1-9]\d{0,3}$/.test(s)) return "invalid";
+  return Number(s);
+}
+
+/** An input's total quantity on screen (plan 7c-3b-1, D9; the auditor's N3): up to 4 places from 1 up (and 0), 4
+ *  significant digits under 1, so the tiny quantity of an equipment (a coefficient of 0,000005) never shows "0". */
+export function formatInputQuantity(quantity: string, locale: string): string {
+  const n = Number(quantity);
+  const small = n !== 0 && Math.abs(n) < 1;
+  return n.toLocaleString(locale, small ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 4 });
+}
