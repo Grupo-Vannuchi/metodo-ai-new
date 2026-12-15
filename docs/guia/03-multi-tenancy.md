@@ -140,13 +140,14 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
 
 ## Onde cada coisa vive
 
-- **Leitura:** DAL em [src/lib/queries/](../../src/lib/queries/) — 74 arquivos, um por
+- **Leitura:** DAL em [src/lib/queries/](../../src/lib/queries/) — 75 arquivos, um por
   domínio, mais a pasta `mcp/` (abaixo). Os mais novos são os do módulo Orçamentos:
   [sinapi.ts](../../src/lib/queries/sinapi.ts) (as tabelas e o painel de envio), [budgets.ts](../../src/lib/queries/budgets.ts)
   (a lista e o detalhe), [budget-tree.ts](../../src/lib/queries/budget-tree.ts) (a árvore de uma versão, com os
-  totais) e [budget-search.ts](../../src/lib/queries/budget-search.ts) (a busca no SINAPI, em SQL cru, na lista das
-  exceções abaixo). Os três primeiros leem só por `tenantDb`, e o id de um orçamento ou de uma versão de outra
-  empresa dá `null`. Antes deles, o mais novo era
+  totais), [budget-search.ts](../../src/lib/queries/budget-search.ts) (a busca no SINAPI, em SQL cru, na lista das
+  exceções abaixo) e [budget-inputs.ts](../../src/lib/queries/budget-inputs.ts) (a lista de insumos de uma versão,
+  calculada pela receita só quando a página pede, `?insumos=1`). Todos menos a busca leem só por `tenantDb`, e o id
+  de um orçamento ou de uma versão de outra empresa dá `null`. Antes deles, o mais novo era
   [contact-emails.ts](../../src/lib/queries/contact-emails.ts): os envios em massa de um contato, para a seção
   "E-mails" da ficha (`listContactBroadcasts`, por `tenantDb`). O destinatário aponta para o contato sem chave
   estrangeira, e quem veio de planilha nem tem `contactId`, então a busca é pelo id OU pelo endereço. Os
@@ -205,17 +206,19 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
     ([guia 06](06-antes-de-commitar.md)) prova cada garantia e a isolação contra o Postgres.
   - **O recálculo do orçamento num comando só** (Orçamentos), `writeNodeMoney` em
     [budget/nodes.ts](../../src/lib/budget/nodes.ts): grava, num `UPDATE ... FROM unnest(...)` só, as linhas do
-    orçamento cujo PU, custo ou preço mudou num recálculo. O porquê: uma troca de BDI com 5.000 linhas seriam 5.000
-    `updateMany`, 5.000 idas ao banco. A conta é feita em JS (decimal.js); o SQL só grava. O `WHERE` leva o
-    `organizationId`, o `versionId` e `id = ANY(...)`, os ids vêm dos nós lidos na mesma transação, e o número de
-    linhas gravadas tem de ser o enviado (senão, `BudgetWriteMismatch` e rollback). O `check:orcamentos:db` prova a
-    contagem com o nó de outra empresa e o de outra versão.
+    orçamento cujo custo unitário, "sem custo", PU, custo ou preço mudou num recálculo (o custo unitário e o "sem
+    custo" mudam só nas linhas que um ajuste de insumo recalcula, plano do 7c-3a). O porquê: uma troca de BDI com
+    5.000 linhas seriam 5.000 `updateMany`, 5.000 idas ao banco. A conta é feita em JS (decimal.js); o SQL só grava. O
+    `WHERE` leva o `organizationId`, o `versionId` e `id = ANY(...)`, os ids vêm dos nós lidos na mesma transação, e o
+    número de linhas gravadas tem de ser o enviado (senão, `BudgetWriteMismatch` e rollback). O `check:orcamentos:db`
+    prova a contagem com o nó de outra empresa e o de outra versão.
   - **A busca do orçamento no SINAPI** (Orçamentos), `searchSinapi` em
     [budget-search.ts](../../src/lib/queries/budget-search.ts): procura no cadastro do mês da tabela da versão, sem
     acento (`translate`, que o Prisma não tem). A tabela e o mês saem da versão da empresa (lida pelo `tenantDb`),
     nunca do cliente; o `organizationId` está no `WHERE` do cadastro e no `ON` do preço; os curingas do termo vão
-    escapados; 30 resultados no máximo. O `check:orcamentos:db` prova a versão de outra empresa (`null`), o mês e os
-    curingas.
+    escapados; o código exato vem primeiro, depois a descrição que começa com a primeira palavra, depois o tipo e o
+    código (a ordem é total, e vale também na escolha das 30); 30 resultados no máximo. O `check:orcamentos:db` prova
+    a versão de outra empresa (`null`), o mês, os curingas e a ordem.
   - **Fora do isolamento:** a busca de usuário por e-mail ([user-email.ts](../../src/lib/user-email.ts)) lê `users`,
     tabela global, sem `organizationId` (README §3.2).
 - **Leitura do servidor MCP** ([src/lib/queries/mcp/](../../src/lib/queries/mcp/)): contexto de

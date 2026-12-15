@@ -3,10 +3,10 @@
 import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { useConfirm } from "@/components/ui/confirm";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import {
   addGroupAction,
   deleteNodeAction,
@@ -16,7 +16,9 @@ import {
 } from "@/app/actions/budget-nodes";
 import { BUDGET_GROUP_MAX_DEPTH, BUDGET_QUANTITY_MAX, initiallyCollapsed } from "@/lib/budget/rules";
 import type { BudgetTree as Tree, TreeNode } from "@/lib/queries/budget-tree";
+import type { BudgetInputs } from "@/lib/queries/budget-inputs";
 import { BudgetSearchPanel } from "@/components/orcamentos/budget-search-panel";
+import { BudgetInputsPanel } from "@/components/orcamentos/budget-inputs-panel";
 import { BudgetFreeItemForm } from "@/components/orcamentos/budget-free-item-form";
 
 const brl = (s: string | null) =>
@@ -31,10 +33,20 @@ const iconButton = "rounded p-1 text-muted-foreground hover:bg-muted disabled:op
 
 /**
  * The budget build (spec §3; plan 7c-2, D9): the tree with each group's totals, the add panels, the quantity edited in
- * place, up/down, delete and the summary. Read only without a draft. Every write sends the version it loaded; on a
- * conflict the screen refreshes to the newest tree and says so.
+ * place, up/down, delete and the summary; the input list with ?insumos=1 (plan 7c-3a). Read only without a draft.
+ * Every write sends the version it loaded; on a conflict the screen refreshes to the newest tree and says so.
  */
-export function BudgetTree({ budgetId, tree, editable }: { budgetId: string; tree: Tree; editable: boolean }) {
+export function BudgetTree({
+  budgetId,
+  tree,
+  editable,
+  inputs,
+}: {
+  budgetId: string;
+  tree: Tree;
+  editable: boolean;
+  inputs: BudgetInputs | null;
+}) {
   const t = useTranslations("orcamentos.build");
   const locale = useLocale();
   const router = useRouter();
@@ -60,9 +72,13 @@ export function BudgetTree({ budgetId, tree, editable }: { budgetId: string; tre
   /** One answer from any write of this screen (the panels call it too). */
   function finish(r: NodeActionResult, after?: () => void) {
     if (r.ok) {
+      // A write that worked clears the warning of the one before (the auditor's B2).
+      setError(null);
       setVersion(r.version);
       after?.();
     } else setError(t(`error.${r.error}`));
+    // A conflict brings the newest tree: an open quantity form would keep the old value (the 7c-2 prova, item 3).
+    if (!r.ok && r.error === "conflict") setEditing(null);
     if (r.ok || r.error === "conflict") router.refresh();
   }
   function act(write: () => Promise<NodeActionResult>, after?: () => void) {
@@ -94,19 +110,39 @@ export function BudgetTree({ budgetId, tree, editable }: { budgetId: string; tre
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{t("title")}</h2>
-        {editable ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => open({ kind: "group", parentId: null, parentName: "" })}>
-            {t("addStage")}
-          </Button>
-        ) : (
-          <p className="text-sm text-muted-foreground">{t("readOnly")}</p>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={inputs ? `/app/orcamentos/${budgetId}` : `/app/orcamentos/${budgetId}?insumos=1`}
+            scroll={false}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            {inputs ? t("inputs.close") : t("inputs.open")}
+          </Link>
+          {editable ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => open({ kind: "group", parentId: null, parentName: "" })}>
+              {t("addStage")}
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("readOnly")}</p>
+          )}
+        </div>
       </div>
 
       {error ? (
         <p role="alert" className="text-sm text-red-500">
           {error}
         </p>
+      ) : null}
+
+      {inputs ? (
+        <BudgetInputsPanel
+          budgetId={budgetId}
+          versionId={tree.versionId}
+          version={version}
+          editable={editable}
+          inputs={inputs}
+          onResult={(r) => finish(r)}
+        />
       ) : null}
 
       {panel?.kind === "group" ? (
@@ -194,15 +230,23 @@ export function BudgetTree({ budgetId, tree, editable }: { budgetId: string; tre
                         {n.name}
                       </button>
                     ) : (
-                      <span>
+                      <span className="line-clamp-2" title={n.code ? `${n.code} · ${n.name}` : n.name}>
                         {n.code ? <span className="tabular-nums text-muted-foreground">{n.code} · </span> : null}
                         {n.name}
                       </span>
                     )}
                     {n.kind === "GROUP" && n.noCostBelow > 0 ? (
-                      <span className="ml-2 text-xs font-normal text-amber-600">{t("noCostBelow", { n: n.noCostBelow })}</span>
+                      <>
+                        {" "}
+                        <span className="ml-2 text-xs font-normal text-amber-600">{t("noCostBelow", { n: n.noCostBelow })}</span>
+                      </>
                     ) : null}
-                    {n.noCost ? <span className="ml-2 text-xs text-amber-600">{t("noCost")}</span> : null}
+                    {n.noCost ? (
+                      <>
+                        {" "}
+                        <span className="ml-2 text-xs text-amber-600">{t("noCost")}</span>
+                      </>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2">{n.unit ?? ""}</td>
                   <td className="px-3 py-2 text-right tabular-nums">
@@ -314,7 +358,10 @@ export function BudgetTree({ budgetId, tree, editable }: { budgetId: string; tre
                         disabled={pending}
                         onClick={async () => {
                           const ok = await confirm({
-                            description: t("confirmRemove", { name: n.name }),
+                            description:
+                              n.kind === "GROUP"
+                                ? t("confirmRemoveGroup", { name: n.name })
+                                : t("confirmRemoveLine", { name: n.name }),
                             confirmLabel: t("remove"),
                             variant: "danger",
                           });

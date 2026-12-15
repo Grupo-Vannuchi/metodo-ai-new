@@ -4,7 +4,8 @@
  * COMMIT included), the rows read back (and their size as JSON) and the rows written. The operations: open the page
  * (getBudget + getBudgetTree), add one SINAPI service (a 6-level recipe with one adjusted input: the engine's longest
  * path, plan Q6), change one quantity (the recompute of the 5,000), change the BDI (the 5,000 rows rewritten in one
- * statement) and the search over a catalog the size of a real state (15,700 items). Prints only numbers.
+ * statement), the search over a catalog the size of a real state (15,700 items), and the input list and the adjustment
+ * of the input every recipe has (plan 7c-3a). Prints only numbers.
  *
  * Writes only to the local Postgres, in a temporary company (`ORC-MEDIR-<stamp>`) that is ALWAYS deleted with all it
  * holds, even when a run fails. A run that is killed leaves it behind: delete by hand the organization whose `slug`
@@ -23,7 +24,16 @@ import { addService, updateNode } from "@/lib/budget/nodes";
 import { getBudget } from "@/lib/queries/budgets";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
 import { searchSinapi } from "@/lib/queries/budget-search";
-import { BUDGET_MAX_NODES, budgetHeaderSchema, newBudgetSchema, nodeEditSchema, serviceSchema } from "@/lib/budget/rules";
+import { getBudgetInputs } from "@/lib/queries/budget-inputs";
+import { resetInputPrice, setInputPrice } from "@/lib/budget/input-prices";
+import {
+  BUDGET_MAX_NODES,
+  budgetHeaderSchema,
+  inputPriceSchema,
+  newBudgetSchema,
+  nodeEditSchema,
+  serviceSchema,
+} from "@/lib/budget/rules";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("measure:budget", connectionString);
@@ -83,6 +93,9 @@ const CATALOG_INPUTS = 5_000;
 /** The engine's longest path (plan Q6: 6 levels in the real file): 90001 → 90002 → … → 90006, each with 9 inputs and
  *  the next composition; 90006 has 10 inputs. */
 const CHAIN = ["90001", "90002", "90003", "90004", "90005", "90006"];
+/** The input in every generated recipe (a "servente"): adjusting it touches every composition line, the worst case
+ *  of the adjustment (plan 7c-3a, D10). The generated recipes use the other inputs. */
+const COMMON = String(10_000 + CATALOG_INPUTS - 1);
 /** An input of the chain's last level, adjusted in the version: the engine explodes the whole recipe (plan D1). */
 const ADJUSTED = "10055";
 const ADDS = 3;
@@ -102,7 +115,7 @@ async function inChunks<T>(rows: readonly T[], size: number, write: (chunk: T[])
   for (let i = 0; i < rows.length; i += size) await write(rows.slice(i, i + size));
 }
 
-/** A ready SP table of October with a catalog the size of a real state; the chain has the only recipe. */
+/** A ready SP table of October with a catalog the size of a real state; the chain and generated recipes like real ones. */
 async function catalog(organizationId: string): Promise<string> {
   const imp = await prisma.sinapiImport.create({
     data: { organizationId, month: MONTH, ufs: ["SP"], regimes: ["ONERADO"], status: "READY", createdById: ACTOR.userId },
@@ -150,6 +163,31 @@ async function catalog(organizationId: string): Promise<string> {
     return [...own, ...next].map((l, p) => ({ organizationId, month: MONTH, compositionCode: code, position: p + 1, importId: imp.id, ...l }));
   });
   await prisma.sinapiRecipeLine.createMany({ data: lines });
+  // Every other composition gets a recipe like a real one (plan 7c-3a, Task 6): 8 inputs, the common one and, for the
+  // odd ones, the previous composition as a child (2 levels). ~101 thousand lines, about a real month's.
+  const chain = new Set(CHAIN);
+  const recipes = compositions.flatMap((c, i) => {
+    if (chain.has(c.code)) return [];
+    const own = Array.from({ length: 8 }, (_, j) => ({
+      kind: "INPUT" as const,
+      itemCode: String(10_000 + ((i * 8 + j) % (CATALOG_INPUTS - 1))),
+      coefficient: ((j + 1) / 4).toFixed(7),
+    }));
+    const common = { kind: "INPUT" as const, itemCode: COMMON, coefficient: "0.5000000" };
+    const child =
+      i % 2 === 1 && !chain.has(compositions[i - 1].code)
+        ? [{ kind: "COMPOSITION" as const, itemCode: compositions[i - 1].code, coefficient: "0.5000000" }]
+        : [];
+    return [...own, common, ...child].map((l, p) => ({
+      organizationId,
+      month: MONTH,
+      compositionCode: c.code,
+      position: p + 1,
+      importId: imp.id,
+      ...l,
+    }));
+  });
+  await inChunks(recipes, 2_000, (data) => prisma.sinapiRecipeLine.createMany({ data }));
   return table.id;
 }
 
@@ -248,6 +286,8 @@ async function main() {
   assert.equal(await prisma.budgetNode.count({ where: { versionId, organizationId: org.id } }), BUDGET_MAX_NODES);
 
   let treeBytes = 0;
+  let inputRows = 0;
+  let listBytes = 0;
   const seen: string[] = [];
   for (let i = 0; i < 3; i++) {
     const open = await measured(async () => {
@@ -274,10 +314,27 @@ async function main() {
     const few = await measured(() => searchSinapi(org.id, versionId, "escavacao", null));
     assert.equal(few.value?.length, 22);
     keep("buscar 'escavacao' (22 batem)", few.sample);
+
+    const list = await measured(() => getBudgetInputs(org.id, versionId));
+    assert.ok(list.value && list.value.rows.length > 0);
+    inputRows = list.value.rows.length;
+    listBytes = Buffer.byteLength(JSON.stringify(list.value));
+    keep("listar os insumos (?insumos=1)", list.sample);
+
+    const set = await measured(() =>
+      setInputPrice(org.id, ACTOR.userId, versionId, version, inputPriceSchema.parse({ code: COMMON, price: 250 + i })),
+    );
+    ok(set.value);
+    keep(`ajustar o insumo comum (${COMMON}, em toda receita)`, set.sample);
+
+    const back = await measured(() => resetInputPrice(org.id, versionId, version, COMMON));
+    ok(back.value);
+    keep("voltar ao preço da Caixa", back.sample);
   }
 
   const n = (x: number) => Math.round(x).toLocaleString("pt-BR");
   console.log(`nós na versão: ${n(BUDGET_MAX_NODES)}; árvore que a página manda à tela (JSON): ${n(treeBytes / 1024)} KB`);
+  console.log(`insumos na lista: ${n(inputRows)}; lista que a página manda à tela (JSON): ${n(listBytes / 1024)} KB`);
   console.log(`sinapi_prices antes de cada busca 'medida' (linhas estimadas pelo Postgres/vivas): ${seen.join(" / ")}`);
   for (const [name, samples] of Object.entries(table)) {
     const each = (f: (s: Sample) => number) => samples.map((s) => n(f(s))).join(" / ");

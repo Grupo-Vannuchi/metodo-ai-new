@@ -5242,7 +5242,6 @@
       "up": "Move up",
       "down": "Move down",
       "remove": "Delete",
-      "confirmRemove": "Delete \"{name}\"? A stage takes everything inside it.",
       "edit": "Change the quantity",
       "save": "Save",
       "cancel": "Cancel",
@@ -5284,7 +5283,31 @@
         "not_in_table": "This code is not in the budget's table.",
         "too_large": "A value became too large for the budget (a line's price or the total).",
         "unknown": "Could not save. Try again."
-      }
+      },
+      "inputs": {
+        "open": "Budget inputs",
+        "close": "Close the inputs",
+        "title": "Budget inputs",
+        "hint": "Every input of the compositions (by their recipe) and of the direct inputs, with the total quantity. Adjusting a price recomputes only the lines that use the input; the Caixa table does not change.",
+        "adjusted": "adjusted",
+        "noPrice": "no price",
+        "adjust": "Adjust",
+        "price": "Budget price of {code}",
+        "reset": "Back to the Caixa price",
+        "empty": "No inputs yet: add SINAPI compositions or inputs.",
+        "unexploded": "{n, plural, one {# composition without a complete recipe for the month: its inputs are not listed here.} other {# compositions without a complete recipe for the month: their inputs are not listed here.}}",
+        "col": {
+          "input": "Input",
+          "unit": "Unit",
+          "quantity": "Total qty.",
+          "caixa": "Caixa price",
+          "price": "Budget price",
+          "value": "Value"
+        },
+        "showAll": "Show all {n, number} inputs"
+      },
+      "confirmRemoveGroup": "Delete the stage \"{name}\" and everything in it?",
+      "confirmRemoveLine": "Delete \"{name}\"?"
     }
   },
   "sinapi": {

@@ -23,8 +23,11 @@ import {
 export type NodeError = "not_found" | "no_draft" | "conflict" | "invalid" | "too_deep" | "too_many" | "not_in_table" | "too_large";
 export type NodeResult = { ok: true; version: number } | { ok: false; error: NodeError };
 
+/** The new unit cost of each repriced line, by node id (plan 7c-3a, D5): null is "sem custo". */
+export type Repriced = ReadonlyMap<string, Dec | null>;
+
 /** A check that failed after the version went up: thrown, so the transaction rolls it back. */
-class NodeRefused extends Error {
+export class NodeRefused extends Error {
   constructor(readonly code: NodeError) {
     super(code);
     this.name = "NodeRefused";
@@ -44,16 +47,21 @@ export class BudgetWriteMismatch extends Error {
  *  than Prisma's default 5 s (the auditor's A1; the 7c-2 measure times it). */
 export const NODE_TX = { maxWait: 5_000, timeout: 20_000 } as const;
 
-type NodeTx = Pick<Prisma.TransactionClient, "$executeRaw"> &
+export type NodeTx = Pick<Prisma.TransactionClient, "$executeRaw"> &
   Pick<TenantDb, "budgetVersion" | "budgetNode" | "sinapiItem" | "sinapiRecipeLine" | "sinapiPrice" | "budgetInputPrice">;
-type Draft = { id: string; bdi: Dec; tax: Dec; tableId: string; month: Date };
-type MoneyRow = { id: string; unitPrice: Dec | null; totalCost: Dec; totalPrice: Dec };
+export type Draft = { id: string; bdi: Dec; tax: Dec; tableId: string; month: Date };
+type MoneyRow = { id: string; unitCost: Dec | null; noCost: boolean; unitPrice: Dec | null; totalCost: Dec; totalPrice: Dec };
 
-async function inDraft(
+/**
+ * One write of a draft: the version goes up first, the write runs, and the version's money is recomputed, all in one
+ * transaction. A write may return new unit costs (an adjusted input, plan 7c-3a): the recompute takes them in place of
+ * the stored ones and writes them in the same statement.
+ */
+export async function inDraft(
   organizationId: string,
   versionId: string,
   expectedVersion: number,
-  write: (tx: NodeTx, draft: Draft) => Promise<void>,
+  write: (tx: NodeTx, draft: Draft) => Promise<Repriced | void>,
 ): Promise<NodeResult> {
   try {
     return await tenantDb(organizationId).$transaction(async (tx) => {
@@ -72,8 +80,8 @@ async function inDraft(
       });
       if (!v) throw new NodeRefused("not_found");
       const draft: Draft = { id: versionId, bdi: toD(v.bdi), tax: toD(v.tax), tableId: v.sinapiTableId, month: v.sinapiTable.month };
-      await write(tx, draft);
-      await recompute(tx, organizationId, draft);
+      const repriced = await write(tx, draft);
+      await recompute(tx, organizationId, draft, repriced ?? undefined);
       return { ok: true as const, version: expectedVersion + 1 };
     }, NODE_TX);
   } catch (error) {
@@ -245,7 +253,12 @@ const sameMoney = (a: { toString(): string } | null, b: Dec | null) => (a === nu
  * changed in one statement and the version's totals. Runs in the transaction of each write and of the header (the
  * BDI and the taxes). Throws TooLarge when a value does not fit its column (plan D5).
  */
-export async function recompute(tx: NodeTx, organizationId: string, draft: { id: string; bdi: Dec; tax: Dec }): Promise<void> {
+export async function recompute(
+  tx: NodeTx,
+  organizationId: string,
+  draft: { id: string; bdi: Dec; tax: Dec },
+  repriced?: Repriced,
+): Promise<void> {
   const nodes = await tx.budgetNode.findMany({
     where: { versionId: draft.id },
     select: {
@@ -254,18 +267,22 @@ export async function recompute(tx: NodeTx, organizationId: string, draft: { id:
       kind: true,
       quantity: true,
       unitCost: true,
+      noCost: true,
       unitPrice: true,
       totalCost: true,
       totalPrice: true,
     },
   });
+  // A repriced line takes its new cost (plan 7c-3a, D5); every other one keeps the stored cost (plan 7c-2, D1).
+  const costOf = (n: (typeof nodes)[number]): Dec | null =>
+    repriced?.has(n.id) ? (repriced.get(n.id) ?? null) : n.unitCost === null ? null : toD(n.unitCost);
   const r = rollUp(
     nodes.map((n) => ({
       id: n.id,
       parentId: n.parentId,
       kind: n.kind,
       quantity: n.quantity === null ? null : toD(n.quantity),
-      unitCost: n.unitCost === null ? null : toD(n.unitCost),
+      unitCost: costOf(n),
     })),
     draft.bdi,
     draft.tax,
@@ -274,8 +291,17 @@ export async function recompute(tx: NodeTx, organizationId: string, draft: { id:
   for (const n of nodes) {
     const m = r.byId.get(n.id);
     if (!m) continue;
-    const same = sameMoney(n.unitPrice, m.unitPrice) && sameMoney(n.totalCost, m.totalCost) && sameMoney(n.totalPrice, m.totalPrice);
-    if (!same) changed.push({ id: n.id, ...m });
+    const unitCost = costOf(n);
+    const noCost = repriced?.has(n.id) ? unitCost === null : n.noCost;
+    const same =
+      sameMoney(n.unitCost, unitCost) &&
+      n.noCost === noCost &&
+      sameMoney(n.unitPrice, m.unitPrice) &&
+      sameMoney(n.totalCost, m.totalCost) &&
+      sameMoney(n.totalPrice, m.totalPrice);
+    if (!same) {
+      changed.push({ id: n.id, unitCost, noCost, unitPrice: m.unitPrice, totalCost: m.totalCost, totalPrice: m.totalPrice });
+    }
   }
   await writeNodeMoney(tx, organizationId, draft.id, changed);
   const totals = await tx.budgetVersion.updateMany({
@@ -289,7 +315,8 @@ export async function recompute(tx: NodeTx, organizationId: string, draft: { id:
  * The changed rows of a recompute in ONE statement (plan P4: 5,000 updateMany would be 5,000 round trips to the
  * database). SQL by hand (guia 03, the exceptions list): the company, the version and the ids in the WHERE; the number
  * of rows written must be the number sent, else BudgetWriteMismatch and the transaction rolls back. The money is
- * computed in JS (decimal.js): the SQL only writes it.
+ * computed in JS (decimal.js): the SQL only writes it. With an adjusted input, the repriced lines' unit cost and "sem
+ * custo" go in the same statement (plan 7c-3a, D5).
  */
 export async function writeNodeMoney(
   tx: Pick<Prisma.TransactionClient, "$executeRaw">,
@@ -301,10 +328,13 @@ export async function writeNodeMoney(
   const ids = rows.map((r) => r.id);
   const written = await tx.$executeRaw`
     UPDATE "budget_nodes" AS n
-       SET "unitPrice" = v.unit_price, "totalCost" = v.total_cost, "totalPrice" = v.total_price, "updatedAt" = now()
-      FROM unnest(${ids}::text[], ${rows.map((r) => (r.unitPrice === null ? null : r.unitPrice.toFixed(2)))}::numeric[],
+       SET "unitCost" = v.unit_cost, "noCost" = v.no_cost, "unitPrice" = v.unit_price,
+           "totalCost" = v.total_cost, "totalPrice" = v.total_price, "updatedAt" = now()
+      FROM unnest(${ids}::text[], ${rows.map((r) => (r.unitCost === null ? null : r.unitCost.toFixed(2)))}::numeric[],
+                  ${rows.map((r) => r.noCost)}::boolean[],
+                  ${rows.map((r) => (r.unitPrice === null ? null : r.unitPrice.toFixed(2)))}::numeric[],
                   ${rows.map((r) => r.totalCost.toFixed(2))}::numeric[], ${rows.map((r) => r.totalPrice.toFixed(2))}::numeric[])
-           AS v(id, unit_price, total_cost, total_price)
+           AS v(id, unit_cost, no_cost, unit_price, total_cost, total_price)
      WHERE n."id" = v.id AND n."organizationId" = ${organizationId} AND n."versionId" = ${versionId}
        AND n."id" = ANY(${ids}::text[])`;
   if (written !== rows.length) throw new BudgetWriteMismatch(rows.length, written);

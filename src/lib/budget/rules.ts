@@ -90,6 +90,19 @@ export const BUDGET_FREE_COST_MAX = 999_999_999.99;
  */
 export const BUDGET_OPEN_COLLAPSED_OVER = 500;
 
+/**
+ * Plan 7c-3a, D7: the input list shows its first rows (its own order: without a price first, then the largest values)
+ * until asked for all. Measured on 15/12/2026 in dev, 5,000 lines and 1,922 inputs: the page ready in 3.7 s with the
+ * whole list against 1.0 s without it, ~1.3 s of it the hydration of the rows, past the rule's 3 s.
+ */
+export const BUDGET_INPUTS_FIRST = 200;
+
+/** The list's rows on screen: the first BUDGET_INPUTS_FIRST and every adjusted one (an adjustment and its way back
+ *  are never hidden), or all of them. */
+export function visibleInputs<T extends { adjusted: boolean }>(rows: readonly T[], all: boolean): T[] {
+  return rows.filter((r, i) => all || i < BUDGET_INPUTS_FIRST || r.adjusted);
+}
+
 /** The groups folded when the build opens: none up to BUDGET_OPEN_COLLAPSED_OVER lines, the level-1 ones above it. */
 export function initiallyCollapsed(nodes: readonly { id: string; depth: number; kind: string }[]): string[] {
   if (nodes.length <= BUDGET_OPEN_COLLAPSED_OVER) return [];
@@ -129,14 +142,17 @@ const parentId = z.string().trim().min(1).max(64);
 /** A stage or sub-stage: at the root (no parent) or inside a group. */
 export const groupSchema = z.object({ parentId: optionalId, name: z.string().trim().min(1).max(160) });
 
+/** A SINAPI code as the client sends it (a service, an adjusted input). */
+const sinapiCode = z
+  .string()
+  .trim()
+  .regex(/^[0-9A-Za-z.-]{1,20}$/);
+
 /** A SINAPI service: the client sends only these four (plan 7c-2, P7); name, unit and unit cost come from the table. */
 export const serviceSchema = z.object({
   parentId,
   kind: z.enum(["COMPOSITION", "INPUT"]),
-  code: z
-    .string()
-    .trim()
-    .regex(/^[0-9A-Za-z.-]{1,20}$/),
+  code: sinapiCode,
   quantity,
 });
 
@@ -162,6 +178,18 @@ export const nodeEditSchema = z
 
 export const moveSchema = z.enum(["up", "down"]);
 
+/** Plan 7c-3a, D4: an adjusted input price, above 0 (a missing price stays missing) with 2 places, up to the free
+ *  item's cap; the engine checks each repriced line against its column. */
+const inputPrice = z
+  .number()
+  .gt(0)
+  .max(BUDGET_FREE_COST_MAX)
+  .refine((n) => decimalText(n, 2) !== null)
+  .transform((n) => decimalText(n, 2)!);
+
+export const inputPriceSchema = z.object({ code: sinapiCode, price: inputPrice });
+export const inputCodeSchema = z.object({ code: sinapiCode });
+
 export type GroupInput = z.input<typeof groupSchema>;
 export type GroupData = z.output<typeof groupSchema>;
 export type ServiceInput = z.input<typeof serviceSchema>;
@@ -170,6 +198,8 @@ export type FreeItemInput = z.input<typeof freeItemSchema>;
 export type FreeItemData = z.output<typeof freeItemSchema>;
 export type NodeEditInput = z.input<typeof nodeEditSchema>;
 export type NodeEditData = z.output<typeof nodeEditSchema>;
+export type InputPriceInput = z.input<typeof inputPriceSchema>;
+export type InputPriceData = z.output<typeof inputPriceSchema>;
 
 export const SEARCH_MAX_CHARS = 100;
 export const SEARCH_MAX_WORDS = 6;

@@ -5242,7 +5242,6 @@
       "up": "Subir",
       "down": "Descer",
       "remove": "Apagar",
-      "confirmRemove": "Apagar \"{name}\"? Uma etapa leva junto tudo o que está dentro dela.",
       "edit": "Mudar a quantidade",
       "save": "Salvar",
       "cancel": "Cancelar",
@@ -5284,7 +5283,31 @@
         "not_in_table": "Este código não está na tabela do orçamento.",
         "too_large": "Um valor ficou grande demais para o orçamento (o preço de uma linha ou o total).",
         "unknown": "Não deu para salvar. Tente de novo."
-      }
+      },
+      "inputs": {
+        "open": "Insumos do orçamento",
+        "close": "Fechar os insumos",
+        "title": "Insumos do orçamento",
+        "hint": "Cada insumo das composições (pela receita) e dos insumos diretos, com a quantidade total. Ajustar um preço recalcula só as linhas que usam o insumo; a tabela da Caixa não muda.",
+        "adjusted": "ajustado",
+        "noPrice": "sem preço",
+        "adjust": "Ajustar",
+        "price": "Preço do orçamento de {code}",
+        "reset": "Voltar ao preço da Caixa",
+        "empty": "Nenhum insumo ainda: adicione composições ou insumos do SINAPI.",
+        "unexploded": "{n, plural, one {# composição sem receita completa no mês: os insumos dela não aparecem aqui.} other {# composições sem receita completa no mês: os insumos delas não aparecem aqui.}}",
+        "col": {
+          "input": "Insumo",
+          "unit": "Un.",
+          "quantity": "Qtd. total",
+          "caixa": "Preço da Caixa",
+          "price": "Preço do orçamento",
+          "value": "Valor"
+        },
+        "showAll": "Mostrar todos os {n, number} insumos"
+      },
+      "confirmRemoveGroup": "Apagar a etapa \"{name}\" e tudo o que está dentro dela?",
+      "confirmRemoveLine": "Apagar \"{name}\"?"
     }
   },
   "sinapi": {
