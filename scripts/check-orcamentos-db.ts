@@ -1139,6 +1139,29 @@ check("search: the table and the month come from the company's version; another 
   assert.deepEqual(await searchSinapi(ctx.orgA, versionId, "   ", null), []);
 });
 
+check("search: the description that starts with the first word comes first, before (kind, code), inside the 30 too", async () => {
+  const { versionId } = await draftOn(tables.a);
+  await catalogItem("3101", "LOCACAO DE ESCAVADEIRA", "COMPOSITION");
+  await catalogItem("3102", "ESCAVADEIRA HIDRAULICA", "COMPOSITION");
+  await catalogItem("3103", "ESCAVADEIRA SOBRE ESTEIRA", "INPUT");
+  // Before (kind, code) alone: the input first (the enum's order), then 3101 and 3102.
+  const hits = await searchSinapi(ctx.orgA, versionId, "Escavadeira", null);
+  assert.deepEqual(hits?.map((h) => h.code), ["3103", "3102", "3101"]);
+  assert.deepEqual((await searchSinapi(ctx.orgA, versionId, "3101", null))?.map((h) => h.code), ["3101"], "the exact code");
+  // 30 inputs that only contain the word, and one composition that starts with it: without the rule inside the
+  // subquery, the 30 inputs fill the limit and the composition is cut.
+  for (let i = 1; i <= 30; i++) await catalogItem(`32${String(i).padStart(2, "0")}`, `BOMBA DE RECALQUE ${i}`, "INPUT");
+  await catalogItem("3299", "RECALQUE DE FUNDACAO", "COMPOSITION");
+  const lot = await searchSinapi(ctx.orgA, versionId, "recalque", null);
+  assert.equal(lot?.length, 30);
+  assert.equal(lot?.[0].code, "3299");
+  assert.deepEqual(
+    lot?.slice(1).map((h) => h.code),
+    Array.from({ length: 29 }, (_, i) => `32${String(i + 1).padStart(2, "0")}`),
+    "then (kind, code)",
+  );
+});
+
 async function main() {
   try {
     const a = await prisma.organization.create({ data: { name: `SINAPI-DB-A-${stamp}`, slug: `sinapi-db-a-${stamp}` } });

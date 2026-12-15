@@ -191,6 +191,21 @@ Notas do auditor sobre o 7c-3a que o 3b precisa levar:
 - **O ajuste na troca de mês.** Falta uma regra para o ajuste de um código que não existe no cadastro do mês novo
   (o D4 só aceita ajustar um insumo do cadastro do mês). Decidir no plano do 3b: apagar, manter sem efeito ou avisar.
 
+## A medida da Task 0
+
+Em 15/12/2026, no arquivo real do SINAPI de 10/2026 (SP, os dois regimes), importado pelo próprio código numa empresa
+temporária do Postgres local, apagada no fim (sobra 0). O arquivo ficou fora do repositório e foi só lido. 57.096
+linhas de receita; 10.710 composições com receita.
+
+| Regime | Publicadas (> 0) | Sem receita própria | Filha sem receita ou ciclo | A receita mais funda |
+|---|---|---|---|---|
+| SP ONERADO | 8.516 | 0 | 0 | 6 níveis |
+| SP DESONERADO | 8.516 | 0 | 0 | 6 níveis |
+
+Nenhuma composição publicada deixa de explodir, e a mais funda fica longe do `RECIPE_MAX_LEVELS` (20). O D3 segue como
+está: o segundo caso dele é teórico no arquivo de hoje e fica, com o comentário no código, para um mês que traga uma
+receita quebrada. O auditor aceitou os números (15/12).
+
 ## Mapa dos arquivos
 
 | Arquivo | Task | O quê |

@@ -717,9 +717,10 @@ lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer 
   editar, mover e apagar; o teto de 5.000 nós e o `too_large`, desfeitos; o BDI que recalcula tudo num comando; o nó
   de outra versão ou empresa recusado; a receita em ciclo e a composição em dois níveis;
 - a busca: sem acento e pelo código; "sem custo" e "sem preço"; `%` e `_` literais; as 30 primeiras na ordem, com o
-  preço da 30ª; só o mês e a tabela da versão, e a versão de outra empresa dá `null`.
+  preço da 30ª; a descrição que começa com a primeira palavra na frente, também dentro das 30; só o mês e a tabela da
+  versão, e a versão de outra empresa dá `null`.
 
-Cada caso foi conferido com uma mutação que o quebra (as tabelas dos planos do 7b-2, Task 2, do 7c-1 e do 7c-2). Cria as
+Cada caso foi conferido com uma mutação que o quebra (as tabelas dos planos do 7b-2, Task 2, do 7c-1, do 7c-2 e do 7c-3a). Cria as
 empresas `SINAPI-DB-A/B-<carimbo>` e as apaga, com os arquivos em `.media-private/sinapi/<empresa>/`, mesmo quando
 falha; se você matar o script no meio, apague à mão as organizações cujo `slug` começa com `sinapi-db-` (antes, os
 orçamentos, as oportunidades, os funis, os contatos, as empresas do CRM, as linhas `sinapi_*` e `budget_settings` delas)

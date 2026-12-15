@@ -26,7 +26,8 @@ export type SinapiHit = {
 /**
  * The SINAPI search of a budget version (spec §3; plan 7c-2, D8 and P5): the table and the month come from the
  * company's version, never from the client; each word in the description without accents, or the code's start for a
- * term of digits; the table's price by LEFT JOIN; at most 30. SQL by hand (guia 03, the exceptions list): Prisma has no
+ * term of digits; the exact code first, then the descriptions that start with the first word (plan 7c-3a, D1); the
+ * table's price by LEFT JOIN; at most 30. SQL by hand (guia 03, the exceptions list): Prisma has no
  * translate(), and the company is in every WHERE. null when the version is not this company's.
  */
 export async function searchSinapi(
@@ -54,6 +55,10 @@ export async function searchSinapi(
   // auditor's N1). Today Supabase and the local Postgres run in UTC.
   const month = v.sinapiTable.month.toISOString().slice(0, 10);
   const exact = words.join(" ");
+  // The description that starts with the first word comes right after the exact code (plan 7c-3a, D1): "escavação"
+  // brings ESCAVAÇÃO ... before LOCAÇÃO DE ESCAVADEIRA. In both ORDER BY: inside, it picks the 30; (kind, code) keeps
+  // the order total.
+  const starts = Prisma.sql`(translate(lower(i."description"), ${ACCENTED}, ${PLAIN}) LIKE ${`${like(words[0])}%`} ESCAPE '\\')`;
   // The 30 items first, their prices after. Right after an import the planner's statistics are stale: it takes the
   // price table for one row and reads it whole for every item that matches (10 s with 10,678 items, the 7c-2 measure).
   // Picked first, the join is 30 lookups by the price's unique index. The same rows in the same order: the price is
@@ -65,12 +70,12 @@ export async function searchSinapi(
              WHERE i."organizationId" = ${organizationId} AND i."month" = ${month}::date
                ${kind ? Prisma.sql`AND i."kind" = ${kind}::"SinapiItemKind"` : Prisma.empty}
                AND (${code ? Prisma.sql`i."code" LIKE ${`${like(code)}%`} ESCAPE '\\' OR` : Prisma.empty} (${described}))
-             ORDER BY (i."code" = ${exact}) DESC, i."kind", i."code"
+             ORDER BY (i."code" = ${exact}) DESC, ${starts} DESC, i."kind", i."code"
              LIMIT ${SEARCH_LIMIT}) i
       LEFT JOIN "sinapi_prices" p
         ON p."organizationId" = ${organizationId} AND p."tableId" = ${v.sinapiTableId}
        AND p."kind" = i."kind" AND p."code" = i."code"
-     ORDER BY (i."code" = ${exact}) DESC, i."kind", i."code"`;
+     ORDER BY (i."code" = ${exact}) DESC, ${starts} DESC, i."kind", i."code"`;
   return rows.map((r) => {
     const k = r.kind === "INPUT" ? "INPUT" : "COMPOSITION";
     const noCost = r.value === null || (k === "COMPOSITION" && Number(r.value) === 0);
