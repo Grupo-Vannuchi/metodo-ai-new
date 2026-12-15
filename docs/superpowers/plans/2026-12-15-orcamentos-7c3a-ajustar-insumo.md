@@ -106,8 +106,9 @@ decimal.js), zod 4, next-intl, lucide-react. Sem dependência nova.
   cada linha SINAPI é o que adicioná-la agora daria (a tabela da versão mais os ajustes). O `check:orcamentos:db` confere
   o invariante linha a linha. Toda outra linha (as composições que não usam X, os insumos de outro código, o item livre)
   guarda o custo que tinha: a foto (D1 do 7c-2) só muda pelo ajuste do insumo que ela usa. A Task 0 mede no arquivo
-  real quantas composições publicadas não têm receita; se der mais que 0, a execução **para** e o auditor decide antes
-  da Task 3.
+  real quantas composições publicadas **não explodem**, em duas colunas por regime: sem receita própria, e com receita
+  mas uma filha sem receita ou um ciclo (o `explode` do motor dá `null`); se der mais que 0 em qualquer coluna, a
+  execução **para** e o auditor decide antes da Task 3.
 - **D4. O ajuste.**
   - O preço é **maior que 0**, com até 2 casas, até 999.999.999,99 (o teto do item livre, `BUDGET_FREE_COST_MAX`). O 0
     é recusado: um preço que falta continua faltando, e um insumo "de graça" mascararia o "sem custo".
@@ -161,8 +162,10 @@ decimal.js), zod 4, next-intl, lucide-react. Sem dependência nova.
   `router.refresh` (o servidor gasta uma fração, medida no `measure:budget`). O 7c-3a não muda isso. Ele mede:
   - no `measure:budget` (com receitas como as reais: 8 insumos, um insumo comum a todas e metade com uma filha), a
     lista com 5.000 linhas e o ajuste do insumo comum, que toca todas as composições (o pior caso);
-  - na prova local, o tempo do clique à tela atualizada no ajuste e na troca de quantidade, com a lista aberta e
-    fechada.
+  - na prova local, com um orçamento de 5.000 linhas e receitas geradas (a lista com milhares de insumos): o tempo até
+    a tela pronta com a lista, e o do clique à tela atualizada no ajuste e na troca de quantidade, com a lista aberta e
+    fechada. Se a tela com a lista passar de 3 s, a execução para antes do PR e a forma da lista é decidida com o
+    auditor (o B4).
 
   Os números vão ao auditor. O remédio do (1), se houver, é decidido depois, fora do 3a.
 
@@ -180,11 +183,19 @@ responsável, pela caixa do auditor (14/12):
 3. **Apagar o orçamento nunca aprovado: "Pode, com confirmação".** Some da lista. Se era o último número do ano, o
    próximo reaproveita o número (o aviso foi lido). Sem migration.
 
+Notas do auditor sobre o 7c-3a que o 3b precisa levar:
+
+- **A cópia leva os ajustes.** A versão nova, cópia da última, copia também os `budget_input_prices` junto com os nós:
+  o custo guardado de cada linha já conta com eles, e o invariante do D3 (o custo guardado é o que adicionar a linha
+  agora daria) só continua valendo se os ajustes forem junto.
+- **O ajuste na troca de mês.** Falta uma regra para o ajuste de um código que não existe no cadastro do mês novo
+  (o D4 só aceita ajustar um insumo do cadastro do mês). Decidir no plano do 3b: apagar, manter sem efeito ou avisar.
+
 ## Mapa dos arquivos
 
 | Arquivo | Task | O quê |
 |---|---|---|
-| `$S/7c3a/sem-receita.ts` (fora do repositório) | 0 | a contagem das publicadas sem receita no arquivo real |
+| `$S/7c3a/sem-receita.ts` (fora do repositório) | 0 | a contagem das publicadas que não explodem no arquivo real |
 | `src/lib/queries/budget-search.ts` | 1 | a ordem da busca (D1) |
 | `scripts/check-orcamentos-db.ts` | 1, 3, 4 | os casos de banco |
 | `src/lib/budget/engine.ts` | 2 | `touchedBy` |
@@ -218,14 +229,15 @@ local só de docs ("[Orçamentos] - Adiciona o plano do 7c-3a (ajustar o preço 
 completas antes, e vai ao auditor com o hash; os ajustes que ele pedir entram em commits seguintes, e a Task 0 só
 começa com o APROVADO.
 
-### Task 0: a medida das publicadas sem receita (só números, fora do repositório)
+### Task 0: a medida das publicadas que não explodem (só números, fora do repositório)
 
 **Files:**
 - Create: `$S/7c3a/sem-receita.ts` (scratchpad; nada dele, do xlsx ou da saída com dados vai para o repositório)
 
 **Interfaces:**
-- Consumes: `createImport`, `runSlice` de `src/lib/sinapi/import.ts` (como o `measure:sinapi`).
-- Produces: dois números por regime, que entram na seção "A medida da Task 0" deste plano no commit da Task 1.
+- Consumes: `createImport`, `runSlice` de `src/lib/sinapi/import.ts` (como o `measure:sinapi`); `priceBook`, `explode`
+  de `src/lib/budget/engine.ts` (puros).
+- Produces: dois números por regime (e a profundidade da receita mais funda), que entram na seção "A medida da Task 0" deste plano no commit da Task 1.
 
 - [ ] **Step 1: escrever o script**
 
@@ -233,12 +245,14 @@ começa com o APROVADO.
   fatia, e nunca copia. Grava só no Postgres local, numa empresa temporária apagada no fim, mesmo com erro.
 
   ```ts
-  // Conta, no arquivo real do SINAPI, as composições publicadas (> 0) sem receita no Analítico (plano 7c-3a, Task 0).
+  // Conta, no arquivo real do SINAPI, as composições publicadas (> 0) que o motor não explode (plano 7c-3a, Task 0;
+  // o B1 do auditor): sem receita própria, ou com receita mas uma filha sem receita ou um ciclo.
   // Rodar da raiz do repositório: npx --no-install tsx --tsconfig scripts/tsconfig.server.json --env-file=.env <este> <xlsx>
   import { readFile } from "node:fs/promises";
   import { PrismaClient } from "../../../../../../../../Projetos/metodo-ai-new/node_modules/@prisma/client";
   import { PrismaPg } from "../../../../../../../../Projetos/metodo-ai-new/node_modules/@prisma/adapter-pg";
   import { createImport, runSlice } from "../../../../../../../../Projetos/metodo-ai-new/src/lib/sinapi/import";
+  import { explode, priceBook, type PriceBook } from "../../../../../../../../Projetos/metodo-ai-new/src/lib/budget/engine";
   import {
     assertLocalDatabase,
     assertLocalRedis,
@@ -266,16 +280,49 @@ começa com o APROVADO.
         break;
       }
     }
-    const rows = await prisma.$queryRaw<{ regime: string; publicadas: bigint; sem_receita: bigint }[]>`
-      SELECT t."regime"::text AS regime,
-             count(*) FILTER (WHERE p."value" > 0) AS publicadas,
-             count(*) FILTER (WHERE p."value" > 0 AND NOT EXISTS (
-               SELECT 1 FROM "sinapi_recipe_lines" r
-                WHERE r."organizationId" = p."organizationId" AND r."month" = t."month" AND r."compositionCode" = p."code")) AS sem_receita
-        FROM "sinapi_prices" p JOIN "sinapi_tables" t ON t."id" = p."tableId"
-       WHERE p."organizationId" = ${org} AND p."kind" = 'COMPOSITION'
-       GROUP BY t."regime" ORDER BY 1`;
-    for (const r of rows) console.log(`SP ${r.regime}: publicadas ${r.publicadas}, sem receita ${r.sem_receita}`);
+    // Every recipe line of the month (the temporary import has one month), in a price book of the pure engine. The
+    // prices do not matter here: explode reads only the recipes.
+    const recipes = await prisma.sinapiRecipeLine.findMany({
+      where: { organizationId: org },
+      orderBy: [{ compositionCode: "asc" }, { position: "asc" }],
+      select: { compositionCode: true, kind: true, itemCode: true, coefficient: true },
+    });
+    const book = priceBook({ recipes, inputPrices: [], compositionCosts: [], adjusted: [] });
+    console.log(`linhas de receita: ${recipes.length}; composições com receita: ${book.recipes.size}`);
+
+    const tables = await prisma.sinapiTable.findMany({ where: { organizationId: org }, select: { id: true, uf: true, regime: true }, orderBy: { regime: "asc" } });
+    for (const t of tables) {
+      const published = await prisma.sinapiPrice.findMany({
+        where: { organizationId: org, tableId: t.id, kind: "COMPOSITION", value: { gt: 0 } },
+        select: { code: true },
+      });
+      let noRecipe = 0;
+      let childOrCycle = 0;
+      let deepest = 0;
+      for (const { code } of published) {
+        if (!book.recipes.has(code)) noRecipe++;
+        else if (explode(book, code) === null) childOrCycle++;
+        else deepest = Math.max(deepest, depth(book, code));
+      }
+      console.log(
+        `${t.uf} ${t.regime}: publicadas ${published.length}, sem receita própria ${noRecipe}, ` +
+          `filha sem receita ou ciclo ${childOrCycle}; a receita mais funda tem ${deepest} nível(is)`,
+      );
+    }
+  }
+
+  // The levels of a recipe that explodes (so, no cycle): 1 when it has only inputs. To compare with
+  // RECIPE_MAX_LEVELS (20) of pricing.ts: a deeper recipe would not load whole and would not explode in the app.
+  const levels = new Map<string, number>();
+  function depth(book: PriceBook, code: string): number {
+    const known = levels.get(code);
+    if (known !== undefined) return known;
+    let d = 1;
+    for (const line of book.recipes.get(code) ?? []) {
+      if (line.kind === "COMPOSITION") d = Math.max(d, 1 + depth(book, line.code));
+    }
+    levels.set(code, d);
+    return d;
   }
 
   (async () => {
@@ -302,9 +349,10 @@ começa com o APROVADO.
 - [ ] **Step 2: rodar com o Postgres local de pé e o dev parado**
 
   Run: `npx --no-install tsx --tsconfig scripts/tsconfig.server.json --env-file=.env "$S/7c3a/sem-receita.ts" "<o caminho do xlsx real>"`
-  Expected: duas linhas `SP DESONERADO: publicadas N, sem receita M` e `SP ONERADO: ...`, e `sobra: 0 empresa(s)`.
-  Com `M = 0` nos dois, D3 segue como está (caso teórico, com o comentário no código). Com `M > 0`: **parar** e mandar
-  os números ao auditor antes da Task 3.
+  Expected: a linha das receitas; duas linhas `SP DESONERADO: publicadas N, sem receita própria A, filha sem receita
+  ou ciclo B; a receita mais funda tem P nível(is)` e `SP ONERADO: ...`; e `sobra: 0 empresa(s)`.
+  Com `A = 0` e `B = 0` nos dois regimes e `P ≤ 20`, D3 segue como está (caso teórico, com o comentário no código). Com
+  mais que 0 em **qualquer** coluna, ou `P > 20`: **parar** e mandar os números ao auditor antes da Task 3.
 
 ### Task 1: a ordem da busca (item 5)
 
@@ -399,7 +447,7 @@ começa com o APROVADO.
   - Guia 06, na lista do `check:orcamentos:db`, a linha "a busca:" ganha, depois de "as 30 primeiras na ordem, com o
     preço da 30ª;": "a descrição que começa com a primeira palavra na frente, também dentro das 30;".
   - Este plano: uma seção nova "A medida da Task 0", logo depois de "Decidido para o 7c-3b", com a tabela dos números
-    (regime, publicadas, sem receita) e a data.
+    (regime, publicadas, sem receita própria, filha sem receita ou ciclo, a receita mais funda) e a data.
 
 - [ ] **Step 7: as validações completas e o commit**
 
@@ -1134,7 +1182,7 @@ começa com o APROVADO.
   | o `writeNodeMoney` sem `"noCost" = v.no_cost` | o `noCost` de 2004 e de 1999 |
   | o `resetInputPrice` devolvendo `new Map()` | "the published cost again" |
   | o `setInputPrice` sem conferir o cadastro | `8888` dá ok no lugar de `not_in_table` |
-  | o `setInputPrice` sem o `fits` | `too_large` vira o 22003 do Postgres (`unknown`, lançado) |
+  | o `repriceLines` sem o `fits` | **passa**: o `lineMoney` do `recompute` também confere o custo unitário e lança o `TooLarge`; redundância de propósito (como a M2 do 7c-2). O `fits` fica |
 
 - [ ] **Step 8: os guias**
 
@@ -1586,7 +1634,7 @@ começa com o APROVADO.
     "price": "Preço do orçamento de {code}",
     "reset": "Voltar ao preço da Caixa",
     "empty": "Nenhum insumo ainda: adicione composições ou insumos do SINAPI.",
-    "unexploded": "{n, plural, one {# composição sem receita na tabela: os insumos dela não aparecem aqui.} other {# composições sem receita na tabela: os insumos delas não aparecem aqui.}}"
+    "unexploded": "{n, plural, one {# composição sem receita completa no mês: os insumos dela não aparecem aqui.} other {# composições sem receita completa no mês: os insumos delas não aparecem aqui.}}"
   }], [["orcamentos", "build", "inputs"], "col", {
     "input": "Insumo", "unit": "Un.", "quantity": "Qtd. total", "caixa": "Preço da Caixa", "price": "Preço do orçamento", "value": "Valor"
   }]]
@@ -1604,7 +1652,7 @@ começa com o APROVADO.
     "price": "Budget price of {code}",
     "reset": "Back to the Caixa price",
     "empty": "No inputs yet: add SINAPI compositions or inputs.",
-    "unexploded": "{n, plural, one {# composition without a recipe in the table: its inputs are not listed here.} other {# compositions without a recipe in the table: their inputs are not listed here.}}"
+    "unexploded": "{n, plural, one {# composition without a complete recipe for the month: its inputs are not listed here.} other {# compositions without a complete recipe for the month: their inputs are not listed here.}}"
   }], [["orcamentos", "build", "inputs"], "col", {
     "input": "Input", "unit": "Unit", "quantity": "Total qty.", "caixa": "Caixa price", "price": "Budget price", "value": "Value"
   }]]
@@ -1642,12 +1690,17 @@ começa com o APROVADO.
 
 **Interfaces:** nenhuma nova.
 
-- [ ] **Step 1: (3) o form da quantidade fecha no conflito**
+- [ ] **Step 1: (3) o form da quantidade fecha no conflito, e o aviso some no ok**
+
+  O `setError(null)` no ok (o B2 do auditor): sem ele, o aviso do conflito continua na tela depois da gravação seguinte
+  que dá certo.
 
   ```ts
     /** One answer from any write of this screen (the panels call it too). */
     function finish(r: NodeActionResult, after?: () => void) {
       if (r.ok) {
+        // A write that worked clears the warning of the one before (the auditor's B2).
+        setError(null);
         setVersion(r.version);
         after?.();
       } else setError(t(`error.${r.error}`));
@@ -1786,7 +1839,7 @@ começa com o APROVADO.
       keep("listar os insumos (?insumos=1)", list.sample);
 
       const set = await measured(() =>
-        setInputPrice(org.id, ACTOR.userId, versionId, version, inputPriceSchema.parse({ code: COMMON, price: 50 + i })),
+        setInputPrice(org.id, ACTOR.userId, versionId, version, inputPriceSchema.parse({ code: COMMON, price: 250 + i })),
       );
       ok(set.value);
       keep(`ajustar o insumo comum (${COMMON}, em toda receita)`, set.sample);
@@ -1842,7 +1895,22 @@ automação nas telas locais, com os cliques que gravam no Postgres local, (3) o
   | 3005 | composição | ESCAVAÇÃO MANUAL DE VALA | M3 | 40,00 | 1004 × 1,5 |
 
   O orçamento A "TESTE-7C3A Insumos" (rascunho, BDI 25 e Impostos 8,65) com uma etapa e as linhas 3002 × 2, 3003 × 10,
-  3004 × 5 e 1003 × 4; o B "TESTE-7C3A 5.000 linhas", como o do 7c-2, com as composições acima; e o membro.
+  3004 × 5 e 1003 × 4; o B "TESTE-7C3A 5.000 linhas"; e o membro.
+
+  O B tem receitas geradas (o B4 do auditor), para a lista ter milhares de linhas, como num orçamento real grande:
+
+  - um catálogo gerado, no mesmo mês e na mesma tabela: 2.400 insumos `20000` a `22399` ("INSUMO GERADO n", UN, preço
+    `1 + (n % 500) / 10`) e 600 composições `30000` a `30599` ("SERVIÇO GERADO n", UN, publicado `100 + (n % 300)`);
+  - a receita da composição `30000 + k`: 8 insumos, `20000 + ((k × 8 + j) % 2400)` com o coeficiente `(j + 1) / 4`,
+    para j de 0 a 7 (4.800 linhas de receita; todo insumo do catálogo aparece em duas composições);
+  - as 5.000 linhas na forma do B do 7c-2 (10 etapas, 10 subetapas em cada, os serviços divididos entre elas): a cada
+    20, um item livre; a cada 4, um insumo `20000 + (i % 2400)`; a cada 33, a 3004 ("sem custo"); as outras, a
+    composição `30000 + (i % 600)`;
+  - o custo unitário de cada linha sai do motor (`priceBook` do catálogo semeado, `compositionCost` e `inputCost`),
+    nunca inventado: o custo guardado é o que adicionar a linha agora daria (o invariante do D3), e os totais saem do
+    mesmo `rollUp`.
+
+  A lista do B com `?insumos=1` tem os 2.400 insumos gerados e os da 3004 (1999 e 1004).
 
 - [ ] **Step 6: o roteiro `$S/7c3a/7c3a_tela.py` (fora do repositório), fase por fase**
 
@@ -1857,13 +1925,13 @@ automação nas telas locais, com os cliques que gravam no Postgres local, (3) o
   | ajustar | 1004 a 25,00: 3002 e 3003 (que usam o 1004, a 3003 também pela 3002) com o custo novo ao centavo; 3004 continua "sem custo" (falta o 1999); 1003 × 4 igual; o resumo ao centavo |
   | voltar | "Voltar ao preço da Caixa": os números de antes, ao centavo |
   | sem custo | 1999 a 12,00: 3004 perde o "sem custo" e ganha custo; o resumo perde "1 linha sem custo"; voltar: tudo de novo |
-  | conflito | duas abas: a quantidade salva na velha dá o aviso e o form fecha (item 3); o ajuste na velha dá o aviso |
+  | conflito | duas abas: a quantidade salva na velha dá o aviso e o form fecha (item 3); o ajuste na velha dá o aviso; depois, um ajuste que dá certo na mesma aba e o aviso some (o B2) |
   | apagar | a confirmação da etapa e a da linha (item 6), canceladas |
   | descrição | a 3002 em até 2 linhas, com o `title` inteiro (item 7), na montagem, na busca e na lista |
   | selo | o selo nunca colado ao nome (item 2): no grupo, "<nome> 1 linha sem custo, fora do total" com o espaço no `innerText`; na linha 3004, o selo visível abaixo da descrição, fora do corte |
   | en | a lista em inglês |
   | membro | o membro com a tela ajusta; a versão sem rascunho mostra a lista sem "Ajustar" |
-  | 5000 | o B com e sem `?insumos=1`: o tempo até a tela pronta; o clique de uma quantidade e o de um ajuste até a tela atualizada (a nota do 1) |
+  | 5000 | o B, sem e com `?insumos=1` (a lista com os 2.400 e poucos insumos): (a) o tempo até a tela pronta com `?insumos=1`; (b) com a lista aberta, o clique de salvar uma quantidade até a tela atualizada; (c) um ajuste (o primeiro insumo gerado da lista) até a tela atualizada; e, para comparar, (a) e (b) sem a lista (a nota do 1). Se (a) passar de 3 s: **parar** antes do PR e decidir com o auditor (por exemplo, os N primeiros com "mostrar todos") |
   | chamadas | o POST da action de ajuste sem sessão: `unauthorized`; com a versão velha: `conflict` (como o `chamadas.sh` do 7c-2, a URL sem `/pt`) |
 
   No fim: `down`, `info` com tudo 0 e o cookie apagado; o dev parado pelo PID (conferindo a linha de comando).
@@ -1901,7 +1969,8 @@ Tudo volta ao estado de antes; o roteiro vai em `$S/7c3a/prod/`, como o do 7c-2.
   o (1) como nota e medida (D10, Task 6); "Decidido para o 7c-3b" (a seção, com as três respostas).
 - **Da spec:** "em ordem de valor" e "os sem preço em destaque" (D6, D7); "o cadastro da tabela nunca muda" (o
   ajuste grava só `budget_input_prices` e os nós; nenhum `sinapi_*` é escrito); §10, ponto 5 (a lista não é guardada).
-- **A nota do 7c-2 para o 7c-3:** a composição publicada sem receita com ajuste na versão (D3, a Task 0 mede).
+- **A nota do 7c-2 para o 7c-3:** a composição publicada que não explode com ajuste na versão (D3, a Task 0 mede as
+  duas causas, o B1).
 - **Nomes e tipos:** `touchedBy`, `inputList`, `InputLine`, `InputRow` (Task 2) são os que as Tasks 3, 4 e 6 usam;
   `priceBookForCodes`, `Repriced`, `inDraft`, `NodeRefused`, `setInputPrice`, `resetInputPrice` (Task 3) idem;
   `BudgetInputs`, `getBudgetInputs`, `setInputPriceAction`, `resetInputPriceAction` (Task 4) idem.
