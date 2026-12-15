@@ -72,9 +72,13 @@ export function BudgetTree({
   /** One answer from any write of this screen (the panels call it too). */
   function finish(r: NodeActionResult, after?: () => void) {
     if (r.ok) {
+      // A write that worked clears the warning of the one before (the auditor's B2).
+      setError(null);
       setVersion(r.version);
       after?.();
     } else setError(t(`error.${r.error}`));
+    // A conflict brings the newest tree: an open quantity form would keep the old value (the 7c-2 prova, item 3).
+    if (!r.ok && r.error === "conflict") setEditing(null);
     if (r.ok || r.error === "conflict") router.refresh();
   }
   function act(write: () => Promise<NodeActionResult>, after?: () => void) {
@@ -226,15 +230,23 @@ export function BudgetTree({
                         {n.name}
                       </button>
                     ) : (
-                      <span>
+                      <span className="line-clamp-2" title={n.code ? `${n.code} · ${n.name}` : n.name}>
                         {n.code ? <span className="tabular-nums text-muted-foreground">{n.code} · </span> : null}
                         {n.name}
                       </span>
                     )}
                     {n.kind === "GROUP" && n.noCostBelow > 0 ? (
-                      <span className="ml-2 text-xs font-normal text-amber-600">{t("noCostBelow", { n: n.noCostBelow })}</span>
+                      <>
+                        {" "}
+                        <span className="ml-2 text-xs font-normal text-amber-600">{t("noCostBelow", { n: n.noCostBelow })}</span>
+                      </>
                     ) : null}
-                    {n.noCost ? <span className="ml-2 text-xs text-amber-600">{t("noCost")}</span> : null}
+                    {n.noCost ? (
+                      <>
+                        {" "}
+                        <span className="ml-2 text-xs text-amber-600">{t("noCost")}</span>
+                      </>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2">{n.unit ?? ""}</td>
                   <td className="px-3 py-2 text-right tabular-nums">
@@ -346,7 +358,10 @@ export function BudgetTree({
                         disabled={pending}
                         onClick={async () => {
                           const ok = await confirm({
-                            description: t("confirmRemove", { name: n.name }),
+                            description:
+                              n.kind === "GROUP"
+                                ? t("confirmRemoveGroup", { name: n.name })
+                                : t("confirmRemoveLine", { name: n.name }),
                             confirmLabel: t("remove"),
                             variant: "danger",
                           });

@@ -106,7 +106,7 @@ export function BudgetSearchPanel({
                 onClick={() => setPicked(h)}
               >
                 <span className="w-20 shrink-0 tabular-nums text-muted-foreground">{h.code}</span>
-                <span className="flex-1">{h.description}</span>
+                <span className="line-clamp-2 flex-1" title={h.description}>{h.description}</span>
                 <span className="w-12 shrink-0 text-muted-foreground">{h.unit}</span>
                 <span className="w-32 shrink-0 text-right tabular-nums">
                   {h.noCost || h.cost === null ? (

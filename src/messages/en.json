@@ -5242,7 +5242,6 @@
       "up": "Move up",
       "down": "Move down",
       "remove": "Delete",
-      "confirmRemove": "Delete \"{name}\"? A stage takes everything inside it.",
       "edit": "Change the quantity",
       "save": "Save",
       "cancel": "Cancel",
@@ -5305,7 +5304,9 @@
           "price": "Budget price",
           "value": "Value"
         }
-      }
+      },
+      "confirmRemoveGroup": "Delete the stage \"{name}\" and everything in it?",
+      "confirmRemoveLine": "Delete \"{name}\"?"
     }
   },
   "sinapi": {
