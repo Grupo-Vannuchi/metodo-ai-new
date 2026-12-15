@@ -72,6 +72,8 @@ import {
   groupSchema,
   hasCrmLink,
   initiallyCollapsed,
+  inputCodeSchema,
+  inputPriceSchema,
   newBudgetSchema,
   nodeEditSchema,
   searchWords,
@@ -92,9 +94,11 @@ import {
   rollUp,
   summary,
   toD,
+  touchedBy,
   type MoneyNode,
   type PriceBook,
 } from "../src/lib/budget/engine";
+import { inputList } from "../src/lib/budget/inputs";
 import {
   STREAM_FIRST,
   STREAM_GUARD_BYTES,
@@ -944,6 +948,71 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       // 100 × MAX_UNIT = 99.999.999.999.999,00 fits; + 1,00 = 100.000.000.000.000,00 does not (the auditor's B1).
       const big = [n("G", null, "GROUP"), n("a", "G", "FREE", "100", MAX_UNIT.toFixed(2)), n("b", "G", "FREE", "1", "1.00")];
       assert.throws(() => rollUp(big, toD("0"), toD("0")), TooLarge, "a group past (16,2)");
+    },
+  },
+  {
+    name: "budget engine: an adjusted input touches the compositions whose exploded recipe has it, and those it cannot explode",
+    fn: () => {
+      const b = book({
+        recipes: { ...THREE_LEVELS, S: [["COMPOSITION", "T", "1"]], T: [["COMPOSITION", "S", "1"]], W: [["INPUT", "z", "1"]] },
+      });
+      assert.equal(touchedBy(b, "P", "y"), true, "y three levels down (P → Q → R → y)");
+      assert.equal(touchedBy(b, "R", "x"), true);
+      assert.equal(touchedBy(b, "W", "x"), false);
+      assert.equal(touchedBy(b, "P", "z"), false);
+      // Plan 7c-3a, D3: with an adjustment, a composition that does not explode is null (P3 of 7c-2): it is touched,
+      // so adding it after the adjustment and repricing it give the same cost.
+      assert.equal(touchedBy(b, "S", "x"), true, "a cycle");
+      assert.equal(touchedBy(b, "NOREC", "x"), true, "no recipe");
+    },
+  },
+  {
+    name: "budget input list: the exploded recipes and the direct inputs summed; without price first, then by value and code",
+    fn: () => {
+      const b = book({
+        recipes: { ...THREE_LEVELS, M: [["INPUT", "w", "2"]], S: [["COMPOSITION", "T", "1"]], T: [["COMPOSITION", "S", "1"]] },
+        inputs: { x: "10.00", y: "20.00", w: null, u: "5.00", t: "10.00", v: "1.00" },
+        adjusted: { x: "12.00", v: "2.00" },
+      });
+      const line = (kind: "COMPOSITION" | "INPUT", code: string, quantity: string) => ({ kind, code, quantity: toD(quantity) });
+      const list = inputList(b, [
+        line("COMPOSITION", "P", "2"), // x 3,873456775 × 2 and y 3 × 2
+        line("INPUT", "x", "1"),
+        line("INPUT", "u", "4"),
+        line("INPUT", "t", "2"),
+        line("COMPOSITION", "M", "1"), // w 2, without a price
+        line("COMPOSITION", "S", "1"), // a cycle: left out, counted
+      ]);
+      assert.deepEqual(
+        list.rows.map((r) => [r.code, r.quantity, r.caixa, r.price, r.adjusted, r.value]),
+        [
+          ["w", "2.0000", null, null, false, null],
+          ["y", "6.0000", "20.00", "20.00", false, "120.00"],
+          ["x", "8.7469", "10.00", "12.00", true, "104.96"], // 8,74691355 × 12 = 104,9629626
+          ["t", "2.0000", "10.00", "10.00", false, "20.00"], // ties with u: by code
+          ["u", "4.0000", "5.00", "5.00", false, "20.00"],
+          ["v", "0.0000", "1.00", "2.00", true, "0.00"], // adjusted, no line uses it: shown
+        ],
+      );
+      assert.equal(list.unexploded, 1);
+      assert.deepEqual(inputList(book({}), []), { rows: [], unexploded: 0 });
+    },
+  },
+  {
+    name: "budget rules: the adjusted price (above 0, 2 places, up to 999.999.999,99) and the input code",
+    fn: () => {
+      const p = (v: object) => inputPriceSchema.safeParse({ code: "1001", price: 12.5, ...v });
+      assert.deepEqual(p({}).data, { code: "1001", price: "12.50" });
+      assert.equal(p({ price: 0 }).success, false, "0 is refused: a missing price stays missing");
+      assert.equal(p({ price: -1 }).success, false);
+      assert.equal(p({ price: 0.001 }).success, false, "three places are refused");
+      assert.equal(p({ price: 0.01 }).data?.price, "0.01");
+      assert.equal(p({ price: 999_999_999.99 }).data?.price, "999999999.99");
+      assert.equal(p({ price: 1_000_000_000 }).success, false);
+      assert.equal(p({ code: "10 01" }).success, false);
+      assert.equal(p({ code: "" }).success, false);
+      assert.equal(inputCodeSchema.safeParse({ code: " 1001 " }).data?.code, "1001");
+      assert.equal(inputCodeSchema.safeParse({ code: "%" }).success, false);
     },
   },
   {

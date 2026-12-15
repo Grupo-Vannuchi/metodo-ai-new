@@ -99,6 +99,17 @@ export function explode(book: PriceBook, code: string, path: ReadonlySet<string>
   return out;
 }
 
+/**
+ * Whether an adjustment of `input` can move the cost of composition `code` (plan 7c-3a, D3): its exploded recipe has
+ * the input, at any level, or the recipe cannot be exploded (a cycle, a missing or too deep recipe). The second case
+ * keeps the cost of a line the same whether it was added before or after the adjustment: with any adjustment in the
+ * version, such a composition costs null (plan 7c-2, P3).
+ */
+export function touchedBy(book: PriceBook, code: string, input: string): boolean {
+  const exploded = explode(book, code);
+  return exploded === null || exploded.has(input);
+}
+
 /** The budget price of an input: the adjusted one, else the Caixa's; null without either (spec §3). */
 export function inputCost(book: PriceBook, code: string): Dec | null {
   return book.adjusted.get(code) ?? book.inputPrice.get(code) ?? null;
