@@ -3639,6 +3639,9 @@ model BudgetNode {
 
   @@index([organizationId, versionId, parentId, position])
   @@index([versionId, kind, code])
+  // The cascade of parentId looks up the children of every deleted line: without this, a full scan of the table for
+  // each line (plan 7c-3b-1, D7).
+  @@index([parentId])
   @@map("budget_nodes")
 }
 

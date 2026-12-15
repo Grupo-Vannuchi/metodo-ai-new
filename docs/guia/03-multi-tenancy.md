@@ -418,11 +418,12 @@ Postgres faz o que se espera dele.
 - **O orçamento (Orçamentos 7c):** `budgets`, `budget_versions`, `budget_nodes` e `budget_input_prices`, todas com
   `organizationId` no `TENANT_MODELS`. Dentro do módulo, as FKs seguem a regra de sempre (versão → orçamento, linha e
   preço ajustado → versão, linha → linha mãe, em `Cascade`), e `budget_versions.sinapiTableId` → `sinapi_tables` é
-  `RESTRICT`: é ela que impede apagar a tabela em uso. Os elos com o CRM (`opportunityId`, `companyId`, `contactId`) não
-  têm FK, pela convenção: a gravação confere cada id por `tenantDb(org).<modelo>.findFirst` e recusa o de fora, e a
-  leitura também busca o nome por `tenantDb`, mostrando "removida" quando o elo não resolve (caso 29 do
-  `check:isolation`). O que apontar para `budget_versions` depois (a proposta, a obra) será `Restrict` ou `SetNull`,
-  nunca `Cascade`.
+  `RESTRICT`: é ela que impede apagar a tabela em uso. A FK da linha para a linha mãe é `Cascade` e tem o índice
+  `budget_nodes(parentId)` (7c-3b-1): sem ele, cada linha apagada varria a tabela inteira atrás das filhas. Os elos com
+  o CRM (`opportunityId`, `companyId`, `contactId`) não têm FK, pela convenção: a gravação confere cada id por
+  `tenantDb(org).<modelo>.findFirst` e recusa o de fora, e a leitura também busca o nome por `tenantDb`, mostrando
+  "removida" quando o elo não resolve (caso 29 do `check:isolation`). O que apontar para `budget_versions` depois (a
+  proposta, a obra) será `Restrict` ou `SetNull`, nunca `Cascade`.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

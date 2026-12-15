@@ -5,7 +5,8 @@
  * (getBudget + getBudgetTree), add one SINAPI service (a 6-level recipe with one adjusted input: the engine's longest
  * path, plan Q6), change one quantity (the recompute of the 5,000), change the BDI (the 5,000 rows rewritten in one
  * statement), the search over a catalog the size of a real state (15,700 items), and the input list and the adjustment
- * of the input every recipe has (plan 7c-3a). Prints only numbers.
+ * of the input every recipe has (plan 7c-3a); and deleting a budget of 5,000 lines with budget_nodes at ~50 thousand
+ * (plan 7c-3b-1). Prints only numbers.
  *
  * Writes only to the local Postgres, in a temporary company (`ORC-MEDIR-<stamp>`) that is ALWAYS deleted with all it
  * holds, even when a run fails. A run that is killed leaves it behind: delete by hand the organization whose `slug`
@@ -19,6 +20,7 @@ import { PrismaClient, type Prisma } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { assertLocalDatabase } from "./lib/local-db";
 import { prisma as appPrisma } from "@/lib/prisma";
+import { tenantDb } from "@/lib/tenant-db";
 import { createBudget, updateBudgetHeader } from "@/lib/budget/budgets";
 import { addService, updateNode } from "@/lib/budget/nodes";
 import { getBudget } from "@/lib/queries/budgets";
@@ -99,7 +101,10 @@ const COMMON = String(10_000 + CATALOG_INPUTS - 1);
 /** An input of the chain's last level, adjusted in the version: the engine explodes the whole recipe (plan D1). */
 const ADJUSTED = "10055";
 const ADDS = 3;
-const nodeId = (s: string) => `med-${stamp}-${s}`;
+/** The other budgets of 5,000 lines each (plan 7c-3b-1, Task 0): budget_nodes at ~50 thousand lines, so deleting
+ *  one shows what the cascade on parentId costs as the table grows. */
+const EXTRA = 9;
+const nodeId = (s: string, tag = "") => `med-${stamp}-${tag}${s}`;
 
 /** What the planner believes sinapi_prices holds against what it holds ("estimated/live"). Right after the catalog is
  *  written the estimate is stale until the autovacuum analyzes the table: the search's worst case, as after an import. */
@@ -193,19 +198,20 @@ async function catalog(organizationId: string): Promise<string> {
 
 /** 10 stages × 10 sub-stages and the services round-robin under the 100 sub-stages, BUDGET_MAX_NODES − ADDS nodes in
  *  all (the measured additions end at the cap). A mix like a real budget: compositions, inputs, free items and some
- *  lines "sem custo". Only the costs: the warm-up's recompute fills the money. */
-function nodesFor(organizationId: string, versionId: string): Prisma.BudgetNodeCreateManyInput[] {
+ *  lines "sem custo" (none when `approvable`: plan 7c-3b-1 approves them). Only the costs: the warm-up's recompute
+ *  fills the money. `tag` keeps the ids of the other budgets apart. */
+function nodesFor(organizationId: string, versionId: string, tag = "", approvable = false): Prisma.BudgetNodeCreateManyInput[] {
   const rows: Prisma.BudgetNodeCreateManyInput[] = [];
   const subs: string[] = [];
   for (let a = 1; a <= 10; a++) {
-    rows.push({ id: nodeId(`g${a}`), organizationId, versionId, position: a, depth: 1, kind: "GROUP", name: `Etapa ${a}` });
+    rows.push({ id: nodeId(`g${a}`, tag), organizationId, versionId, position: a, depth: 1, kind: "GROUP", name: `Etapa ${a}` });
     for (let b = 1; b <= 10; b++) {
-      subs.push(nodeId(`g${a}.${b}`));
+      subs.push(nodeId(`g${a}.${b}`, tag));
       rows.push({
-        id: nodeId(`g${a}.${b}`),
+        id: nodeId(`g${a}.${b}`, tag),
         organizationId,
         versionId,
-        parentId: nodeId(`g${a}`),
+        parentId: nodeId(`g${a}`, tag),
         position: b,
         depth: 2,
         kind: "GROUP",
@@ -219,9 +225,9 @@ function nodesFor(organizationId: string, versionId: string): Prisma.BudgetNodeC
     const position = (last.get(parentId) ?? 0) + 1;
     last.set(parentId, position);
     const kind = i % 20 === 0 ? "FREE" : i % 4 === 0 ? "INPUT" : "COMPOSITION";
-    const noCost = kind === "COMPOSITION" && i % 33 === 0;
+    const noCost = !approvable && kind === "COMPOSITION" && i % 33 === 0;
     rows.push({
-      id: nodeId(`s${i}`),
+      id: nodeId(`s${i}`, tag),
       organizationId,
       versionId,
       parentId,
@@ -285,6 +291,7 @@ async function main() {
   }
   assert.equal(await prisma.budgetNode.count({ where: { versionId, organizationId: org.id } }), BUDGET_MAX_NODES);
 
+  const n = (x: number) => Math.round(x).toLocaleString("pt-BR");
   let treeBytes = 0;
   let inputRows = 0;
   let listBytes = 0;
@@ -332,7 +339,31 @@ async function main() {
     keep("voltar ao preço da Caixa", back.sample);
   }
 
-  const n = (x: number) => Math.round(x).toLocaleString("pt-BR");
+  // Plan 7c-3b-1, Task 0: deleting 5,000 lines with the table at ~50 thousand (the cascade on parentId looks for the
+  // children of every deleted line).
+  const extras: string[] = [];
+  for (let k = 1; k <= EXTRA; k++) {
+    const other = await createBudget(
+      org.id,
+      ACTOR,
+      newBudgetSchema.parse({ ...headerInput(25), title: `Medida extra ${k}`, sinapiTableId: tableId }),
+    );
+    assert.ok(other.ok, JSON.stringify(other));
+    const v = await prisma.budgetVersion.findFirstOrThrow({
+      where: { budgetId: other.id, organizationId: org.id },
+      select: { id: true },
+    });
+    await inChunks(nodesFor(org.id, v.id, `x${k}-`, true), 1_000, (data) => prisma.budgetNode.createMany({ data }));
+    extras.push(other.id);
+  }
+  const [{ lines }] = await prisma.$queryRaw<{ lines: bigint }[]>`SELECT count(*) AS lines FROM "budget_nodes"`;
+  console.log(`budget_nodes antes de apagar (todas as empresas): ${n(Number(lines))} linhas`);
+  for (let i = 0; i < 3; i++) {
+    const gone = await measured(() => tenantDb(org.id).budget.deleteMany({ where: { id: extras[EXTRA - 1 - i] } }));
+    assert.equal(gone.value.count, 1);
+    keep(`apagar um orçamento de ${n(BUDGET_MAX_NODES - ADDS)} linhas (a cascata)`, gone.sample);
+  }
+
   console.log(`nós na versão: ${n(BUDGET_MAX_NODES)}; árvore que a página manda à tela (JSON): ${n(treeBytes / 1024)} KB`);
   console.log(`insumos na lista: ${n(inputRows)}; lista que a página manda à tela (JSON): ${n(listBytes / 1024)} KB`);
   console.log(`sinapi_prices antes de cada busca 'medida' (linhas estimadas pelo Postgres/vivas): ${seen.join(" / ")}`);
