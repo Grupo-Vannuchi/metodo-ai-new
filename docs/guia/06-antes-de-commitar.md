@@ -718,7 +718,11 @@ lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer 
   consultas de uma empresa sem as de outra;
 - a montagem: etapas e serviços com os totais; os níveis; a versão velha (`conflict`) e a aprovada; a foto do preço;
   editar, mover e apagar; o teto de 5.000 nós e o `too_large`, desfeitos; o BDI que recalcula tudo num comando; o nó
-  de outra versão ou empresa recusado; a receita em ciclo e a composição em dois níveis;
+  de outra versão ou empresa recusado; a receita em ciclo e a composição em dois níveis; o ajuste de insumo, que
+  recalcula ao centavo só as linhas que o usam (a foto das outras fica, mesmo com o preço da tabela mudado), volta ao
+  preço da Caixa, dá custo à linha "sem custo" quando o preço que faltava é informado e é recusado e desfeito no
+  conflito, no código fora do cadastro, na versão de outra empresa, no `too_large` e na versão aprovada; e o
+  invariante: o custo guardado de cada linha é o que adicioná-la de novo daria;
 - a busca: sem acento e pelo código; "sem custo" e "sem preço"; `%` e `_` literais; as 30 primeiras na ordem, com o
   preço da 30ª; a descrição que começa com a primeira palavra na frente, também dentro das 30; só o mês e a tabela da
   versão, e a versão de outra empresa dá `null`.

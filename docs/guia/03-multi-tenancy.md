@@ -205,11 +205,12 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
     ([guia 06](06-antes-de-commitar.md)) prova cada garantia e a isolação contra o Postgres.
   - **O recálculo do orçamento num comando só** (Orçamentos), `writeNodeMoney` em
     [budget/nodes.ts](../../src/lib/budget/nodes.ts): grava, num `UPDATE ... FROM unnest(...)` só, as linhas do
-    orçamento cujo PU, custo ou preço mudou num recálculo. O porquê: uma troca de BDI com 5.000 linhas seriam 5.000
-    `updateMany`, 5.000 idas ao banco. A conta é feita em JS (decimal.js); o SQL só grava. O `WHERE` leva o
-    `organizationId`, o `versionId` e `id = ANY(...)`, os ids vêm dos nós lidos na mesma transação, e o número de
-    linhas gravadas tem de ser o enviado (senão, `BudgetWriteMismatch` e rollback). O `check:orcamentos:db` prova a
-    contagem com o nó de outra empresa e o de outra versão.
+    orçamento cujo custo unitário, "sem custo", PU, custo ou preço mudou num recálculo (o custo unitário e o "sem
+    custo" mudam só nas linhas que um ajuste de insumo recalcula, plano do 7c-3a). O porquê: uma troca de BDI com
+    5.000 linhas seriam 5.000 `updateMany`, 5.000 idas ao banco. A conta é feita em JS (decimal.js); o SQL só grava. O
+    `WHERE` leva o `organizationId`, o `versionId` e `id = ANY(...)`, os ids vêm dos nós lidos na mesma transação, e o
+    número de linhas gravadas tem de ser o enviado (senão, `BudgetWriteMismatch` e rollback). O `check:orcamentos:db`
+    prova a contagem com o nó de outra empresa e o de outra versão.
   - **A busca do orçamento no SINAPI** (Orçamentos), `searchSinapi` em
     [budget-search.ts](../../src/lib/queries/budget-search.ts): procura no cadastro do mês da tabela da versão, sem
     acento (`translate`, que o Prisma não tem). A tabela e o mês saem da versão da empresa (lida pelo `tenantDb`),
