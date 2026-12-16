@@ -1646,6 +1646,20 @@ check("an approved version reads as a tree (with position and notFound) and refu
   assert.deepEqual(await setInputPrice(ctx.orgA, "check-owner", d.versionId, v, adj("1001", 5)), { ok: false, error: "no_draft" });
 });
 
+check("search: the code in numeric order, also when picking the 30 (9000 before 10000, 10029 left out; D10)", async () => {
+  const { versionId } = await draftOn(tables.a);
+  // 31 items with a word no other case uses (the auditor's ajuste 2, like the 7c-3a's "lote"). As text, "10000" to
+  // "10029" come before "9000" and take the 30 places; as a number, 9000 comes first and 10029 is left out. So the
+  // inner ORDER BY (which 30) and the outer one (their order) each have a check that falls without length().
+  for (let i = 0; i < 30; i++) await catalogItem(String(10_000 + i), `LOTEC ITEM ${i}`, "COMPOSITION");
+  await catalogItem("9000", "LOTEC ITEM NOVE MIL", "COMPOSITION");
+  const hits = await searchSinapi(ctx.orgA, versionId, "lotec", "COMPOSITION");
+  assert.equal(hits?.length, 30);
+  // The inner check first: without it, an inner mutation would fall on the outer one's message too.
+  assert.ok(!hits?.some((h) => h.code === "10029"), "the largest number is the one left out (the inner ORDER BY)");
+  assert.equal(hits?.[0].code, "9000", "the smallest number first (the outer ORDER BY)");
+});
+
 async function main() {
   try {
     const a = await prisma.organization.create({ data: { name: `SINAPI-DB-A-${stamp}`, slug: `sinapi-db-a-${stamp}` } });

@@ -729,8 +729,9 @@ lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer 
   explodidas e os insumos diretos somados, os sem preço primeiro, o ajustado sem uso, a versão de outra empresa
   `null`);
 - a busca: sem acento e pelo código; "sem custo" e "sem preço"; `%` e `_` literais; as 30 primeiras na ordem, com o
-  preço da 30ª; a descrição que começa com a primeira palavra na frente, também dentro das 30; só o mês e a tabela da
-  versão, e a versão de outra empresa dá `null`;
+  preço da 30ª; a descrição que começa com a primeira palavra na frente, também dentro das 30; o código em ordem
+  numérica, também na escolha das 30 (9000 antes de 10000); só o mês e a tabela da versão, e a versão de outra empresa
+  dá `null`;
 - as versões: a nova versão copia todas as colunas de cada linha (a lista do `information_schema`), o pai pelo mapa e os
   ajustes, numa árvore de 3 níveis; só sem rascunho; a trava (a nova versão espera e vê o outro rascunho; aprovar e
   apagar o orçamento esperam um ao outro; outra empresa nunca espera a trava); cada bloqueio da aprovação sozinho, o
@@ -750,17 +751,17 @@ Postgres local, numa empresa temporária apagada no fim; o arquivo fica fora do 
 
 A medida do orçamento no teto é `npm run measure:budget`: uma versão com 5.000 linhas e, para abrir a página, adicionar
 um serviço SINAPI, mudar uma quantidade, trocar o BDI e buscar, listar os insumos e ajustar o preço do insumo que toda
-receita tem (as receitas geradas como as reais: 8 insumos, o comum e metade com uma filha), e, com a tabela
-`budget_nodes` a ~50 mil linhas (9 orçamentos a mais), apagar um orçamento de 5.000 linhas (a cascata do `parentId`),
-aprovar, a nova versão (a cópia), apagar o rascunho e apagar um orçamento nunca aprovado; o tempo, as idas ao banco
-(cada comando que o driver `pg` manda, `BEGIN` e `COMMIT` incluídos), as linhas lidas e as gravadas. Só números, no
-Postgres local, numa empresa temporária (`ORC-MEDIR-<carimbo>`) apagada no fim; se você matar o script no meio, apague à
-mão a organização cujo `slug` começa com `orc-medir-` (antes, os orçamentos e as linhas `sinapi_*` dela). Ela mede logo
-depois de gravar o cadastro, sem `ANALYZE`, de propósito: é o pior caso das estatísticas do Postgres, o mesmo de logo
-depois de uma importação (foi assim que ela pegou a busca de 10 s que o 7c-2 corrigiu). Rode quando mexer no recálculo
-(`src/lib/budget/nodes.ts`, `engine.ts`), na leitura da árvore (`src/lib/queries/budget-tree.ts`), na busca
-(`src/lib/queries/budget-search.ts`), na lista de insumos (`src/lib/queries/budget-inputs.ts`,
-`src/lib/budget/inputs.ts`) ou nas versões (`src/lib/budget/versions.ts`).
+receita tem (as receitas geradas como as reais: 8 insumos, o comum e metade com uma filha), e apagar um orçamento de
+5.000 linhas com a tabela `budget_nodes` a ~50 mil linhas (9 orçamentos a mais, a cascata do `parentId`) e, depois, com
+ela entre ~40 e ~20 mil, aprovar, a nova versão (a cópia), apagar o rascunho e apagar um orçamento nunca aprovado; o
+tempo, as idas ao banco (cada comando que o driver `pg` manda, `BEGIN` e `COMMIT` incluídos), as linhas lidas e as
+gravadas. Só números, no Postgres local, numa empresa temporária (`ORC-MEDIR-<carimbo>`) apagada no fim; se você matar o
+script no meio, apague à mão a organização cujo `slug` começa com `orc-medir-` (antes, os orçamentos e as linhas
+`sinapi_*` dela). Ela mede logo depois de gravar o cadastro, sem `ANALYZE`, de propósito: é o pior caso das estatísticas
+do Postgres, o mesmo de logo depois de uma importação (foi assim que ela pegou a busca de 10 s que o 7c-2 corrigiu).
+Rode quando mexer no recálculo (`src/lib/budget/nodes.ts`, `engine.ts`), na leitura da árvore
+(`src/lib/queries/budget-tree.ts`), na busca (`src/lib/queries/budget-search.ts`), na lista de insumos
+(`src/lib/queries/budget-inputs.ts`, `src/lib/budget/inputs.ts`) ou nas versões (`src/lib/budget/versions.ts`).
 
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em

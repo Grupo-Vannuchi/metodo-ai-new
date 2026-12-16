@@ -5,9 +5,9 @@
  * (getBudget + getBudgetTree), add one SINAPI service (a 6-level recipe with one adjusted input: the engine's longest
  * path, plan Q6), change one quantity (the recompute of the 5,000), change the BDI (the 5,000 rows rewritten in one
  * statement), the search over a catalog the size of a real state (15,700 items), and the input list and the adjustment
- * of the input every recipe has (plan 7c-3a); and, with budget_nodes at ~50 thousand, deleting a budget of 5,000 lines,
- * approving, the new version (the copy), deleting the draft and deleting a budget never approved (plan 7c-3b-1). Prints
- * only numbers.
+ * of the input every recipe has (plan 7c-3a); and deleting a budget of 5,000 lines with budget_nodes at ~50 thousand,
+ * then, with it between ~40 and ~20 thousand, approving, the new version (the copy), deleting the draft and deleting a
+ * budget never approved (plan 7c-3b-1). Prints only numbers.
  *
  * Writes only to the local Postgres, in a temporary company (`ORC-MEDIR-<stamp>`) that is ALWAYS deleted with all it
  * holds, even when a run fails. A run that is killed leaves it behind: delete by hand the organization whose `slug`
@@ -366,7 +366,8 @@ async function main() {
     keep(`apagar um orçamento de ${n(BUDGET_MAX_NODES - ADDS)} linhas (a cascata)`, gone.sample);
   }
   // Plan 7c-3b-1, Task 2: approve, copy and delete a draft, on the first three extra budgets (approvable: no line
-  // "sem custo"); delete a budget never approved, on the next three. budget_nodes at ~50 thousand lines.
+  // "sem custo"); delete a budget never approved, on the next three. budget_nodes goes in at ~35 thousand lines (the
+  // cascade above took three budgets), up to ~40 with the first copy, and out at ~20.
   for (let i = 0; i < 3; i++) {
     const budgetId = extras[i];
     const draftId = (

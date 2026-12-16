@@ -221,11 +221,11 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
     lista vem do `information_schema`) e o pai remapeado, numa árvore de 3 níveis.
   - **A busca do orçamento no SINAPI** (Orçamentos), `searchSinapi` em
     [budget-search.ts](../../src/lib/queries/budget-search.ts): procura no cadastro do mês da tabela da versão, sem
-    acento (`translate`, que o Prisma não tem). A tabela e o mês saem da versão da empresa (lida pelo `tenantDb`),
-    nunca do cliente; o `organizationId` está no `WHERE` do cadastro e no `ON` do preço; os curingas do termo vão
-    escapados; o código exato vem primeiro, depois a descrição que começa com a primeira palavra, depois o tipo e o
-    código (a ordem é total, e vale também na escolha das 30); 30 resultados no máximo. O `check:orcamentos:db` prova
-    a versão de outra empresa (`null`), o mês, os curingas e a ordem.
+    acento (`translate`, que o Prisma não tem). A tabela e o mês saem da versão da empresa (lida pelo `tenantDb`), nunca
+    do cliente; o `organizationId` está no `WHERE` do cadastro e no `ON` do preço; os curingas do termo vão escapados; o
+    código exato vem primeiro, depois a descrição que começa com a primeira palavra, depois o tipo e o código em ordem
+    numérica (pelo tamanho e depois pelo texto; a ordem é total, e vale também na escolha das 30); 30 resultados no
+    máximo. O `check:orcamentos:db` prova a versão de outra empresa (`null`), o mês, os curingas e a ordem.
   - **Fora do isolamento:** a busca de usuário por e-mail ([user-email.ts](../../src/lib/user-email.ts)) lê `users`,
     tabela global, sem `organizationId` (README §3.2).
 - **Leitura do servidor MCP** ([src/lib/queries/mcp/](../../src/lib/queries/mcp/)): contexto de
