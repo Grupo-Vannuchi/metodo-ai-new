@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
-import { useRouter } from "@/i18n/navigation";
+import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "@/i18n/navigation";
 import {
   approveVersionAction,
   deleteBudgetAction,
@@ -42,6 +43,8 @@ export function BudgetVersionActions({
 }) {
   const t = useTranslations("orcamentos.versions");
   const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
   const confirm = useConfirm();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -56,8 +59,9 @@ export function BudgetVersionActions({
     start(async () => {
       const r = await write();
       if (r.ok) {
-        if (next) router.push(next);
-        router.refresh();
+        // The action's revalidatePath already sends this page back updated (Next: "Updates the UI immediately"); a
+        // push or a refresh to the same URL would render it again, 5,000 lines included. Push only to another URL.
+        if (next && (next !== pathname || search.toString() !== "")) router.push(next);
         return;
       }
       if (r.error === "blocked" && "blockers" in r) setRefused(r.blockers);
