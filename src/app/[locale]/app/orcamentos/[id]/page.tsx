@@ -53,7 +53,6 @@ export default async function BudgetPage({
     budget.clientName,
     budget.crmHidden ? t("detail.crmHidden") : null,
   ].filter((x): x is string => Boolean(x));
-  const options = budget.draft && crm ? await budgetFormOptions(ctx.organizationId, true) : null;
   const sp = await searchParams;
   const asked = versionParam(sp.versao);
   if (asked === "invalid") notFound();
@@ -61,6 +60,10 @@ export default async function BudgetPage({
   if (asked !== null && chosen === null) notFound();
   const shown = chosen ?? budget.draft ?? budget.versions[0] ?? null;
   const showingDraft = shown !== null && shown.status === "DRAFT";
+  // Reading an older version: the draft's header form and "Nova versão" (which copies the newest, not the one read)
+  // would look like they act on the version shown, so they stay out (the auditor's decision on Task 4).
+  const oldView = chosen !== null && !showingDraft;
+  const options = budget.draft && !oldView && crm ? await budgetFormOptions(ctx.organizationId, true) : null;
   const query = chosen ? `versao=${chosen.number}` : "";
   const tree = shown ? await getBudgetTree(ctx.organizationId, shown.id) : null;
   // The input list costs a recipe explosion of the whole version: only when asked (plan 7c-3a, D6), like the
@@ -84,8 +87,8 @@ export default async function BudgetPage({
         </p>
       </div>
 
-      {budget.draft ? <h2 className="font-semibold">{t("form.editTitle")}</h2> : null}
-      {budget.draft ? (
+      {budget.draft && !oldView ? <h2 className="font-semibold">{t("form.editTitle")}</h2> : null}
+      {budget.draft && !oldView ? (
         <BudgetForm
           budgetId={budget.id}
           version={budget.draft.version}
@@ -106,7 +109,7 @@ export default async function BudgetPage({
             tax: budget.draft.tax,
           }}
         />
-      ) : (
+      ) : budget.draft ? null : (
         <p className="text-sm text-muted-foreground">{t("detail.noDraft")}</p>
       )}
 
@@ -145,7 +148,7 @@ export default async function BudgetPage({
           budgetId={budget.id}
           code={budget.code}
           draft={showingDraft && shown ? { id: shown.id, number: shown.number, version: shown.version } : null}
-          canNew={budget.draft === null}
+          canNew={budget.draft === null && !oldView}
           canApprove={hasRole(ctx.role, "ADMIN")}
           canDeleteDraft={hasApproved}
           canDeleteBudget={!hasApproved}
