@@ -126,9 +126,9 @@ export function BudgetTree({
             <Button type="button" variant="outline" size="sm" onClick={() => open({ kind: "group", parentId: null, parentName: "" })}>
               {t("addStage")}
             </Button>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("readOnly")}</p>
-          )}
+          ) : null}
+          {/* Reading ?versao=N: the page's notice already says read only, and with a draft open this note would be false. */}
+          {!editable && !query ? <p className="text-sm text-muted-foreground">{t("readOnly")}</p> : null}
         </div>
       </div>
 
