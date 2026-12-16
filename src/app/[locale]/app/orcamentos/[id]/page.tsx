@@ -165,7 +165,8 @@ export default async function BudgetPage({
         </p>
       ) : null}
 
-      {tree ? <BudgetTree budgetId={budget.id} tree={tree} editable={showingDraft} inputs={inputs} query={query} /> : null}
+      {/* The key mounts each version's own tree (D9's folding, the panels): one version's state is not the other's. */}
+      {tree ? <BudgetTree key={shown?.id} budgetId={budget.id} tree={tree} editable={showingDraft} inputs={inputs} query={query} /> : null}
     </>
   );
 }
