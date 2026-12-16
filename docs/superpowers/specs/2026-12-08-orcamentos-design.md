@@ -165,6 +165,8 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
   - Cada página chama o `guardArea` logo depois do `requireOrgContext` (o `check:page-guards` cobra).
 - **Quem faz o quê:**
   - montar e editar um rascunho: quem tem a tela `orcamentos`;
+  - apagar o rascunho e apagar o orçamento que nunca teve versão aprovada: quem tem a tela `orcamentos`, com
+    confirmação (decisão do auditor, 15/12: quem edita o rascunho já pode apagar todas as linhas dele);
   - aprovar, subir uma tabela e apagar uma tabela: OWNER/ADMIN, como criar obra e aprovar RDO;
   - gerar a proposta: quem tem as telas `orcamentos` e `proposals`;
   - virar o previsto: OWNER/ADMIN, com a tela `obras`, a mesma porta do `importSchedule` e do `createObra`.
@@ -339,12 +341,21 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
   - nenhuma linha "sem custo";
   - nenhuma linha "não encontrado";
   - o item livre com custo maior que zero;
-  - ao menos um serviço.
-- **A nova versão** é uma cópia da última versão, em rascunho. Cada orçamento tem no máximo um rascunho aberto. O
-  rascunho pode ser apagado; a versão aprovada, não.
-- **"Atualizar para outro mês"** cria uma nova versão com outra tabela (outro mês, estado ou regime):
-  - recalcula os custos pela tabela nova;
-  - mantém os ajustes de insumo e avisa quais foram mantidos;
+  - ao menos um serviço;
+  - nenhuma etapa ou subetapa sem serviço abaixo dela (resposta do Eduardo, 14/12: "Bloquear a aprovação"), com a
+    mensagem "A etapa X está vazia: preencha ou apague".
+- **A nova versão** é uma cópia da última versão, em rascunho, com os ajustes de insumo dela. Cada orçamento tem no
+  máximo um rascunho aberto. O rascunho pode ser apagado; a versão aprovada, não.
+- **Apagar o orçamento** (resposta do Eduardo, 14/12: "Pode, com confirmação"): só o que nunca teve versão aprovada,
+  com confirmação. Ele some da lista; se era o último número do ano, o próximo reaproveita o número. Com uma versão
+  aprovada, o que se apaga é o rascunho.
+- **"Atualizar para outro mês"** troca a tabela (outro mês, estado ou regime). Com rascunho aberto, troca no próprio
+  rascunho; sem rascunho, cria um a partir da última versão aprovada (resposta do Eduardo, 14/12: "Trocar no próprio
+  rascunho"):
+  - recalcula os custos pela tabela nova; o nome e a unidade das linhas vêm do mês novo (a foto é da tabela nova);
+  - mantém os ajustes dos insumos que existem no cadastro do mês novo e avisa quais foram mantidos; o ajuste de um
+    código que não existe no mês novo é removido e entra no aviso (decisão do auditor, 15/12). Voltar ao mês antigo
+    traz as linhas de volta, mas não esses ajustes;
   - a composição ou o insumo que não existe na tabela nova fica "não encontrado em <mês>", o que bloqueia a aprovação
     e entra no aviso.
 - **Sem desconto** na 1ª versão: a margem se ajusta pelo BDI.
@@ -559,7 +570,7 @@ model BudgetSettings { organizationId @unique, bdi, tax, lastUfs String[], lastR
 - **A medição** com o arquivo real, local, foi feita antes do plano (ver "Medições"). O plano do 7b mede de novo a
   fatia.
 
-## 8. Entrega em 8 PRs
+## 8. Entrega em 10 PRs
 
 Cada um segue: plano → auditor → código → ponta a ponta + mutações → PR em rascunho → auditor → o Eduardo junta.
 
@@ -574,7 +585,12 @@ Cada um segue: plano → auditor → código → ponta a ponta + mutações → 
     migration.
   - **7c-2:** montar e calcular: a árvore, a busca, os três tipos de serviço, o motor, os totais e a medida com
     5.000 linhas. Sem migration.
-  - **7c-3:** ajustar o insumo, aprovar, as versões e "Atualizar para outro mês". Sem migration.
+  - **7c-3:** ajustar o insumo, aprovar, as versões e "Atualizar para outro mês", em três PRs:
+    - **7c-3a:** ajustar o insumo e a ordem da busca. Sem migration.
+    - **7c-3b-1** (divisão do auditor, 15/12): a nova versão, aprovar, apagar o rascunho e o orçamento, ver uma versão
+      antiga, a quantidade da lista de insumos e a busca pelo código em ordem numérica. Com migration: só o índice
+      de `budget_nodes.parentId`, que a exclusão em cascata das linhas precisa.
+    - **7c-3b-2:** "Atualizar para outro mês" e o "não encontrado" na tela. Sem migration.
 - **7d — gerar a Proposta** (§4): a migration no CRM, a trava no `updateProposal`, a coluna "Un.", a aba "Orçamento",
   o "mais orçados" e a IA.
 - **7e — virar o previsto da obra** (§5.2): `Obra.budgetVersionId`, a criação da obra e o corte. Com migration.

@@ -66,20 +66,25 @@ import {
   BUDGET_INPUTS_FIRST,
   BUDGET_MAX_NODES,
   BUDGET_TAX_MAX,
+  approvalBlockers,
   budgetCode,
   budgetDefaultsSchema,
   budgetHeaderSchema,
+  formatInputQuantity,
   freeItemSchema,
   groupSchema,
   hasCrmLink,
   initiallyCollapsed,
   inputCodeSchema,
   inputPriceSchema,
+  isBlocked,
   newBudgetSchema,
   nodeEditSchema,
   searchWords,
   serviceSchema,
+  versionParam,
   visibleInputs,
+  type BlockerNode,
 } from "../src/lib/budget/rules";
 import {
   D,
@@ -988,12 +993,12 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.deepEqual(
         list.rows.map((r) => [r.code, r.quantity, r.caixa, r.price, r.adjusted, r.value]),
         [
-          ["w", "2.0000", null, null, false, null],
-          ["y", "6.0000", "20.00", "20.00", false, "120.00"],
-          ["x", "8.7469", "10.00", "12.00", true, "104.96"], // 8,74691355 × 12 = 104,9629626
-          ["t", "2.0000", "10.00", "10.00", false, "20.00"], // ties with u: by code
-          ["u", "4.0000", "5.00", "5.00", false, "20.00"],
-          ["v", "0.0000", "1.00", "2.00", true, "0.00"], // adjusted, no line uses it: shown
+          ["w", "2", null, null, false, null],
+          ["y", "6", "20.00", "20.00", false, "120.00"],
+          ["x", "8.74691355", "10.00", "12.00", true, "104.96"], // 8,74691355 × 12 = 104,9629626
+          ["t", "2", "10.00", "10.00", false, "20.00"], // ties with u: by code
+          ["u", "4", "5.00", "5.00", false, "20.00"],
+          ["v", "0", "1.00", "2.00", true, "0.00"], // adjusted, no line uses it: shown
         ],
       );
       assert.equal(list.unexploded, 1);
@@ -1086,6 +1091,99 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.deepEqual(initiallyCollapsed(lines(500)), []);
       assert.deepEqual(initiallyCollapsed(lines(501)), ["s1", "s2"], "only level 1: the sub-stage opens with its stage");
       assert.deepEqual(initiallyCollapsed([]), []);
+    },
+  },
+  {
+    name: "budget approval: the blockers (no service, 'sem custo', 'não encontrado', free item at 0, the empty stage)",
+    fn: () => {
+      let id = 0;
+      const node = (
+        parentId: string | null,
+        position: number,
+        kind: BlockerNode["kind"],
+        name: string,
+        v: Partial<BlockerNode> = {},
+      ): BlockerNode => ({
+        id: `n${++id}`,
+        parentId,
+        position,
+        kind,
+        name,
+        unitCost: kind === "GROUP" ? null : "10.00",
+        noCost: false,
+        notFound: false,
+        ...v,
+      });
+      const none = { noService: false, noCost: 0, notFound: 0, freeZero: 0, empty: null };
+      // A stage > sub-stage > service: nothing blocks (the service three levels down counts for both groups).
+      const e1 = node(null, 1, "GROUP", "Etapa 1");
+      const s1 = node(e1.id, 1, "GROUP", "Subetapa 1.1");
+      const ok = [e1, s1, node(s1.id, 1, "COMPOSITION", "Serviço")];
+      assert.deepEqual(approvalBlockers(ok), none);
+      assert.equal(isBlocked(approvalBlockers(ok)), false);
+      // An empty sub-stage inside a stage that has a service blocks.
+      const emptySub = node(e1.id, 2, "GROUP", "Subetapa vazia");
+      assert.deepEqual(approvalBlockers([...ok, emptySub]), { ...none, empty: { count: 1, first: "Subetapa vazia" } });
+      // A stage with only empty sub-stages: it and its sub-stages, the stage first (the tree's order).
+      const e2 = node(null, 2, "GROUP", "Etapa 2");
+      const subs = [node(e2.id, 1, "GROUP", "Sub 2.1"), node(e2.id, 2, "GROUP", "Sub 2.2")];
+      assert.deepEqual(approvalBlockers([...ok, e2, ...subs]), { ...none, empty: { count: 3, first: "Etapa 2" } });
+      // The first by the tree's order, never by the array's: given in reverse, position 3 still comes first.
+      const late = node(null, 4, "GROUP", "Etapa 4");
+      const early = node(null, 3, "GROUP", "Etapa 3");
+      assert.deepEqual(approvalBlockers([...ok, late, early]).empty, { count: 2, first: "Etapa 3" });
+      // No service at all: nothing, or only groups.
+      assert.deepEqual(approvalBlockers([]), { ...none, noService: true });
+      assert.deepEqual(approvalBlockers([node(null, 1, "GROUP", "Só etapa")]), {
+        ...none,
+        noService: true,
+        empty: { count: 1, first: "Só etapa" },
+      });
+      // "Sem custo": the flag, or a SINAPI line without a unit cost.
+      assert.equal(approvalBlockers([...ok, node(s1.id, 2, "COMPOSITION", "C", { noCost: true, unitCost: null })]).noCost, 1);
+      assert.equal(approvalBlockers([...ok, node(s1.id, 2, "INPUT", "I", { unitCost: null })]).noCost, 1);
+      // "Não encontrado" (7c-3b-2): its own count, never "sem custo" too.
+      const lost = approvalBlockers([...ok, node(s1.id, 2, "COMPOSITION", "N", { notFound: true, unitCost: null })]);
+      assert.deepEqual([lost.notFound, lost.noCost], [1, 0]);
+      // The free item: at 0 it blocks; at 0,01 it does not.
+      assert.equal(approvalBlockers([...ok, node(s1.id, 2, "FREE", "Taxa", { unitCost: "0.00" })]).freeZero, 1);
+      assert.equal(approvalBlockers([...ok, node(s1.id, 2, "FREE", "Taxa", { unitCost: "0.01" })]).freeZero, 0);
+      // Each blocker alone blocks.
+      for (const b of [
+        { ...none, noService: true },
+        { ...none, noCost: 1 },
+        { ...none, notFound: 1 },
+        { ...none, freeZero: 1 },
+        { ...none, empty: { count: 1, first: "X" } },
+      ]) {
+        assert.equal(isBlocked(b), true, JSON.stringify(b));
+      }
+    },
+  },
+  {
+    name: "budget page: ?versao=N (absent, 1 to 9999, anything else invalid)",
+    fn: () => {
+      assert.equal(versionParam(undefined), null);
+      assert.equal(versionParam("1"), 1);
+      assert.equal(versionParam("12"), 12);
+      assert.equal(versionParam("9999"), 9999);
+      assert.equal(versionParam(["3", "4"]), 3);
+      for (const bad of ["", "0", "01", "10000", "-1", "1.5", "1e2", " 2", "abc"]) {
+        assert.equal(versionParam(bad), "invalid", bad);
+      }
+      assert.equal(versionParam([]), "invalid");
+    },
+  },
+  {
+    name: "budget input quantity on screen: 4 places from 1 up and 0; 4 significant digits under 1 (N3)",
+    fn: () => {
+      assert.equal(formatInputQuantity("0", "pt-BR"), "0");
+      assert.equal(formatInputQuantity("0.0000050067", "pt-BR"), "0,000005007");
+      assert.equal(formatInputQuantity("0.0000050067", "en"), "0.000005007");
+      assert.equal(formatInputQuantity("2.063", "pt-BR"), "2,063");
+      assert.equal(formatInputQuantity("0.105", "pt-BR"), "0,105");
+      assert.equal(formatInputQuantity("8.74691355", "pt-BR"), "8,7469");
+      assert.equal(formatInputQuantity("1922", "pt-BR"), "1.922");
     },
   },
 ];

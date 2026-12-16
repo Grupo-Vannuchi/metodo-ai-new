@@ -166,7 +166,7 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
   `$queryRawUnsafe`, `$executeRawUnsafe` ou `Prisma.raw` com dado. Fora desta lista, SQL cru só aparece nas travas de
   transação (`pg_advisory_xact_lock(...)` e, na fatia do SINAPI, `pg_try_advisory_xact_lock(...)`), que não leem nem
   gravam tabela. Quem criar uma exceção nova põe a linha aqui, com o porquê e o check que a prova. A lista em
-  14/12/2026:
+  15/12/2026:
   - **Comparar só os dígitos de CNPJ e telefone**, o que o Prisma não sabe fazer:
     - [duplicates.ts](../../src/lib/queries/duplicates.ts): a janela "Mesclar duplicados" (Empresas e Contatos) e o
       aviso "Já existe" do cadastro rápido da "Nova oportunidade". Os registros são relidos por `tenantDb`, a segunda
@@ -212,13 +212,20 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
     `WHERE` leva o `organizationId`, o `versionId` e `id = ANY(...)`, os ids vêm dos nós lidos na mesma transação, e o
     número de linhas gravadas tem de ser o enviado (senão, `BudgetWriteMismatch` e rollback). O `check:orcamentos:db`
     prova a contagem com o nó de outra empresa e o de outra versão.
+  - **A cópia das linhas de uma versão** (Orçamentos), `copyVersion` em
+    [budget/versions.ts](../../src/lib/budget/versions.ts): a nova versão copia as até 5.000 linhas da última num
+    `INSERT ... SELECT` só, com o mapa dos ids novos (gerados no JS) por `unnest`, uma vez para o id e outra para o
+    `parentId`. O porquê: 5.000 `create` seriam 5.000 idas ao banco. O `organizationId` vai à mão no `INSERT` e no
+    `WHERE`, com a versão de origem, lida pelo `tenantDb` na mesma transação; o número de linhas gravadas tem de ser o
+    lido (senão, `BudgetWriteMismatch` e rollback). O `check:orcamentos:db` compara todas as colunas de cada linha (a
+    lista vem do `information_schema`) e o pai remapeado, numa árvore de 3 níveis.
   - **A busca do orçamento no SINAPI** (Orçamentos), `searchSinapi` em
     [budget-search.ts](../../src/lib/queries/budget-search.ts): procura no cadastro do mês da tabela da versão, sem
-    acento (`translate`, que o Prisma não tem). A tabela e o mês saem da versão da empresa (lida pelo `tenantDb`),
-    nunca do cliente; o `organizationId` está no `WHERE` do cadastro e no `ON` do preço; os curingas do termo vão
-    escapados; o código exato vem primeiro, depois a descrição que começa com a primeira palavra, depois o tipo e o
-    código (a ordem é total, e vale também na escolha das 30); 30 resultados no máximo. O `check:orcamentos:db` prova
-    a versão de outra empresa (`null`), o mês, os curingas e a ordem.
+    acento (`translate`, que o Prisma não tem). A tabela e o mês saem da versão da empresa (lida pelo `tenantDb`), nunca
+    do cliente; o `organizationId` está no `WHERE` do cadastro e no `ON` do preço; os curingas do termo vão escapados; o
+    código exato vem primeiro, depois a descrição que começa com a primeira palavra, depois o tipo e o código em ordem
+    numérica (pelo tamanho e depois pelo texto; a ordem é total, e vale também na escolha das 30); 30 resultados no
+    máximo. O `check:orcamentos:db` prova a versão de outra empresa (`null`), o mês, os curingas e a ordem.
   - **Fora do isolamento:** a busca de usuário por e-mail ([user-email.ts](../../src/lib/user-email.ts)) lê `users`,
     tabela global, sem `organizationId` (README §3.2).
 - **Leitura do servidor MCP** ([src/lib/queries/mcp/](../../src/lib/queries/mcp/)): contexto de
@@ -418,11 +425,15 @@ Postgres faz o que se espera dele.
 - **O orçamento (Orçamentos 7c):** `budgets`, `budget_versions`, `budget_nodes` e `budget_input_prices`, todas com
   `organizationId` no `TENANT_MODELS`. Dentro do módulo, as FKs seguem a regra de sempre (versão → orçamento, linha e
   preço ajustado → versão, linha → linha mãe, em `Cascade`), e `budget_versions.sinapiTableId` → `sinapi_tables` é
-  `RESTRICT`: é ela que impede apagar a tabela em uso. Os elos com o CRM (`opportunityId`, `companyId`, `contactId`) não
-  têm FK, pela convenção: a gravação confere cada id por `tenantDb(org).<modelo>.findFirst` e recusa o de fora, e a
-  leitura também busca o nome por `tenantDb`, mostrando "removida" quando o elo não resolve (caso 29 do
-  `check:isolation`). O que apontar para `budget_versions` depois (a proposta, a obra) será `Restrict` ou `SetNull`,
-  nunca `Cascade`.
+  `RESTRICT`: é ela que impede apagar a tabela em uso. A FK da linha para a linha mãe é `Cascade` e tem o índice
+  `budget_nodes(parentId)` (7c-3b-1): sem ele, cada linha apagada varria a tabela inteira atrás das filhas. Os elos com
+  o CRM (`opportunityId`, `companyId`, `contactId`) não têm FK, pela convenção: a gravação confere cada id por
+  `tenantDb(org).<modelo>.findFirst` e recusa o de fora, e a leitura também busca o nome por `tenantDb`, mostrando
+  "removida" quando o elo não resolve (caso 29 do `check:isolation`). O que apontar para `budget_versions` depois (a
+  proposta, a obra) será `Restrict` ou `SetNull`, nunca `Cascade`. As versões (7c-3b-1): toda escrita de versões (nova
+  versão, aprovar, apagar o rascunho, apagar o orçamento) lê o orçamento pelo `tenantDb` e só então toma
+  `pg_advisory_xact_lock(hashtext('budget_draft:<budgetId>'))`; dentro da trava, a nova versão confere que não há
+  rascunho (no máximo um por orçamento, sem índice parcial), e a aprovação e a exclusão do orçamento nunca se cruzam.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

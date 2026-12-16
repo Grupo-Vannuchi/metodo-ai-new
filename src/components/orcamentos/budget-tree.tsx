@@ -33,7 +33,8 @@ const iconButton = "rounded p-1 text-muted-foreground hover:bg-muted disabled:op
 
 /**
  * The budget build (spec §3; plan 7c-2, D9): the tree with each group's totals, the add panels, the quantity edited in
- * place, up/down, delete and the summary; the input list with ?insumos=1 (plan 7c-3a). Read only without a draft.
+ * place, up/down, delete and the summary; the input list with ?insumos=1 (plan 7c-3a). Read only unless the version
+ * shown is the draft (plan 7c-3b-1, D8).
  * Every write sends the version it loaded; on a conflict the screen refreshes to the newest tree and says so.
  */
 export function BudgetTree({
@@ -41,11 +42,14 @@ export function BudgetTree({
   tree,
   editable,
   inputs,
+  query,
 }: {
   budgetId: string;
   tree: Tree;
   editable: boolean;
   inputs: BudgetInputs | null;
+  /** The page's ?versao=N, kept in the input list's links (plan 7c-3b-1, D8). */
+  query: string;
 }) {
   const t = useTranslations("orcamentos.build");
   const locale = useLocale();
@@ -112,7 +116,7 @@ export function BudgetTree({
         <h2 className="font-semibold">{t("title")}</h2>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            href={inputs ? `/app/orcamentos/${budgetId}` : `/app/orcamentos/${budgetId}?insumos=1`}
+            href={inputs ? `/app/orcamentos/${budgetId}${query ? `?${query}` : ""}` : `/app/orcamentos/${budgetId}?${query ? `${query}&` : ""}insumos=1`}
             scroll={false}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
@@ -122,9 +126,9 @@ export function BudgetTree({
             <Button type="button" variant="outline" size="sm" onClick={() => open({ kind: "group", parentId: null, parentName: "" })}>
               {t("addStage")}
             </Button>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("readOnly")}</p>
-          )}
+          ) : null}
+          {/* Reading ?versao=N: the page's notice already says read only, and with a draft open this note would be false. */}
+          {!editable && !query ? <p className="text-sm text-muted-foreground">{t("readOnly")}</p> : null}
         </div>
       </div>
 

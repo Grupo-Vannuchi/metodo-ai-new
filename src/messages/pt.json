@@ -5308,6 +5308,43 @@
       },
       "confirmRemoveGroup": "Apagar a etapa \"{name}\" e tudo o que está dentro dela?",
       "confirmRemoveLine": "Apagar \"{name}\"?"
+    },
+    "versions": {
+      "new": "Nova versão",
+      "approve": "Aprovar a versão {number}",
+      "approveConfirm": "Aprovar a versão {number}? Depois de aprovada, ela não muda mais.",
+      "deleteDraft": "Apagar o rascunho",
+      "deleteDraftConfirm": "Apagar o rascunho (versão {number})? As linhas e os ajustes dele somem; as versões aprovadas ficam.",
+      "deleteBudget": "Apagar o orçamento",
+      "deleteBudgetConfirm": "Apagar o orçamento {code}? Ele some da lista, com todas as linhas. Não dá para desfazer.",
+      "view": "Ver",
+      "viewing": "Em exibição",
+      "readOnly": "Você está vendo a versão {number}, só para leitura.",
+      "backToCurrent": "Voltar à versão atual",
+      "approvedOn": "Aprovada em {date} por {name}",
+      "approvedOnNoName": "Aprovada em {date}",
+      "blocked": {
+        "title": "Para aprovar, falta resolver:",
+        "noService": "O orçamento não tem nenhum serviço.",
+        "noCost": "{n, plural, one {# linha sem custo} other {# linhas sem custo}}: informe o preço que falta.",
+        "notFound": "{n, plural, one {# linha não encontrada} other {# linhas não encontradas}} na tabela: troque ou apague.",
+        "freeZero": "{n, plural, one {# item livre} other {# itens livres}} com custo zero.",
+        "empty": "A etapa \"{name}\" está vazia: preencha ou apague.",
+        "emptyMore": "{n, plural, one {# etapa vazia} other {# etapas vazias}} ao todo."
+      },
+      "error": {
+        "unauthorized": "Sua sessão expirou. Entre de novo.",
+        "forbidden": "Só o dono ou um administrador aprova uma versão.",
+        "invalid": "Pedido inválido. Atualize a página.",
+        "not_found": "Orçamento ou versão não encontrado.",
+        "has_draft": "Já existe um rascunho aberto neste orçamento.",
+        "no_draft": "Esta versão não é mais rascunho.",
+        "conflict": "Alguém mudou o rascunho agora há pouco. A tela foi atualizada: confira e tente de novo.",
+        "blocked": "Ainda há o que resolver antes de aprovar.",
+        "approved": "Este orçamento tem versão aprovada e não pode ser apagado.",
+        "only_version": "É a única versão: para apagar, apague o orçamento.",
+        "unknown": "Não deu certo. Tente de novo."
+      }
     }
   },
   "sinapi": {

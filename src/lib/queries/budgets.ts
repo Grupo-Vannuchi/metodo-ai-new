@@ -40,6 +40,9 @@ export type BudgetVersionView = {
   totalCost: string;
   totalPrice: string;
   table: BudgetTableRef;
+  /** Who approved and when (plan 7c-3b-1, D8); null in a draft. */
+  approvedAt: Date | null;
+  approvedById: string | null;
 };
 
 export type BudgetDetail = {
@@ -178,6 +181,8 @@ export async function getBudget(organizationId: string, budgetId: string, crm: b
           totalCost: true,
           totalPrice: true,
           sinapiTable: TABLE,
+          approvedAt: true,
+          approvedById: true,
         },
       },
     },
@@ -193,6 +198,8 @@ export async function getBudget(organizationId: string, budgetId: string, crm: b
     totalCost: v.totalCost.toFixed(2),
     totalPrice: v.totalPrice.toFixed(2),
     table: v.sinapiTable,
+    approvedAt: v.approvedAt,
+    approvedById: v.approvedById,
   }));
   const linked = b.opportunityId !== null || b.companyId !== null || b.contactId !== null;
   const names = crm

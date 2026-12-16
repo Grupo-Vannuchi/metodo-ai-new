@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { resetInputPriceAction, setInputPriceAction, type NodeActionResult } from "@/app/actions/budget-nodes";
-import { BUDGET_FREE_COST_MAX, visibleInputs } from "@/lib/budget/rules";
+import { BUDGET_FREE_COST_MAX, formatInputQuantity, visibleInputs } from "@/lib/budget/rules";
 import type { BudgetInputs } from "@/lib/queries/budget-inputs";
 
 const brl = (s: string) => Number(s).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -38,7 +38,7 @@ export function BudgetInputsPanel({
   const [editing, setEditing] = useState<{ code: string; value: string } | null>(null);
   const [all, setAll] = useState(false);
   const [pending, start] = useTransition();
-  const qty = (s: string) => Number(s).toLocaleString(locale, { maximumFractionDigits: 4 });
+  const qty = (s: string) => formatInputQuantity(s, locale);
   const shown = visibleInputs(inputs.rows, all);
 
   function save(e: React.FormEvent) {

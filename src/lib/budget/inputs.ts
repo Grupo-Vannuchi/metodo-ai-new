@@ -11,7 +11,8 @@ export type InputLine = { kind: "COMPOSITION" | "INPUT"; code: string; quantity:
 /** One input of the list. Quantities and money as text. */
 export type InputRow = {
   code: string;
-  /** Σ line quantity × exploded quantity, plus the input lines; 4 places for the screen. */
+  /** Σ line quantity × exploded quantity, plus the input lines; up to 12 significant digits, without trailing zeros
+   *  (the screen rounds it: formatInputQuantity, plan 7c-3b-1, D9). */
   quantity: string;
   /** The table's price; null without one in the version's state and regime. */
   caixa: string | null;
@@ -63,7 +64,7 @@ export function inputList(book: PriceBook, lines: readonly InputLine[]): { rows:
   return {
     rows: rows.map((r) => ({
       code: r.code,
-      quantity: r.qty.toFixed(4),
+      quantity: r.qty.toSignificantDigits(12).toFixed(),
       caixa: r.caixa === null ? null : r.caixa.toFixed(2),
       price: r.price === null ? null : r.price.toFixed(2),
       adjusted: book.adjusted.has(r.code),
