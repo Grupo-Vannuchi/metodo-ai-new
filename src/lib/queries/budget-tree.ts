@@ -6,6 +6,8 @@ import { summary, toD } from "@/lib/budget/engine";
 export type TreeNode = {
   id: string;
   parentId: string | null;
+  /** The order among siblings, from 1 (the approval's blockers read the tree's order: plan 7c-3b-1, D4). */
+  position: number;
   depth: number;
   kind: BudgetNodeKind;
   code: string | null;
@@ -17,6 +19,8 @@ export type TreeNode = {
   totalCost: string;
   totalPrice: string;
   noCost: boolean;
+  /** Not in the version's table (the month change, 7c-3b-2): blocks the approval. */
+  notFound: boolean;
   /** For a group: the lines without cost under it, out of its total (plan D7). */
   noCostBelow: number;
 };
@@ -45,6 +49,7 @@ export async function getBudgetTree(organizationId: string, versionId: string): 
     select: {
       id: true,
       parentId: true,
+      position: true,
       depth: true,
       kind: true,
       code: true,
@@ -56,6 +61,7 @@ export async function getBudgetTree(organizationId: string, versionId: string): 
       totalCost: true,
       totalPrice: true,
       noCost: true,
+      notFound: true,
     },
   });
   const children = new Map<string | null, typeof rows>();
@@ -71,6 +77,7 @@ export async function getBudgetTree(organizationId: string, versionId: string): 
       const node: TreeNode = {
         id: r.id,
         parentId: r.parentId,
+        position: r.position,
         depth: r.depth,
         kind: r.kind,
         code: r.code,
@@ -82,6 +89,7 @@ export async function getBudgetTree(organizationId: string, versionId: string): 
         totalCost: r.totalCost.toFixed(2),
         totalPrice: r.totalPrice.toFixed(2),
         noCost: r.kind !== "GROUP" && r.unitCost === null,
+        notFound: r.notFound,
         noCostBelow: 0,
       };
       nodes.push(node);

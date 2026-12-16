@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { assertLocalDatabase, assertLocalRedis, assertLocalStorage } from "./lib/local-db";
 import {
@@ -59,6 +59,7 @@ import { compositionCost as costOf, inputCost, toD, lineMoney, money } from "@/l
 import { priceBookFor } from "@/lib/budget/pricing";
 import { resetInputPrice, setInputPrice } from "@/lib/budget/input-prices";
 import { tenantDb } from "@/lib/tenant-db";
+import { approveVersion, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
 import {
   BudgetWriteMismatch,
   addFreeItem,
@@ -243,6 +244,50 @@ async function recipeInA(code: string, lines: ["INPUT" | "COMPOSITION", string, 
       importId: t.importId,
     })),
   });
+}
+
+/** Holds the budget's lock (plan 7c-3b-1, D1) in a transaction of this script's own client: runs `inside` under it
+ *  and commits only on `release()`. The code under test must wait for it. */
+async function holdingBudgetLock(budgetId: string, inside: (tx: Prisma.TransactionClient) => Promise<unknown>) {
+  const taken = deferred();
+  const release = deferred();
+  const done = prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`budget_draft:${budgetId}`}))`;
+      await inside(tx);
+      taken.resolve();
+      await release.promise;
+    },
+    { timeout: 20_000 },
+  );
+  // A failure inside surfaces here instead of waiting for a lock that is never taken.
+  await Promise.race([taken.promise, done]);
+  return { release: release.resolve, done };
+}
+/** Whether a promise is still pending after `ms`. */
+async function stillPending(p: Promise<unknown>, ms = 400): Promise<boolean> {
+  let settled = false;
+  p.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await sleep(ms);
+  return !settled;
+}
+/** A draft on table A with a stage, a sub-stage and one priced composition (2001): nothing blocks its approval. */
+async function approvableDraft(org = ctx.orgA) {
+  const d = await draftOn(tables.a, org);
+  let v = 0;
+  const ok = (r: { ok: true; version: number } | { ok: false; error: string }) => {
+    assert.ok(r.ok, JSON.stringify(r));
+    v = r.version;
+  };
+  ok(await addGroup(org, d.versionId, v, g(null, "Etapa")));
+  const e = (await nodesOf(d.versionId, org)).get("Etapa")!.id;
+  ok(await addGroup(org, d.versionId, v, g(e, "Subetapa")));
+  const s = (await nodesOf(d.versionId, org)).get("Subetapa")!.id;
+  ok(await addService(org, d.versionId, v, svc(s, "COMPOSITION", "2001", 1)));
+  return { ...d, version: v, stage: e, sub: s };
 }
 
 const cases: { name: string; fn: () => Promise<void> }[] = [];
@@ -1340,6 +1385,265 @@ check("inputs: the list sums the exploded recipes and the direct inputs; without
   assert.ok(values.every((x, i) => i === 0 || values[i - 1].gte(x)), "by value, the largest first");
   assert.equal(list.unexploded, 0);
   assert.equal(await getBudgetInputs(ctx.orgB, versionId), null, "another company's version");
+});
+
+check("versions: a new version copies the version's fields, every column of every node (the parent by the map) and the adjusted prices (A1)", async () => {
+  const { budgetId, versionId, version, sub } = await approvableDraft();
+  let v = version;
+  const ok = (r: { ok: true; version: number } | { ok: false; error: string }) => {
+    assert.ok(r.ok, JSON.stringify(r));
+    v = r.version;
+  };
+  ok(await addService(ctx.orgA, versionId, v, svc(sub, "COMPOSITION", "2003", 2)));
+  ok(await addService(ctx.orgA, versionId, v, svc(sub, "INPUT", "1003", 3)));
+  ok(await addFreeItem(ctx.orgA, versionId, v, free(sub, "Projeto", 100, 1)));
+  ok(await setInputPrice(ctx.orgA, "check-owner", versionId, v, adj("1001", 7.5)));
+  // A true in each flag, so a column the copy forgets (and leaves at its default) shows: marked by hand, because the
+  // copy reads what is stored, never the table.
+  await prisma.budgetNode.updateMany({ where: { versionId, organizationId: ctx.orgA, code: "1003" }, data: { notFound: true } });
+  await prisma.budgetNode.updateMany({ where: { versionId, organizationId: ctx.orgA, code: "2003" }, data: { noCost: true } });
+  await prisma.budgetVersion.updateMany({
+    where: { id: versionId, organizationId: ctx.orgA },
+    data: { status: "APPROVED", approvedById: "check-owner", approvedAt: new Date() },
+  });
+  const made = await newVersion(ctx.orgA, "check-other", budgetId);
+  assert.ok(made.ok, JSON.stringify(made));
+  assert.equal(made.number, 2);
+  const one = (id: string) => prisma.budgetVersion.findFirstOrThrow({ where: { id, organizationId: ctx.orgA } });
+  const [src, dst] = [await one(versionId), await one(made.versionId)];
+  for (const f of ["sinapiTableId", "bdi", "tax", "totalCost", "totalPrice", "budgetId", "organizationId"] as const) {
+    assert.equal(String(dst[f]), String(src[f]), `version.${f}`);
+  }
+  assert.deepEqual([dst.status, dst.version, dst.approvedById, dst.approvedAt, dst.createdById], ["DRAFT", 0, null, null, "check-other"]);
+  const columns = (
+    await prisma.$queryRaw<{ column_name: string }[]>`
+      SELECT column_name::text AS column_name FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'budget_nodes'`
+  ).map((c) => c.column_name);
+  const compared = columns.filter((c) => !["id", "versionId", "parentId", "createdAt", "updatedAt"].includes(c));
+  assert.ok(compared.includes("notFound") && compared.includes("unitPrice") && compared.includes("organizationId"), "read from the database");
+  type Row = Record<string, unknown> & { id: string; parentId: string | null; position: number };
+  const rows = async (id: string) =>
+    (await prisma.budgetNode.findMany({ where: { versionId: id, organizationId: ctx.orgA } })) as unknown as Row[];
+  // The same tree: a node's key is its parent's key and its position.
+  const keyed = (list: Row[]) => {
+    const byId = new Map(list.map((r) => [r.id, r]));
+    const key = (r: Row): string => (r.parentId ? `${key(byId.get(r.parentId)!)}/` : "") + r.position;
+    return new Map(list.map((r) => [key(r), r]));
+  };
+  const [a, b] = [keyed(await rows(versionId)), keyed(await rows(made.versionId))];
+  assert.equal(b.size, a.size);
+  assert.equal(a.size, 6, "3 levels: the stage, the sub-stage and four lines");
+  const shown = (x: unknown) => (x === null || typeof x !== "object" ? x : String(x));
+  for (const [k, r] of a) {
+    const c = b.get(k);
+    assert.ok(c, `node ${k} copied`);
+    for (const col of compared) assert.equal(shown(c[col]), shown(r[col]), `${k}.${col}`);
+    assert.notEqual(c.id, r.id, `${k}: a new id`);
+    if (r.parentId === null) assert.equal(c.parentId, null, `${k}: a root stays a root`);
+    else assert.equal(c.parentId, b.get(k.slice(0, k.lastIndexOf("/")))!.id, `${k}: the parent remapped`);
+  }
+  const prices = async (id: string) =>
+    (await prisma.budgetInputPrice.findMany({ where: { versionId: id, organizationId: ctx.orgA }, orderBy: { code: "asc" } })).map(
+      (p) => [p.code, p.price.toFixed(2)],
+    );
+  assert.deepEqual(await prices(made.versionId), [["1001", "7.50"]], "the adjustment goes along (the 7c-3a's N1)");
+  assert.deepEqual(await prices(versionId), [["1001", "7.50"]], "and stays in the source");
+  assert.equal((await rows(versionId)).length, 6, "the source is untouched");
+});
+
+check("versions: a new version only without a draft (has_draft); another company's budget is not_found", async () => {
+  const { budgetId } = await draftOn(tables.a);
+  assert.deepEqual(await newVersion(ctx.orgA, "check-owner", budgetId), { ok: false, error: "has_draft" });
+  assert.deepEqual(await newVersion(ctx.orgB, "check-owner", budgetId), { ok: false, error: "not_found" });
+  assert.equal(await prisma.budgetVersion.count({ where: { budgetId, organizationId: ctx.orgA } }), 1);
+});
+
+check("versions: a new version waits for the budget's lock and then sees the other draft: never two drafts (D1)", async () => {
+  const { budgetId, versionId } = await draftOn(tables.a);
+  await prisma.budgetVersion.updateMany({ where: { id: versionId, organizationId: ctx.orgA }, data: { status: "APPROVED" } });
+  // Number 9, not 2: without the lock, the new version must not block on the (budgetId, number) index either.
+  const held = await holdingBudgetLock(budgetId, (tx) =>
+    tx.budgetVersion.create({
+      data: { organizationId: ctx.orgA, budgetId, number: 9, sinapiTableId: tables.a, bdi: "25", tax: "8.65" },
+    }),
+  );
+  const second = newVersion(ctx.orgA, "check-owner", budgetId);
+  assert.equal(await stillPending(second), true, "the new version waits for the lock");
+  held.release();
+  await held.done;
+  assert.deepEqual(await second, { ok: false, error: "has_draft" });
+  assert.equal(await prisma.budgetVersion.count({ where: { budgetId, organizationId: ctx.orgA, status: "DRAFT" } }), 1);
+});
+
+check("approve: each blocker alone refuses and changes nothing; conflict; then APPROVED with who and when, and no write after (no_draft)", async () => {
+  const d = await approvableDraft();
+  let v = d.version;
+  const ok = (r: { ok: true; version: number } | { ok: false; error: string }) => {
+    assert.ok(r.ok, JSON.stringify(r));
+    v = r.version;
+  };
+  const none = { noService: false, noCost: 0, notFound: 0, freeZero: 0, empty: null };
+  const refused = async (blockers: object) => {
+    assert.deepEqual(await approveVersion(ctx.orgA, "check-owner", d.budgetId, d.versionId, v), { ok: false, error: "blocked", blockers });
+    const row = await prisma.budgetVersion.findFirstOrThrow({ where: { id: d.versionId, organizationId: ctx.orgA } });
+    assert.deepEqual([row.status, row.version, row.approvedAt], ["DRAFT", v, null], "nothing changed");
+  };
+  const idOf = async (name: string) => (await nodesOf(d.versionId)).get(name)!.id;
+  // The empty stage.
+  ok(await addGroup(ctx.orgA, d.versionId, v, g(null, "Vazia")));
+  await refused({ ...none, empty: { count: 1, first: "Vazia" } });
+  ok(await deleteNode(ctx.orgA, d.versionId, v, await idOf("Vazia")));
+  // "Sem custo": 2004 is published at 0 in the fixture.
+  ok(await addService(ctx.orgA, d.versionId, v, svc(d.sub, "COMPOSITION", "2004", 1)));
+  await refused({ ...none, noCost: 1 });
+  ok(await deleteNode(ctx.orgA, d.versionId, v, await idOf("COMPOSICAO SINTETICA 2004 SEM CUSTO")));
+  // The free item at 0.
+  ok(await addFreeItem(ctx.orgA, d.versionId, v, free(d.sub, "Taxa", 0, 1)));
+  await refused({ ...none, freeZero: 1 });
+  ok(await deleteNode(ctx.orgA, d.versionId, v, await idOf("Taxa")));
+  // "Não encontrado" (the 3b-2 marks it; here by hand, and back).
+  const line = { versionId: d.versionId, organizationId: ctx.orgA, code: "2001" };
+  const before = await prisma.budgetNode.findFirstOrThrow({ where: line });
+  await prisma.budgetNode.updateMany({ where: line, data: { notFound: true, unitCost: null } });
+  await refused({ ...none, notFound: 1 });
+  await prisma.budgetNode.updateMany({ where: line, data: { notFound: false, unitCost: before.unitCost } });
+  // A stale version, and another company.
+  assert.deepEqual(await approveVersion(ctx.orgA, "check-owner", d.budgetId, d.versionId, v - 1), { ok: false, error: "conflict" });
+  assert.deepEqual(await approveVersion(ctx.orgB, "check-owner", d.budgetId, d.versionId, v), { ok: false, error: "not_found" });
+  // Approved: who, when, version + 1.
+  assert.deepEqual(await approveVersion(ctx.orgA, "check-owner", d.budgetId, d.versionId, v), { ok: true });
+  const row = await prisma.budgetVersion.findFirstOrThrow({ where: { id: d.versionId, organizationId: ctx.orgA } });
+  assert.deepEqual([row.status, row.version, row.approvedById], ["APPROVED", v + 1, "check-owner"]);
+  assert.ok(row.approvedAt);
+  // Immutable.
+  assert.deepEqual(await addGroup(ctx.orgA, d.versionId, v + 1, g(null, "Depois")), { ok: false, error: "no_draft" });
+  assert.deepEqual(await approveVersion(ctx.orgA, "check-owner", d.budgetId, d.versionId, v + 1), { ok: false, error: "no_draft" });
+  // No service at all: only a stage.
+  const e = await draftOn(tables.a);
+  assert.ok((await addGroup(ctx.orgA, e.versionId, 0, g(null, "Só etapa"))).ok);
+  assert.deepEqual(await approveVersion(ctx.orgA, "check-owner", e.budgetId, e.versionId, 1), {
+    ok: false,
+    error: "blocked",
+    blockers: { ...none, noService: true, empty: { count: 1, first: "Só etapa" } },
+  });
+});
+
+check("approve and delete never cross (D1): each waits for the other's lock; the approved budget always stays", async () => {
+  // A deletion holds the lock: the approval waits, then finds nothing.
+  const a = await approvableDraft();
+  const held = await holdingBudgetLock(a.budgetId, (tx) => tx.budget.deleteMany({ where: { id: a.budgetId, organizationId: ctx.orgA } }));
+  const approving = approveVersion(ctx.orgA, "check-owner", a.budgetId, a.versionId, a.version);
+  assert.equal(await stillPending(approving), true, "the approval waits for the lock");
+  held.release();
+  await held.done;
+  assert.deepEqual(await approving, { ok: false, error: "not_found" });
+  // An approval holds the lock: the deletion waits, then sees it approved and deletes nothing.
+  const b = await approvableDraft();
+  const held2 = await holdingBudgetLock(b.budgetId, (tx) =>
+    tx.budgetVersion.updateMany({ where: { id: b.versionId, organizationId: ctx.orgA }, data: { status: "APPROVED" } }),
+  );
+  const deleting = deleteBudget(ctx.orgA, b.budgetId);
+  assert.equal(await stillPending(deleting), true, "the deletion waits for the lock");
+  held2.release();
+  await held2.done;
+  assert.deepEqual(await deleting, { ok: false, error: "approved" });
+  assert.ok(await prisma.budget.findFirst({ where: { id: b.budgetId, organizationId: ctx.orgA } }), "the approved budget stays");
+  assert.equal(await prisma.budgetNode.count({ where: { versionId: b.versionId, organizationId: ctx.orgA } }), 3);
+});
+
+check("versions: another company never waits for (nor holds) this budget's lock: each write answers not_found at once (A2)", async () => {
+  // The auditor's ajuste 1: with the budget's lock held, the four writes from company B with A's budgetId answer
+  // not_found without waiting. Without the findFirst before the lock, they would wait for A's lock (and, with it free,
+  // hold it), and this case falls.
+  const d = await approvableDraft();
+  const held = await holdingBudgetLock(d.budgetId, async () => undefined);
+  try {
+    const calls = [
+      newVersion(ctx.orgB, "check-owner", d.budgetId),
+      approveVersion(ctx.orgB, "check-owner", d.budgetId, d.versionId, d.version),
+      deleteDraft(ctx.orgB, d.budgetId, d.versionId, d.version),
+      deleteBudget(ctx.orgB, d.budgetId),
+    ];
+    for (const [i, call] of calls.entries()) assert.equal(await stillPending(call), false, `write ${i} did not wait`);
+    for (const call of calls) assert.deepEqual(await call, { ok: false, error: "not_found" });
+  } finally {
+    held.release();
+    await held.done;
+  }
+  const row = await prisma.budgetVersion.findFirstOrThrow({ where: { id: d.versionId, organizationId: ctx.orgA } });
+  assert.deepEqual([row.status, row.version], ["DRAFT", d.version], "company A's draft untouched");
+});
+
+check("delete the draft: only with an approved version (only_version), on its version (conflict), never the approved one (no_draft)", async () => {
+  const d = await approvableDraft();
+  assert.deepEqual(await deleteDraft(ctx.orgA, d.budgetId, d.versionId, d.version), { ok: false, error: "only_version" });
+  assert.ok((await setInputPrice(ctx.orgA, "check-owner", d.versionId, d.version, adj("1001", 5))).ok);
+  assert.deepEqual(await approveVersion(ctx.orgA, "check-owner", d.budgetId, d.versionId, d.version + 1), { ok: true });
+  const made = await newVersion(ctx.orgA, "check-owner", d.budgetId);
+  assert.ok(made.ok);
+  assert.deepEqual(await deleteDraft(ctx.orgA, d.budgetId, d.versionId, d.version + 2), { ok: false, error: "no_draft" });
+  assert.deepEqual(await deleteDraft(ctx.orgA, d.budgetId, made.versionId, 1), { ok: false, error: "conflict" });
+  assert.deepEqual(await deleteDraft(ctx.orgB, d.budgetId, made.versionId, 0), { ok: false, error: "not_found" });
+  assert.deepEqual(await deleteDraft(ctx.orgA, d.budgetId, made.versionId, 0), { ok: true });
+  const where = (versionId: string) => ({ versionId, organizationId: ctx.orgA });
+  assert.equal(await prisma.budgetVersion.count({ where: { id: made.versionId, organizationId: ctx.orgA } }), 0);
+  assert.equal(await prisma.budgetNode.count({ where: where(made.versionId) }), 0, "its lines go");
+  assert.equal(await prisma.budgetInputPrice.count({ where: where(made.versionId) }), 0, "and its adjustments");
+  assert.equal(await prisma.budgetNode.count({ where: where(d.versionId) }), 3, "the approved version stays whole");
+  assert.equal(await prisma.budgetInputPrice.count({ where: where(d.versionId) }), 1);
+  const again = await newVersion(ctx.orgA, "check-owner", d.budgetId);
+  assert.ok(again.ok);
+  assert.equal(again.number, 2, "the deleted draft's number comes back");
+});
+
+check("delete a budget never approved: it leaves with its versions, lines and adjustments; approved is refused; the last number comes back, a middle one does not", async () => {
+  const Y = new Date("2031-03-10T15:00:00Z");
+  const make = async () => {
+    const r = await createBudget(ctx.orgA, OWNER, newBudget(tables.a), Y);
+    assert.ok(r.ok);
+    return r;
+  };
+  const [first, middle, last] = [await make(), await make(), await make()];
+  assert.deepEqual([first.code, middle.code, last.code], ["0001/31", "0002/31", "0003/31"]);
+  const lastVersion = (await prisma.budgetVersion.findFirstOrThrow({ where: { budgetId: last.id, organizationId: ctx.orgA } })).id;
+  assert.ok((await addGroup(ctx.orgA, lastVersion, 0, g(null, "Etapa"))).ok);
+  assert.ok((await setInputPrice(ctx.orgA, "check-owner", lastVersion, 1, adj("1001", 5))).ok);
+  assert.deepEqual(await deleteBudget(ctx.orgB, last.id), { ok: false, error: "not_found" });
+  assert.deepEqual(await deleteBudget(ctx.orgA, last.id), { ok: true });
+  assert.equal(await prisma.budget.count({ where: { id: last.id, organizationId: ctx.orgA } }), 0);
+  assert.equal(await prisma.budgetVersion.count({ where: { id: lastVersion, organizationId: ctx.orgA } }), 0);
+  assert.equal(await prisma.budgetNode.count({ where: { versionId: lastVersion, organizationId: ctx.orgA } }), 0);
+  assert.equal(await prisma.budgetInputPrice.count({ where: { versionId: lastVersion, organizationId: ctx.orgA } }), 0);
+  assert.ok(!(await listBudgets(ctx.orgA, false)).some((b) => b.id === last.id), "out of the list");
+  assert.equal((await make()).code, "0003/31", "the last number of the year comes back");
+  assert.deepEqual(await deleteBudget(ctx.orgA, middle.id), { ok: true });
+  assert.equal((await make()).code, "0004/31", "a middle one stays vacant");
+  const firstVersion = (await prisma.budgetVersion.findFirstOrThrow({ where: { budgetId: first.id, organizationId: ctx.orgA } })).id;
+  await prisma.budgetVersion.updateMany({ where: { id: firstVersion, organizationId: ctx.orgA }, data: { status: "APPROVED" } });
+  assert.deepEqual(await deleteBudget(ctx.orgA, first.id), { ok: false, error: "approved" });
+  assert.equal(await prisma.budget.count({ where: { id: first.id, organizationId: ctx.orgA } }), 1);
+});
+
+check("an approved version reads as a tree (with position and notFound) and refuses every write (no_draft, A4)", async () => {
+  const d = await approvableDraft();
+  assert.deepEqual(await approveVersion(ctx.orgA, "check-owner", d.budgetId, d.versionId, d.version), { ok: true });
+  const tree = await getBudgetTree(ctx.orgA, d.versionId);
+  assert.equal(tree?.status, "APPROVED");
+  assert.deepEqual(
+    tree?.nodes.map((n) => [n.name, n.position, n.notFound]),
+    [
+      ["Etapa", 1, false],
+      ["Subetapa", 1, false],
+      ["COMPOSICAO SINTETICA 2001", 1, false],
+    ],
+  );
+  const v = d.version + 1;
+  const line = tree!.nodes[2].id;
+  assert.deepEqual(await addService(ctx.orgA, d.versionId, v, svc(d.sub, "COMPOSITION", "2002", 1)), { ok: false, error: "no_draft" });
+  assert.deepEqual(await updateNode(ctx.orgA, d.versionId, v, line, nodeEditSchema.parse({ quantity: 2 })), { ok: false, error: "no_draft" });
+  assert.deepEqual(await deleteNode(ctx.orgA, d.versionId, v, line), { ok: false, error: "no_draft" });
+  assert.deepEqual(await setInputPrice(ctx.orgA, "check-owner", d.versionId, v, adj("1001", 5)), { ok: false, error: "no_draft" });
 });
 
 async function main() {

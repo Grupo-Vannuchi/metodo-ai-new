@@ -5,8 +5,9 @@
  * (getBudget + getBudgetTree), add one SINAPI service (a 6-level recipe with one adjusted input: the engine's longest
  * path, plan Q6), change one quantity (the recompute of the 5,000), change the BDI (the 5,000 rows rewritten in one
  * statement), the search over a catalog the size of a real state (15,700 items), and the input list and the adjustment
- * of the input every recipe has (plan 7c-3a); and deleting a budget of 5,000 lines with budget_nodes at ~50 thousand
- * (plan 7c-3b-1). Prints only numbers.
+ * of the input every recipe has (plan 7c-3a); and, with budget_nodes at ~50 thousand, deleting a budget of 5,000 lines,
+ * approving, the new version (the copy), deleting the draft and deleting a budget never approved (plan 7c-3b-1). Prints
+ * only numbers.
  *
  * Writes only to the local Postgres, in a temporary company (`ORC-MEDIR-<stamp>`) that is ALWAYS deleted with all it
  * holds, even when a run fails. A run that is killed leaves it behind: delete by hand the organization whose `slug`
@@ -23,6 +24,7 @@ import { prisma as appPrisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
 import { createBudget, updateBudgetHeader } from "@/lib/budget/budgets";
 import { addService, updateNode } from "@/lib/budget/nodes";
+import { approveVersion, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
 import { getBudget } from "@/lib/queries/budgets";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
 import { searchSinapi } from "@/lib/queries/budget-search";
@@ -362,6 +364,27 @@ async function main() {
     const gone = await measured(() => tenantDb(org.id).budget.deleteMany({ where: { id: extras[EXTRA - 1 - i] } }));
     assert.equal(gone.value.count, 1);
     keep(`apagar um orçamento de ${n(BUDGET_MAX_NODES - ADDS)} linhas (a cascata)`, gone.sample);
+  }
+  // Plan 7c-3b-1, Task 2: approve, copy and delete a draft, on the first three extra budgets (approvable: no line
+  // "sem custo"); delete a budget never approved, on the next three. budget_nodes at ~50 thousand lines.
+  for (let i = 0; i < 3; i++) {
+    const budgetId = extras[i];
+    const draftId = (
+      await prisma.budgetVersion.findFirstOrThrow({ where: { budgetId, organizationId: org.id }, select: { id: true } })
+    ).id;
+    const approve = await measured(() => approveVersion(org.id, ACTOR.userId, budgetId, draftId, 0));
+    assert.deepEqual(approve.value, { ok: true });
+    keep("aprovar (4.997 linhas conferidas)", approve.sample);
+    const copy = await measured(() => newVersion(org.id, ACTOR.userId, budgetId));
+    if (!copy.value.ok) throw new Error(JSON.stringify(copy.value));
+    keep("nova versão (a cópia das 4.997 linhas e dos ajustes)", copy.sample);
+    const copied = copy.value.versionId;
+    const drop = await measured(() => deleteDraft(org.id, budgetId, copied, 0));
+    assert.deepEqual(drop.value, { ok: true });
+    keep("apagar o rascunho (4.997 linhas)", drop.sample);
+    const gone = await measured(() => deleteBudget(org.id, extras[3 + i]));
+    assert.deepEqual(gone.value, { ok: true });
+    keep("apagar um orçamento nunca aprovado (4.997 linhas)", gone.sample);
   }
 
   console.log(`nós na versão: ${n(BUDGET_MAX_NODES)}; árvore que a página manda à tela (JSON): ${n(treeBytes / 1024)} KB`);
