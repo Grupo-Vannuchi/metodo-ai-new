@@ -5308,6 +5308,43 @@
       },
       "confirmRemoveGroup": "Delete the stage \"{name}\" and everything in it?",
       "confirmRemoveLine": "Delete \"{name}\"?"
+    },
+    "versions": {
+      "new": "New version",
+      "approve": "Approve version {number}",
+      "approveConfirm": "Approve version {number}? Once approved, it no longer changes.",
+      "deleteDraft": "Delete the draft",
+      "deleteDraftConfirm": "Delete the draft (version {number})? Its lines and adjustments go; the approved versions stay.",
+      "deleteBudget": "Delete the budget",
+      "deleteBudgetConfirm": "Delete budget {code}? It leaves the list with all its lines. This cannot be undone.",
+      "view": "View",
+      "viewing": "Showing",
+      "readOnly": "You are viewing version {number}, read only.",
+      "backToCurrent": "Back to the current version",
+      "approvedOn": "Approved on {date} by {name}",
+      "approvedOnNoName": "Approved on {date}",
+      "blocked": {
+        "title": "To approve, resolve first:",
+        "noService": "The budget has no service.",
+        "noCost": "{n, plural, one {# line without cost} other {# lines without cost}}: enter the missing price.",
+        "notFound": "{n, plural, one {# line not found} other {# lines not found}} in the table: replace or delete.",
+        "freeZero": "{n, plural, one {# free item} other {# free items}} with zero cost.",
+        "empty": "Stage \"{name}\" is empty: fill it or delete it.",
+        "emptyMore": "{n, plural, one {# empty stage} other {# empty stages}} in all."
+      },
+      "error": {
+        "unauthorized": "Your session expired. Sign in again.",
+        "forbidden": "Only the owner or an admin approves a version.",
+        "invalid": "Invalid request. Refresh the page.",
+        "not_found": "Budget or version not found.",
+        "has_draft": "This budget already has an open draft.",
+        "no_draft": "This version is no longer a draft.",
+        "conflict": "Someone changed the draft just now. The screen was refreshed: check and try again.",
+        "blocked": "There is still something to resolve before approving.",
+        "approved": "This budget has an approved version and cannot be deleted.",
+        "only_version": "It is the only version: to delete it, delete the budget.",
+        "unknown": "It did not work. Try again."
+      }
     }
   },
   "sinapi": {

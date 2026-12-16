@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { requireOrgContext } from "@/lib/tenant";
+import { hasRole, requireOrgContext } from "@/lib/tenant";
 import { guardArea } from "@/lib/page-guards";
 import { canUseScreen } from "@/lib/access";
 import { resolveLocale } from "@/i18n/routing";
@@ -10,6 +10,11 @@ import { BudgetForm } from "@/components/orcamentos/budget-form";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
 import { getBudgetInputs } from "@/lib/queries/budget-inputs";
 import { BudgetTree } from "@/components/orcamentos/budget-tree";
+import { BudgetVersionActions } from "@/components/orcamentos/budget-version-actions";
+import { buttonVariants } from "@/components/ui/button";
+import { Link } from "@/i18n/navigation";
+import { approvalBlockers, versionParam } from "@/lib/budget/rules";
+import { memberNames } from "@/lib/queries/obras";
 
 export const dynamic = "force-dynamic";
 
@@ -18,13 +23,14 @@ const kept = (l: CrmLink | null) => (l && !("removed" in l) ? l.id : "");
 
 /** One budget: the header (editable while a draft is open, plan 7c-1, D6), its versions and the build (plan 7c-2,
  *  D9): the open draft's, or the newest version's, read only, when there is no draft; and, with ?insumos=1, its input
- *  list (plan 7c-3a). */
+ *  list (plan 7c-3a). ?versao=N shows that version, read only unless it is the draft (plan 7c-3b-1, D8); a number that
+ *  is not one of this budget's versions is notFound (the auditor's A4). */
 export default async function BudgetPage({
   params,
   searchParams,
 }: {
   params: Promise<{ locale: string; id: string }>;
-  searchParams: Promise<{ insumos?: string | string[] }>;
+  searchParams: Promise<{ insumos?: string | string[]; versao?: string | string[] }>;
 }) {
   const { locale: raw, id } = await params;
   const locale = resolveLocale(raw);
@@ -48,12 +54,24 @@ export default async function BudgetPage({
     budget.crmHidden ? t("detail.crmHidden") : null,
   ].filter((x): x is string => Boolean(x));
   const options = budget.draft && crm ? await budgetFormOptions(ctx.organizationId, true) : null;
-  const shown = budget.draft ?? budget.versions[0] ?? null;
+  const sp = await searchParams;
+  const asked = versionParam(sp.versao);
+  if (asked === "invalid") notFound();
+  const chosen = asked === null ? null : (budget.versions.find((v) => v.number === asked) ?? null);
+  if (asked !== null && chosen === null) notFound();
+  const shown = chosen ?? budget.draft ?? budget.versions[0] ?? null;
+  const showingDraft = shown !== null && shown.status === "DRAFT";
+  const query = chosen ? `versao=${chosen.number}` : "";
   const tree = shown ? await getBudgetTree(ctx.organizationId, shown.id) : null;
   // The input list costs a recipe explosion of the whole version: only when asked (plan 7c-3a, D6), like the
   // contact's mailbox (?caixa=1).
-  const insumos = (await searchParams).insumos;
-  const inputs = shown && (Array.isArray(insumos) ? insumos[0] : insumos) === "1" ? await getBudgetInputs(ctx.organizationId, shown.id) : null;
+  const insumos = Array.isArray(sp.insumos) ? sp.insumos[0] : sp.insumos;
+  const inputs = shown && insumos === "1" ? await getBudgetInputs(ctx.organizationId, shown.id) : null;
+  const hasApproved = budget.versions.some((v) => v.status === "APPROVED");
+  const blockers = showingDraft && tree ? approvalBlockers(tree.nodes) : null;
+  const approvers = await memberNames(ctx.organizationId, budget.versions.map((v) => v.approvedById));
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: "America/Sao_Paulo" });
+  const base = `/app/orcamentos/${budget.id}`;
 
   return (
     <>
@@ -97,19 +115,54 @@ export default async function BudgetPage({
         <ul className="flex flex-col gap-2">
           {budget.versions.map((v) => (
             <li key={v.id} className="rounded-xl border border-border bg-card p-4 text-sm">
-              <p className="font-medium">{t("versionLabel", { number: v.number, status: t(`status.${v.status}`) })}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium">{t("versionLabel", { number: v.number, status: t(`status.${v.status}`) })}</p>
+                {shown?.id === v.id ? (
+                  <span className="text-xs text-muted-foreground">{t("versions.viewing")}</span>
+                ) : (
+                  <Link href={`${base}?versao=${v.number}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    {t("versions.view")}
+                  </Link>
+                )}
+              </div>
               <p className="text-muted-foreground">
                 {t("detail.table")}: {tableLabel(v.table)} · {t("detail.bdi")}: {pct.format(Number(v.bdi))}% ·{" "}
                 {t("detail.tax")}: {pct.format(Number(v.tax))}% · {t("detail.cost")}:{" "}
                 <span className="tabular-nums">{brl(v.totalCost)}</span> · {t("detail.price")}:{" "}
                 <span className="tabular-nums">{brl(v.totalPrice)}</span>
               </p>
+              {v.approvedAt ? (
+                <p className="text-muted-foreground">
+                  {v.approvedById && approvers.has(v.approvedById)
+                    ? t("versions.approvedOn", { date: day.format(v.approvedAt), name: approvers.get(v.approvedById)! })
+                    : t("versions.approvedOnNoName", { date: day.format(v.approvedAt) })}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>
+        <BudgetVersionActions
+          budgetId={budget.id}
+          code={budget.code}
+          draft={showingDraft && shown ? { id: shown.id, number: shown.number, version: shown.version } : null}
+          canNew={budget.draft === null}
+          canApprove={hasRole(ctx.role, "ADMIN")}
+          canDeleteDraft={hasApproved}
+          canDeleteBudget={!hasApproved}
+          blockers={blockers}
+        />
       </section>
 
-      {tree ? <BudgetTree budgetId={budget.id} tree={tree} editable={budget.draft !== null} inputs={inputs} /> : null}
+      {chosen && !showingDraft ? (
+        <p className="text-sm text-muted-foreground">
+          {t("versions.readOnly", { number: chosen.number })}{" "}
+          <Link href={base} className="underline">
+            {t("versions.backToCurrent")}
+          </Link>
+        </p>
+      ) : null}
+
+      {tree ? <BudgetTree budgetId={budget.id} tree={tree} editable={showingDraft} inputs={inputs} query={query} /> : null}
     </>
   );
 }

@@ -510,6 +510,12 @@ tem a tela `orcamentos`, só no rascunho ([src/app/actions/budget-nodes.ts](../.
 cada gravação leva o `version` da versão, e quem salvou com o velho recebe `conflict`. A busca do SINAPI lê a tabela e
 o mês da versão da empresa, nunca do cliente. A lista "Insumos do orçamento" (a página com `?insumos=1`) é de quem tem
 a tela; ajustar o preço de um insumo, ou voltar ao da Caixa, só no rascunho, com o `version` como as outras gravações.
+As versões ([src/app/actions/budget-versions.ts](../../src/app/actions/budget-versions.ts)): aprovar o rascunho é de
+OWNER/ADMIN (o botão só aparece para eles, e `approveVersionAction` confere de novo e responde `forbidden`), com os
+bloqueios da spec (sem custo, não encontrado, item livre a 0, nenhum serviço e etapa vazia) e o `version`; a versão
+aprovada não muda mais. A nova versão (a cópia da última, só sem rascunho aberto), apagar o rascunho (só com uma versão
+aprovada) e apagar o orçamento que nunca teve versão aprovada são de quem tem a tela `orcamentos`, com confirmação.
+`?versao=N` mostra uma versão só para leitura; um número que não é deste orçamento dá 404.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca
