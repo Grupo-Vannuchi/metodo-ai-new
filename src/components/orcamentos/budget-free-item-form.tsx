@@ -52,6 +52,7 @@ export function BudgetFreeItemForm({
         <Label htmlFor="budget-free-name">{t("free.name")}</Label>
         <Input
           id="budget-free-name"
+          placeholder={t("free.namePlaceholder")}
           value={v.name}
           maxLength={500}
           required
@@ -63,6 +64,7 @@ export function BudgetFreeItemForm({
         <Label htmlFor="budget-free-unit">{t("free.unit")}</Label>
         <Input
           id="budget-free-unit"
+          placeholder={t("free.unitPlaceholder")}
           className="w-24"
           value={v.unit}
           maxLength={20}
@@ -104,6 +106,7 @@ export function BudgetFreeItemForm({
       <Button type="button" variant="ghost" onClick={onClose}>
         {t("cancel")}
       </Button>
+      <p className="w-full text-xs text-muted-foreground">{t("free.unitCostHint")}</p>
     </form>
   );
 }
