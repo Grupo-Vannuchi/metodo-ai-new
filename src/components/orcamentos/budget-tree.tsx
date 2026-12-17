@@ -165,7 +165,7 @@ export function BudgetTree({
         >
           <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">
             {panel.parentName ? `${t("groupName")} (${panel.parentName})` : t("groupName")}
-            <Input value={groupName} onChange={(e) => setGroupName(e.target.value)} maxLength={160} required />
+            <Input value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder={t("groupNamePlaceholder")} maxLength={160} required />
           </label>
           <Button type="submit" disabled={pending}>
             {t("save")}

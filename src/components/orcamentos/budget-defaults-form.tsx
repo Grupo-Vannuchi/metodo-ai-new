@@ -74,6 +74,12 @@ export function BudgetDefaultsForm({ bdi, tax }: { bdi: string; tax: string }) {
           {t("defaults.save")}
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground">
+        {t("form.bdi")}: {t("form.bdiHint")}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {t("form.tax")}: {t("form.taxHint")}
+      </p>
       {error ? (
         <p role="alert" className="text-sm text-red-500">
           {error}

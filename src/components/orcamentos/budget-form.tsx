@@ -101,6 +101,7 @@ export function BudgetForm({
         <Label htmlFor="budget-title">{t("title")}</Label>
         <Input
           id="budget-title"
+          placeholder={t("titlePlaceholder")}
           value={values.title}
           onChange={(e) => set("title")(e.target.value)}
           maxLength={160}
@@ -139,6 +140,7 @@ export function BudgetForm({
         <Label htmlFor="budget-client-name">{t("clientName")}</Label>
         <Input
           id="budget-client-name"
+          placeholder={t("clientNamePlaceholder")}
           value={values.clientName}
           onChange={(e) => set("clientName")(e.target.value)}
           maxLength={160}
@@ -182,6 +184,7 @@ export function BudgetForm({
             onChange={(e) => set("bdi")(e.target.value)}
             required
           />
+          <p className="mt-1 text-xs text-muted-foreground">{t("bdiHint")}</p>
         </div>
         <div>
           <Label htmlFor="budget-tax">{t("tax")}</Label>
@@ -196,6 +199,7 @@ export function BudgetForm({
             onChange={(e) => set("tax")(e.target.value)}
             required
           />
+          <p className="mt-1 text-xs text-muted-foreground">{t("taxHint")}</p>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">{t("limits")}</p>

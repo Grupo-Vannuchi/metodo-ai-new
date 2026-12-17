@@ -105,6 +105,7 @@ export function ObraForm({
             <Label htmlFor="name">{t("form.name")}</Label>
             <Input
               id="name"
+              placeholder={t("form.namePlaceholder")}
               aria-invalid={Boolean(errors.name)}
               {...register("name", { validate: (v) => v.trim().length > 0 || t("form.nameRequired") })}
             />
@@ -134,18 +135,22 @@ export function ObraForm({
           <div>
             <Label htmlFor="technicalLeadId">{t("form.technicalLead")}</Label>
             {memberSelect("technicalLeadId")}
+            <p className="mt-1 text-xs text-muted-foreground">{t("form.technicalLeadHint")}</p>
           </div>
           <div>
             <Label htmlFor="foremanId">{t("form.foreman")}</Label>
             {memberSelect("foremanId")}
+            <p className="mt-1 text-xs text-muted-foreground">{t("form.foremanHint")}</p>
           </div>
           <div>
             <Label htmlFor="artNumber">{t("form.artNumber")}</Label>
             <Input id="artNumber" {...register("artNumber")} />
+            <p className="mt-1 text-xs text-muted-foreground">{t("form.artNumberHint")}</p>
           </div>
           <div>
             <Label htmlFor="contractValue">{t("form.contractValue")}</Label>
             <MoneyInput id="contractValue" defaultValue={contractValue} onValueChange={setContractValue} />
+            <p className="mt-1 text-xs text-muted-foreground">{t("form.contractValueHint")}</p>
           </div>
         </div>
       </fieldset>

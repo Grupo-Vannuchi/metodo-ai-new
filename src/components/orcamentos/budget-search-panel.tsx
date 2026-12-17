@@ -74,7 +74,7 @@ export function BudgetSearchPanel({
         <Input
           aria-label={t("placeholder")}
           className="min-w-64 flex-1"
-          placeholder={t("placeholder")}
+          placeholder={t("hint")}
           value={term}
           maxLength={100}
           onChange={(e) => setTerm(e.target.value)}
@@ -123,7 +123,7 @@ export function BudgetSearchPanel({
       {picked ? (
         <form onSubmit={add} className="flex flex-wrap items-end gap-2">
           <div>
-            <Label htmlFor="budget-service-quantity">{t("quantity")}</Label>
+            <Label htmlFor="budget-service-quantity">{t("quantityIn", { unit: picked.unit })}</Label>
             <Input
               id="budget-service-quantity"
               className="w-36 text-right"

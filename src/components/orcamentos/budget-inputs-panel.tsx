@@ -96,6 +96,7 @@ export function BudgetInputsPanel({
                       <form className="flex items-center justify-end gap-1" onSubmit={save}>
                         <Input
                           aria-label={t("price", { code: r.code })}
+                          placeholder={t("pricePlaceholder")}
                           className="h-8 w-32 px-2 py-1 text-right"
                           type="number"
                           step="0.01"

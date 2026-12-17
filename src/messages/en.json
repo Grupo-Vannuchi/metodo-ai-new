@@ -4742,7 +4742,12 @@
       "notes": "Notes",
       "cancel": "Cancel",
       "save": "Save",
-      "create": "Create site"
+      "create": "Create site",
+      "namePlaceholder": "E.g. Vila Nova Residential – Tower 1",
+      "technicalLeadHint": "The engineer or architect responsible for the site. Choose among the company's members.",
+      "foremanHint": "Who leads the team on site. Choose among the company's members.",
+      "artNumberHint": "Technical Responsibility Note (ART), registered with CREA (or the RRT, with CAU).",
+      "contractValueHint": "The total amount agreed with the client."
     },
     "photos": {
       "title": "Photos",
@@ -5172,7 +5177,7 @@
     },
     "defaults": {
       "title": "Company defaults",
-      "hint": "They come filled in every new budget and can be changed in each one.",
+      "hint": "They come filled in every new budget and can be changed in each one. Changing the default does not change the budgets already created.",
       "save": "Save defaults",
       "error": {
         "forbidden": "Only the owner and the admins change the defaults.",
@@ -5190,7 +5195,7 @@
       "clientName": "Client (name)",
       "clientNameHint": "Use it when the client is not in the CRM.",
       "table": "SINAPI table",
-      "tableHint": "State, month and regime. It does not change after creation.",
+      "tableHint": "The Caixa table the prices come from: state, month and regime (with or without payroll tax relief). It does not change after the budget is created.",
       "bdi": "BDI (%)",
       "tax": "Taxes (%)",
       "limits": "BDI from 0 to 100% and taxes from 0 to 50%, with up to 2 decimals.",
@@ -5207,7 +5212,11 @@
         "conflict": "Someone else saved this budget first. Reload the page to see the new version.",
         "too_large": "A value became too large for the budget (a line's price or the total).",
         "unknown": "Could not save. Try again."
-      }
+      },
+      "titlePlaceholder": "E.g. Facade renovation – Block A",
+      "clientNamePlaceholder": "E.g. Garden Flowers Condominium",
+      "bdiHint": "Percentage on the cost for the indirect expenses (administration, insurance, risks) and the profit, without the taxes, which go in the Taxes field. E.g. 25.",
+      "taxHint": "Percentage of the taxes on the sale price (ISS, PIS, COFINS etc.). E.g. 8.65."
     },
     "detail": {
       "client": "Client",
@@ -5260,9 +5269,10 @@
         "noCost": "no cost",
         "noPrice": "no price",
         "none": "Nothing found.",
-        "quantity": "Quantity",
         "add": "Add",
-        "close": "Close"
+        "close": "Close",
+        "hint": "Code or part of the description. E.g. escavação",
+        "quantityIn": "Quantity (in {unit})"
       },
       "free": {
         "title": "Free item in \"{parent}\"",
@@ -5270,7 +5280,10 @@
         "unit": "Unit",
         "unitCost": "Unit cost",
         "quantity": "Quantity",
-        "add": "Add"
+        "add": "Add",
+        "namePlaceholder": "E.g. Debris dumpster",
+        "unitPlaceholder": "E.g. M2",
+        "unitCostHint": "Unit cost: the cost of 1 unit, without BDI and without taxes."
       },
       "error": {
         "unauthorized": "You do not have access to the budgets.",
@@ -5304,10 +5317,12 @@
           "price": "Budget price",
           "value": "Value"
         },
-        "showAll": "Show all {n, number} inputs"
+        "showAll": "Show all {n, number} inputs",
+        "pricePlaceholder": "Per unit"
       },
       "confirmRemoveGroup": "Delete the stage \"{name}\" and everything in it?",
-      "confirmRemoveLine": "Delete \"{name}\"?"
+      "confirmRemoveLine": "Delete \"{name}\"?",
+      "groupNamePlaceholder": "E.g. Foundation"
     },
     "versions": {
       "new": "New version",

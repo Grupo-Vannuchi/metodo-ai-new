@@ -4742,7 +4742,12 @@
       "notes": "Observações",
       "cancel": "Cancelar",
       "save": "Salvar",
-      "create": "Criar obra"
+      "create": "Criar obra",
+      "namePlaceholder": "Ex.: Residencial Vila Nova – Torre 1",
+      "technicalLeadHint": "O engenheiro ou arquiteto que responde pela obra. Escolha entre os membros da empresa.",
+      "foremanHint": "Quem comanda a equipe no canteiro. Escolha entre os membros da empresa.",
+      "artNumberHint": "Anotação de Responsabilidade Técnica, registrada no CREA (ou o RRT, no CAU).",
+      "contractValueHint": "O valor total fechado com o cliente."
     },
     "photos": {
       "title": "Fotos",
@@ -5172,7 +5177,7 @@
     },
     "defaults": {
       "title": "Padrão da empresa",
-      "hint": "Vêm preenchidos em todo orçamento novo e podem ser mudados em cada um.",
+      "hint": "Vêm preenchidos em todo orçamento novo e podem ser mudados em cada um. Mudar o padrão não altera os orçamentos já criados.",
       "save": "Salvar padrão",
       "error": {
         "forbidden": "Só o dono e os administradores mudam o padrão.",
@@ -5190,7 +5195,7 @@
       "clientName": "Cliente (nome)",
       "clientNameHint": "Use quando o cliente não está no CRM.",
       "table": "Tabela SINAPI",
-      "tableHint": "Estado, mês e regime. Não muda depois de criado.",
+      "tableHint": "A tabela da Caixa de onde vêm os preços: estado, mês e regime (com ou sem desoneração). Não muda depois que o orçamento é criado.",
       "bdi": "BDI (%)",
       "tax": "Impostos (%)",
       "limits": "BDI de 0 a 100% e Impostos de 0 a 50%, com até 2 casas.",
@@ -5207,7 +5212,11 @@
         "conflict": "Outra pessoa salvou este orçamento antes. Recarregue a página para ver a versão nova.",
         "too_large": "Um valor ficou grande demais para o orçamento (o preço de uma linha ou o total).",
         "unknown": "Não deu para salvar. Tente de novo."
-      }
+      },
+      "titlePlaceholder": "Ex.: Reforma da fachada – Bloco A",
+      "clientNamePlaceholder": "Ex.: Condomínio Jardim das Flores",
+      "bdiHint": "Percentual sobre o custo para as despesas indiretas (administração, seguros, riscos) e o lucro, sem os impostos, que vão no campo Impostos. Ex.: 25.",
+      "taxHint": "Percentual dos impostos sobre o preço de venda (ISS, PIS, COFINS etc.). Ex.: 8,65."
     },
     "detail": {
       "client": "Cliente",
@@ -5260,9 +5269,10 @@
         "noCost": "sem custo",
         "noPrice": "sem preço",
         "none": "Nada encontrado.",
-        "quantity": "Quantidade",
         "add": "Adicionar",
-        "close": "Fechar"
+        "close": "Fechar",
+        "hint": "Código ou parte da descrição. Ex.: escavação",
+        "quantityIn": "Quantidade (em {unit})"
       },
       "free": {
         "title": "Item livre em \"{parent}\"",
@@ -5270,7 +5280,10 @@
         "unit": "Unidade",
         "unitCost": "Custo unitário",
         "quantity": "Quantidade",
-        "add": "Adicionar"
+        "add": "Adicionar",
+        "namePlaceholder": "Ex.: Caçamba de entulho",
+        "unitPlaceholder": "Ex.: M2",
+        "unitCostHint": "Custo unitário: o custo de 1 unidade, sem BDI e sem impostos."
       },
       "error": {
         "unauthorized": "Você não tem acesso aos orçamentos.",
@@ -5304,10 +5317,12 @@
           "price": "Preço do orçamento",
           "value": "Valor"
         },
-        "showAll": "Mostrar todos os {n, number} insumos"
+        "showAll": "Mostrar todos os {n, number} insumos",
+        "pricePlaceholder": "Por unidade"
       },
       "confirmRemoveGroup": "Apagar a etapa \"{name}\" e tudo o que está dentro dela?",
-      "confirmRemoveLine": "Apagar \"{name}\"?"
+      "confirmRemoveLine": "Apagar \"{name}\"?",
+      "groupNamePlaceholder": "Ex.: Fundação"
     },
     "versions": {
       "new": "Nova versão",
