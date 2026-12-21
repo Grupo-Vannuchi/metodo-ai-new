@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/field";
 import { useConfirm } from "@/components/ui/confirm";
@@ -32,6 +32,7 @@ export function BudgetProposalButton({
   proposal: { id: string; code: string | null } | null;
 }) {
   const t = useTranslations("orcamentos.proposal");
+  const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
   const [pending, start] = useTransition();
@@ -40,7 +41,9 @@ export function BudgetProposalButton({
   const [dropped, setDropped] = useState<{ id: string; code: string | null; links: CrmLinkKind[] } | null>(null);
 
   async function generate() {
-    const ok = await confirm({ description: t("confirm", { number, level: t(`levels.${level}`) }), confirmLabel: t("generate") });
+    // The level's label in lower case inside the sentence ("por serviços"; the auditor's note on Task 4).
+    const levelText = t(`levels.${level}`).toLocaleLowerCase(locale);
+    const ok = await confirm({ description: t("confirm", { number, level: levelText }), confirmLabel: t("generate") });
     if (!ok) return;
     setError(null);
     setDropped(null);
