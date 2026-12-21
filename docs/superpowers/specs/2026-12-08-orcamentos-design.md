@@ -447,9 +447,13 @@ sozinha no PR 7a.
 - **O destino:**
   - uma obra existente, com as obras da mesma oportunidade do orçamento primeiro;
   - ou **"Criar obra a partir do orçamento"**, que preenche nome, empresa, contato, `opportunityId` e **o valor do
-    contrato = o preço de venda** do orçamento.
+    contrato = o preço de venda** do orçamento. Ela abre o formulário da obra já preenchido, como o "Criar obra" da
+    oportunidade ganha: a pessoa completa endereço, datas e responsáveis, e ao salvar a obra e o cronograma nascem
+    juntos, numa transação (E1 do Eduardo, 21/12, no plano 7e).
   - Numa obra existente, o sistema mostra a diferença entre o valor do contrato e o preço do orçamento, e a pessoa
     decide se troca.
+  - Na versão aprovada, "Previsto em <obra>" lista as obras que ela virou previsto, para quem tem a tela `obras`
+    (E2 do Eduardo, 21/12).
 - **O que vira atividade:**
   - a estrutura vira atividades **sem datas**, e as datas vêm depois, em Planejamento;
   - o nome é "código + descrição", cortado em 160 caracteres com "…";
@@ -467,6 +471,9 @@ sozinha no PR 7a.
   - o serviço do nível 5 é sempre cortado no 4.
 - **O elo:** `Obra.budgetVersionId`, informativo ("Previsto do orçamento X vN"), com `onDelete: Restrict`.
   - A atividade não aponta para a linha do orçamento na 1ª versão.
+  - O índice não é único: uma versão pode ser o previsto de mais de uma obra (plano 7e).
+  - Importar uma planilha depois solta o elo, porque o cronograma deixa de vir do orçamento; criar, editar, mover e
+    apagar atividade à mão o mantém (plano 7e, D5).
 
 ## 6. Dados e isolamento
 
