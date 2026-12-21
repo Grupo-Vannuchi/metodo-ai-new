@@ -63,7 +63,9 @@ export function BudgetVersionActions({
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState<ApprovalBlockers | null>(null);
   const [tableId, setTableId] = useState("");
-  const [notice, setNotice] = useState<{ table: string; notice: TableNotice } | null>(null);
+  // The notice speaks of one draft (its number): a client navigation to ?versao=N keeps this component mounted, so it
+  // shows only while that draft is the version shown (the local proof of 7c-3b-2).
+  const [notice, setNotice] = useState<{ table: string; number: number; notice: TableNotice } | null>(null);
   // After a change the list loses the new current table: fall back to the first one still offered.
   const target = tables.find((x) => x.id === tableId) ?? tables[0] ?? null;
   const base = `/app/orcamentos/${budgetId}`;
@@ -113,7 +115,7 @@ export function BudgetVersionActions({
       const r = await changeTableAction(budgetId, target.id, draft ? draft.version : null);
       // The action's revalidatePath sends this page back updated: no push, no refresh (the 760eb31 pattern).
       if (r.ok) {
-        setNotice({ table: target.label, notice: r.notice });
+        setNotice({ table: target.label, number: r.number, notice: r.notice });
         return;
       }
       setError(t(`error.${r.error}`));
@@ -171,7 +173,7 @@ export function BudgetVersionActions({
           </Button>
         </div>
       ) : null}
-      {notice ? (
+      {notice && draft?.number === notice.number ? (
         <div role="status" className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
           <p className="font-medium">{t("notice.title", { table: notice.table })}</p>
           <ul className="mt-1 list-disc pl-5">
