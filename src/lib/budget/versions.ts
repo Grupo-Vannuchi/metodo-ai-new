@@ -2,8 +2,18 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { tenantDb, type TenantDb } from "@/lib/tenant-db";
-import { approvalBlockers, isBlocked, type ApprovalBlockers } from "@/lib/budget/rules";
-import { BudgetWriteMismatch, NODE_TX } from "@/lib/budget/nodes";
+import {
+  approvalBlockers,
+  catalogChanges,
+  isBlocked,
+  splitAdjustments,
+  tableNotice,
+  type ApprovalBlockers,
+  type TableNotice,
+} from "@/lib/budget/rules";
+import { BudgetWriteMismatch, NODE_TX, recompute, writeNodeCatalog } from "@/lib/budget/nodes";
+import { MAX_UNIT, TooLarge, compositionCost, fits, inputCost, money, toD, type Dec } from "@/lib/budget/engine";
+import { priceBookForCodes } from "@/lib/budget/pricing";
 
 /**
  * A budget's versions (Orçamentos 7c-3b-1; spec §3, "Versões"): a new version copied from the last one, the approval,
@@ -210,4 +220,128 @@ export async function deleteBudget(
     if (gone.count !== 1) return { ok: false as const, error: "not_found" as const };
     return { ok: true as const };
   }, NODE_TX);
+}
+
+export type ChangeTableResult =
+  | { ok: true; versionId: string; number: number; created: boolean; notice: TableNotice }
+  | { ok: false; error: "not_found" | "no_draft" | "has_draft" | "conflict" | "same_table" | "table_not_found" | "too_large" };
+
+/**
+ * "Atualizar para outro mês" (plan 7c-3b-2; spec §3): the draft's table becomes `tableId` — or, without a draft, a
+ * copy of the last approved version does (D1). Every refusal comes before the copy (D2): a refusal returned after it
+ * would commit the copy. The lines take the new month's name and unit, or are "não encontrado" (D5); the adjustments
+ * of inputs missing in the month go (C6); every SINAPI line is repriced and the version recomputed (D4). Under the
+ * budget's lock, in NODE_TX (D10).
+ */
+export async function changeTable(
+  organizationId: string,
+  userId: string,
+  budgetId: string,
+  tableId: string,
+  expectedVersion: number | null,
+): Promise<ChangeTableResult> {
+  try {
+    return await tenantDb(organizationId).$transaction(async (tx) => {
+      if (!(await lockBudget(tx, budgetId))) return { ok: false as const, error: "not_found" as const };
+      const versions = await tx.budgetVersion.findMany({
+        where: { budgetId },
+        orderBy: { number: "desc" },
+        select: {
+          id: true,
+          budgetId: true,
+          number: true,
+          status: true,
+          version: true,
+          sinapiTableId: true,
+          bdi: true,
+          tax: true,
+          totalCost: true,
+          totalPrice: true,
+        },
+      });
+      const last = versions[0];
+      if (!last) return { ok: false as const, error: "not_found" as const };
+      const draft = versions.find((v) => v.status === "DRAFT") ?? null;
+      if (expectedVersion === null && draft) return { ok: false as const, error: "has_draft" as const };
+      if (expectedVersion !== null && !draft) return { ok: false as const, error: "no_draft" as const };
+      if (draft && draft.version !== expectedVersion) return { ok: false as const, error: "conflict" as const };
+      const source = draft ?? last;
+      const table = await tx.sinapiTable.findFirst({ where: { id: tableId, ready: true }, select: { id: true, month: true } });
+      if (!table) return { ok: false as const, error: "table_not_found" as const };
+      if (table.id === source.sinapiTableId) return { ok: false as const, error: "same_table" as const };
+      // The refusals are done: only now the copy (D2).
+      const target = draft
+        ? { id: draft.id, number: draft.number, version: draft.version }
+        : { id: await copyVersion(tx, organizationId, userId, last, last.number + 1), number: last.number + 1, version: 0 };
+      const moved = await tx.budgetVersion.updateMany({
+        where: { id: target.id, status: "DRAFT", version: target.version },
+        data: { sinapiTableId: table.id, version: { increment: 1 } },
+      });
+      if (moved.count !== 1) return { ok: false as const, error: "conflict" as const };
+
+      const lines = await tx.budgetNode.findMany({
+        where: { versionId: target.id, kind: { in: ["COMPOSITION", "INPUT"] } },
+        select: { id: true, kind: true, code: true, name: true, unit: true, notFound: true },
+      });
+      const sinapi = lines.flatMap((l) =>
+        l.code !== null && (l.kind === "COMPOSITION" || l.kind === "INPUT") ? [{ ...l, kind: l.kind, code: l.code }] : [],
+      );
+      const adjusted = await tx.budgetInputPrice.findMany({ where: { versionId: target.id }, select: { code: true } });
+      const items = await tx.sinapiItem.findMany({
+        where: {
+          month: table.month,
+          OR: [
+            { kind: "COMPOSITION", code: { in: sinapi.filter((l) => l.kind === "COMPOSITION").map((l) => l.code) } },
+            {
+              kind: "INPUT",
+              code: { in: [...sinapi.filter((l) => l.kind === "INPUT").map((l) => l.code), ...adjusted.map((a) => a.code)] },
+            },
+          ],
+        },
+        select: { kind: true, code: true, description: true, unit: true },
+      });
+      const catalog = new Map(items.map((i) => [`${i.kind}:${i.code}`, { description: i.description, unit: i.unit }]));
+      await writeNodeCatalog(tx, organizationId, target.id, catalogChanges(sinapi, catalog));
+      const inputs = new Set(items.filter((i) => i.kind === "INPUT").map((i) => i.code));
+      const { kept, removed } = splitAdjustments(
+        adjusted.map((a) => a.code),
+        inputs,
+      );
+      if (removed.length > 0) await tx.budgetInputPrice.deleteMany({ where: { versionId: target.id, code: { in: removed } } });
+
+      const found = sinapi.filter((l) => catalog.has(`${l.kind}:${l.code}`));
+      const book = await priceBookForCodes(
+        tx,
+        { versionId: target.id, tableId: table.id, month: table.month },
+        {
+          compositions: found.filter((l) => l.kind === "COMPOSITION").map((l) => l.code),
+          inputs: found.filter((l) => l.kind === "INPUT").map((l) => l.code),
+        },
+      );
+      const repriced = new Map<string, Dec | null>();
+      const missing: string[] = [];
+      for (const l of sinapi) {
+        if (!catalog.has(`${l.kind}:${l.code}`)) {
+          repriced.set(l.id, null);
+          missing.push(l.code);
+          continue;
+        }
+        const cost = l.kind === "INPUT" ? inputCost(book, l.code) : compositionCost(book, l.code);
+        const unitCost = cost === null ? null : money(cost);
+        if (unitCost !== null && !fits(unitCost, MAX_UNIT)) throw new TooLarge();
+        repriced.set(l.id, unitCost);
+      }
+      await recompute(tx, organizationId, { id: target.id, bdi: toD(source.bdi), tax: toD(source.tax) }, repriced);
+      return {
+        ok: true as const,
+        versionId: target.id,
+        number: target.number,
+        created: !draft,
+        notice: tableNotice(kept, removed, missing),
+      };
+    }, NODE_TX);
+  } catch (e) {
+    if (e instanceof TooLarge) return { ok: false, error: "too_large" };
+    throw e;
+  }
 }

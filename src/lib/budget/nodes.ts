@@ -7,6 +7,7 @@ import {
   BUDGET_GROUP_MAX_DEPTH,
   BUDGET_MAX_NODES,
   BUDGET_SERVICE_MAX_DEPTH,
+  type CatalogChange,
   type FreeItemData,
   type GroupData,
   type NodeEditData,
@@ -268,6 +269,7 @@ export async function recompute(
       quantity: true,
       unitCost: true,
       noCost: true,
+      notFound: true,
       unitPrice: true,
       totalCost: true,
       totalPrice: true,
@@ -292,7 +294,8 @@ export async function recompute(
     const m = r.byId.get(n.id);
     if (!m) continue;
     const unitCost = costOf(n);
-    const noCost = repriced?.has(n.id) ? unitCost === null : n.noCost;
+    // A line "não encontrado" (the month change, plan 7c-3b-2, D6) has no cost, but it is not "sem custo".
+    const noCost = repriced?.has(n.id) ? unitCost === null && !n.notFound : n.noCost;
     const same =
       sameMoney(n.unitCost, unitCost) &&
       n.noCost === noCost &&
@@ -337,5 +340,28 @@ export async function writeNodeMoney(
            AS v(id, unit_cost, no_cost, unit_price, total_cost, total_price)
      WHERE n."id" = v.id AND n."organizationId" = ${organizationId} AND n."versionId" = ${versionId}
        AND n."id" = ANY(${ids}::text[])`;
+  if (written !== rows.length) throw new BudgetWriteMismatch(rows.length, written);
+}
+
+/**
+ * The name, unit and "não encontrado" of a month change in ONE statement (plan 7c-3b-2, D4; guia 03, the exceptions
+ * list): the company, the version and the SINAPI kinds in the WHERE; the rows written must be the rows sent, else
+ * BudgetWriteMismatch and the transaction rolls back.
+ */
+export async function writeNodeCatalog(
+  tx: Pick<Prisma.TransactionClient, "$executeRaw">,
+  organizationId: string,
+  versionId: string,
+  rows: readonly CatalogChange[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  const written = await tx.$executeRaw`
+    UPDATE "budget_nodes" AS n
+       SET "name" = u.name, "unit" = u.unit, "notFound" = u.not_found, "updatedAt" = now()
+      FROM unnest(${rows.map((r) => r.id)}::text[], ${rows.map((r) => r.name)}::text[],
+                  ${rows.map((r) => r.unit)}::text[], ${rows.map((r) => r.notFound)}::boolean[])
+           AS u(id, name, unit, not_found)
+     WHERE n."organizationId" = ${organizationId} AND n."versionId" = ${versionId} AND n."id" = u.id
+       AND n."kind" IN ('COMPOSITION', 'INPUT')`;
   if (written !== rows.length) throw new BudgetWriteMismatch(rows.length, written);
 }

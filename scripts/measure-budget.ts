@@ -24,7 +24,7 @@ import { prisma as appPrisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
 import { createBudget, updateBudgetHeader } from "@/lib/budget/budgets";
 import { addService, updateNode } from "@/lib/budget/nodes";
-import { approveVersion, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
+import { approveVersion, changeTable, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
 import { getBudget } from "@/lib/queries/budgets";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
 import { searchSinapi } from "@/lib/queries/budget-search";
@@ -122,15 +122,17 @@ async function inChunks<T>(rows: readonly T[], size: number, write: (chunk: T[])
   for (let i = 0; i < rows.length; i += size) await write(rows.slice(i, i + size));
 }
 
-/** A ready SP table of October with a catalog the size of a real state; the chain and generated recipes like real ones. */
-async function catalog(organizationId: string): Promise<string> {
+/** A ready SP table of October with a catalog the size of a real state; the chain and generated recipes like real ones.
+ *  For the month change (plan 7c-3b-2): another month, the prices × `raise` and every 100th generated composition
+ *  left out of the month (its lines become "não encontrado"). */
+async function catalog(organizationId: string, month = MONTH, raise = 1, leaveOut = false): Promise<string> {
   const imp = await prisma.sinapiImport.create({
-    data: { organizationId, month: MONTH, ufs: ["SP"], regimes: ["ONERADO"], status: "READY", createdById: ACTOR.userId },
+    data: { organizationId, month, ufs: ["SP"], regimes: ["ONERADO"], status: "READY", createdById: ACTOR.userId },
   });
   const table = await prisma.sinapiTable.create({
     data: {
       organizationId,
-      month: MONTH,
+      month,
       uf: "SP",
       regime: "ONERADO",
       importId: imp.id,
@@ -140,13 +142,14 @@ async function catalog(organizationId: string): Promise<string> {
       createdById: ACTOR.userId,
     },
   });
-  const base = { organizationId, month: MONTH, unit: "UN", importId: imp.id };
+  const base = { organizationId, month, unit: "UN", importId: imp.id };
+  const chainCodes = new Set(CHAIN);
   const compositions = Array.from({ length: CATALOG_COMPOSITIONS }, (_, i) => ({
     ...base,
     kind: "COMPOSITION" as const,
     code: String(80_000 + i),
     description: i % 500 === 0 ? `ESCAVAÇÃO MANUAL DE VALA ${i}` : `COMPOSICAO MEDIDA ${i}`,
-  }));
+  })).filter((c, i) => !leaveOut || i % 100 !== 99 || chainCodes.has(c.code));
   const inputs = Array.from({ length: CATALOG_INPUTS }, (_, i) => ({
     ...base,
     kind: "INPUT" as const,
@@ -155,8 +158,8 @@ async function catalog(organizationId: string): Promise<string> {
   }));
   await inChunks([...compositions, ...inputs], 2_000, (data) => prisma.sinapiItem.createMany({ data }));
   const prices = [
-    ...compositions.map((c, i) => ({ code: c.code, kind: c.kind, value: ((i % 900) + 100).toFixed(2) })),
-    ...inputs.map((c, i) => ({ code: c.code, kind: c.kind, value: ((i % 300) + 1).toFixed(2) })),
+    ...compositions.map((c) => ({ code: c.code, kind: c.kind, value: ((((Number(c.code) - 80_000) % 900) + 100) * raise).toFixed(2) })),
+    ...inputs.map((c, i) => ({ code: c.code, kind: c.kind, value: (((i % 300) + 1) * raise).toFixed(2) })),
   ].map((p) => ({ organizationId, tableId: table.id, ...p }));
   await inChunks(prices, 2_000, (data) => prisma.sinapiPrice.createMany({ data }));
   const lines = CHAIN.flatMap((code, k) => {
@@ -167,7 +170,7 @@ async function catalog(organizationId: string): Promise<string> {
       coefficient: (1 + j / 10).toFixed(7),
     }));
     const next = last ? [] : [{ kind: "COMPOSITION" as const, itemCode: CHAIN[k + 1], coefficient: "0.5000000" }];
-    return [...own, ...next].map((l, p) => ({ organizationId, month: MONTH, compositionCode: code, position: p + 1, importId: imp.id, ...l }));
+    return [...own, ...next].map((l, p) => ({ organizationId, month, compositionCode: code, position: p + 1, importId: imp.id, ...l }));
   });
   await prisma.sinapiRecipeLine.createMany({ data: lines });
   // Every other composition gets a recipe like a real one (plan 7c-3a, Task 6): 8 inputs, the common one and, for the
@@ -187,7 +190,7 @@ async function catalog(organizationId: string): Promise<string> {
         : [];
     return [...own, common, ...child].map((l, p) => ({
       organizationId,
-      month: MONTH,
+      month,
       compositionCode: c.code,
       position: p + 1,
       importId: imp.id,
@@ -387,6 +390,28 @@ async function main() {
     assert.deepEqual(gone.value, { ok: true });
     keep("apagar um orçamento nunca aprovado (4.997 linhas)", gone.sample);
   }
+  // Plan 7c-3b-2, Task 2: the month change of the 5,000-line draft, October → November → October → November (the
+  // November table with the prices 10% up and every 100th generated composition out of the month: ~1% "não
+  // encontrado"); then the worst case (the auditor's B1): an approved budget without a draft, the copy of its 4,997
+  // lines and the change in the same transaction. The slack against NODE_TX's 20 s (A4).
+  const november = await catalog(org.id, new Date("2026-11-01T00:00:00Z"), 1.1, true);
+  for (const target of [november, tableId, november]) {
+    const draftNow = await prisma.budgetVersion.findFirstOrThrow({
+      where: { budgetId: made.id, organizationId: org.id, status: "DRAFT" },
+      select: { version: true },
+    });
+    const change = await measured(() => changeTable(org.id, ACTOR.userId, made.id, target, draftNow.version));
+    if (!change.value.ok) throw new Error(JSON.stringify(change.value));
+    keep("trocar a tabela (5.000 linhas, ~1% não encontrado)", change.sample);
+  }
+  const copied = await measured(() => changeTable(org.id, ACTOR.userId, extras[0], november, null));
+  if (!copied.value.ok) throw new Error(JSON.stringify(copied.value));
+  keep("trocar a tabela sem rascunho (a cópia das 4.997 linhas + a troca)", copied.sample);
+  const slowest = Math.max(
+    ...table["trocar a tabela (5.000 linhas, ~1% não encontrado)"].map((x) => x.ms),
+    ...table["trocar a tabela sem rascunho (a cópia das 4.997 linhas + a troca)"].map((x) => x.ms),
+  );
+  console.log(`troca de mês: a mais lenta ${n(slowest)} ms; folga contra os 20.000 ms do NODE_TX: ${n(20_000 - slowest)} ms`);
 
   console.log(`nós na versão: ${n(BUDGET_MAX_NODES)}; árvore que a página manda à tela (JSON): ${n(treeBytes / 1024)} KB`);
   console.log(`insumos na lista: ${n(inputRows)}; lista que a página manda à tela (JSON): ${n(listBytes / 1024)} KB`);
