@@ -763,6 +763,18 @@ tabela ou coluna nova direto no Supabase.
 - **Antes do merge, sem falta:** o código novo lê as colunas novas; sem elas, a lista e o detalhe das propostas
   quebram. O código de hoje convive com a migration (as colunas são nulas; o tipo novo lê e grava como antes).
 
+**Antes do merge da branch `feature/orcamentos-7e` (módulo Orçamentos, PR 7e: virar o previsto da obra):**
+- Passo 0, num editor vazio do SQL Editor, o arquivo `0-passo0.sql`. Tem de dar `1 | 1 | 0 | <obras>`; anote as
+  obras. Outra coisa: parar.
+- O arquivo `1-migration.sql`, num editor vazio: é `BEGIN;`, o
+  `prisma/migrations/20261221181700_orcamentos_previsto_obra/migration.sql` inteiro e `COMMIT;`. Acrescenta
+  `obras.budgetVersionId` (nula, índice não único, FK RESTRICT para `budget_versions`). Não apaga nem muda dado.
+- Conferir com o `2-conferencia.sql`: `1 | 1 | 1 | <as mesmas obras> | r | 1 | 0`. Depois, o label
+  `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- **Antes do merge, sem falta:** o código novo lê a coluna nova; sem ela, a página da obra quebra. O código de hoje
+  convive com a migration (a coluna é nula e ele não a conhece).
+
 ### E-mail: caixa de entrada por IMAP
 
 Opcional, dentro da conta SMTP (spec `docs/superpowers/specs/2026-10-23-email-caixa-imap-design.md`). Mostra a aba "Caixa de entrada" no canal SMTP (`/app/email?canal=smtp&aba=caixa`), com leitura, resposta e anexos. **Não há migração, variável de ambiente nem piloto:** as configurações do IMAP (servidor, porta e segurança) ficam dentro das credenciais criptografadas que a conta SMTP já guarda, e uma conta antiga, sem elas, abre normalmente e só não tem caixa. A caixa reaproveita a tela `emailInbox` (opt-in) e o módulo `marketing`, a mesma da caixa Microsoft: dono e admins veem; membro só vê se o modelo de acesso dele marcar `email` e `emailInbox`.

@@ -671,7 +671,8 @@ na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); t
   teto), os bloqueios da aprovação (nenhum serviço, sem custo, não encontrado, item livre a 0 e a etapa vazia, com a
   primeira pela ordem da árvore), o `?versao=N` e a troca de mês (o que muda no catálogo, com o nome e a unidade do mês
   novo ou o "não encontrado"; os ajustes mantidos e os apagados; o aviso, com os códigos sem repetição); a numeração e
-  as linhas da proposta gerada (os três níveis, o "vb", o caminho, o centavo, o `too_large` e as etapas da IA, 7d);
+  as linhas da proposta gerada (os três níveis, o "vb", o caminho, o centavo, o `too_large` e as etapas da IA, 7d); o
+  cronograma que a versão aprovada vira (os níveis, o corte, o nome em 160, o centavo e o `too_large`, 7e);
 - o motor do cálculo (`src/lib/budget/engine.ts`): a receita explodida em três níveis sem arredondar, a composição
   publicada mais os insumos ajustados (60 dígitos guardam o centavo), o "sem custo" pela receita, o custo do insumo,
   a linha ao centavo, o `too_large` e a soma pelos custos guardados; quem um ajuste de insumo toca (a receita que o
@@ -683,7 +684,7 @@ Roda no CI. Cada caso foi conferido com uma mutação que o quebra: sem a reorde
 (a gravação lenta falha com `missing_sheet`), as colunas dos estados por posição fixa, sem os códigos gravados na
 própria fatia, o custo vazio aceito, o cursor sem a receita, a flag 3 aceita, sem a conferência do nome local, sem a
 ordem das abas, o mês da aba sem comparar ao do cursor e a coluna de estado conferida na aba de outro regime; as do
-orçamento estão nos planos do 7c-1, do 7c-2, do 7c-3a, do 7c-3b-1 e do 7d. **Depende de comportamento interno do exceljs 4.4.0
+orçamento estão nos planos do 7c-1, do 7c-2, do 7c-3a, do 7c-3b-1, do 7d e do 7e. **Depende de comportamento interno do exceljs 4.4.0
 e do unzipper 0.10.14** (o comentário de `src/lib/sinapi/zip-order.ts`): numa troca de versão, é este check que avisa.
 Rode sempre que mexer em `src/lib/sinapi/`, em `src/lib/budget/` ou no xlsx sintético. Para testar na tela, `npx
 --no-install tsx --tsconfig scripts/tsconfig.server.json scripts/sinapi-fixture.ts <arquivo.xlsx>` grava o mesmo
