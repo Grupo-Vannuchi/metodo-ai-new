@@ -515,7 +515,10 @@ OWNER/ADMIN (o botão só aparece para eles, e `approveVersionAction` confere de
 bloqueios da spec (sem custo, não encontrado, item livre a 0, nenhum serviço e etapa vazia) e o `version`; a versão
 aprovada não muda mais. A nova versão (a cópia da última, só sem rascunho aberto), apagar o rascunho (só com uma versão
 aprovada) e apagar o orçamento que nunca teve versão aprovada são de quem tem a tela `orcamentos`, com confirmação.
-`?versao=N` mostra uma versão só para leitura; um número que não é deste orçamento dá 404.
+`?versao=N` mostra uma versão só para leitura; um número que não é deste orçamento dá 404. "Atualizar para outro mês"
+(`changeTableAction`) troca a tabela do rascunho, ou, sem rascunho, cria um a partir da última versão aprovada, que não
+muda; é de quem tem a tela `orcamentos`. A linha que não existe na tabela nova fica "não encontrado", fora do total, e
+bloqueia a aprovação.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca

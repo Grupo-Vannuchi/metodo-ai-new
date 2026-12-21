@@ -75,6 +75,14 @@ export default async function BudgetPage({
   const approvers = await memberNames(ctx.organizationId, budget.versions.map((v) => v.approvedById));
   const day = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: "America/Sao_Paulo" });
   const base = `/app/orcamentos/${budget.id}`;
+  // "Atualizar para outro mês" (plan 7c-3b-2, D8): on the draft shown, or on the last approved one when there is no
+  // draft; never on an older ?versao=N. The company's ready tables, but the one of the version shown.
+  const canChangeTable = !oldView && (showingDraft || budget.draft === null);
+  const changeTables = canChangeTable
+    ? (await budgetFormOptions(ctx.organizationId, false)).tables
+        .filter((x) => x.id !== shown?.table.id)
+        .map((x) => ({ id: x.id, label: tableLabel(x) }))
+    : [];
 
   return (
     <>
@@ -153,6 +161,9 @@ export default async function BudgetPage({
           canDeleteDraft={hasApproved}
           canDeleteBudget={!hasApproved}
           blockers={blockers}
+          tables={changeTables}
+          canChangeTable={canChangeTable}
+          nextNumber={(budget.versions[0]?.number ?? 0) + 1}
         />
       </section>
 
@@ -166,7 +177,17 @@ export default async function BudgetPage({
       ) : null}
 
       {/* The key mounts each version's own tree (D9's folding, the panels): one version's state is not the other's. */}
-      {tree ? <BudgetTree key={shown?.id} budgetId={budget.id} tree={tree} editable={showingDraft} inputs={inputs} query={query} /> : null}
+      {tree ? (
+        <BudgetTree
+          key={shown?.id}
+          budgetId={budget.id}
+          tree={tree}
+          editable={showingDraft}
+          inputs={inputs}
+          query={query}
+          monthLabel={shown ? formatSinapiMonth(shown.table.month) : ""}
+        />
+      ) : null}
     </>
   );
 }

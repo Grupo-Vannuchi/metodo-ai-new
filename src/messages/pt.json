@@ -5195,7 +5195,7 @@
       "clientName": "Cliente (nome)",
       "clientNameHint": "Use quando o cliente não está no CRM.",
       "table": "Tabela SINAPI",
-      "tableHint": "A tabela da Caixa de onde vêm os preços: estado, mês e regime (com ou sem desoneração). Não muda depois que o orçamento é criado.",
+      "tableHint": "A tabela da Caixa de onde vêm os preços: estado, mês e regime (com ou sem desoneração). Para trocar depois, use \"Atualizar para outro mês\" nas versões.",
       "bdi": "BDI (%)",
       "tax": "Impostos (%)",
       "limits": "BDI de 0 a 100% e Impostos de 0 a 50%, com até 2 casas.",
@@ -5322,7 +5322,9 @@
       },
       "confirmRemoveGroup": "Apagar a etapa \"{name}\" e tudo o que está dentro dela?",
       "confirmRemoveLine": "Apagar \"{name}\"?",
-      "groupNamePlaceholder": "Ex.: Fundação"
+      "groupNamePlaceholder": "Ex.: Fundação",
+      "notFound": "não encontrado em {month}",
+      "notFoundBelow": "{n, plural, one {# linha não encontrada, fora do total} other {# linhas não encontradas, fora do total}}"
     },
     "versions": {
       "new": "Nova versão",
@@ -5358,7 +5360,22 @@
         "blocked": "Ainda há o que resolver antes de aprovar.",
         "approved": "Este orçamento tem versão aprovada e não pode ser apagado.",
         "only_version": "É a única versão: para apagar, apague o orçamento.",
-        "unknown": "Não deu certo. Tente de novo."
+        "unknown": "Não deu certo. Tente de novo.",
+        "same_table": "O orçamento já está nessa tabela.",
+        "table_not_found": "A tabela escolhida não está pronta ou não existe mais.",
+        "too_large": "Um valor ficou grande demais com a tabela nova. Nada foi trocado."
+      },
+      "change": "Atualizar para outro mês",
+      "changeTable": "Outra tabela (mês, estado ou regime)",
+      "changeConfirm": "Atualizar o rascunho para {table}? Os preços passam a vir dessa tabela; os ajustes de insumos que não existem nela são apagados; as linhas que não existem nela ficam \"não encontrado\" e bloqueiam a aprovação.",
+      "changeConfirmNew": "Atualizar para {table}? Nasce a versão {number} em rascunho, cópia da última aprovada, que não muda. Na versão nova, os preços vêm dessa tabela; os ajustes de insumos que não existem nela são apagados; as linhas que não existem nela ficam \"não encontrado\" e bloqueiam a aprovação.",
+      "notice": {
+        "title": "Tabela trocada para {table}.",
+        "kept": "Ajustes mantidos: {codes}.",
+        "removed": "Ajustes apagados (não existem no mês novo): {codes}.",
+        "notFound": "{n, plural, one {# linha não encontrada} other {# linhas não encontradas}}: {codes}",
+        "more": "e mais {m, plural, one {# código} other {# códigos}}.",
+        "allFound": "Todas as linhas e todos os ajustes existem na tabela nova."
       }
     }
   },

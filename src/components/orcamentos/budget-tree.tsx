@@ -43,6 +43,7 @@ export function BudgetTree({
   editable,
   inputs,
   query,
+  monthLabel,
 }: {
   budgetId: string;
   tree: Tree;
@@ -50,6 +51,8 @@ export function BudgetTree({
   inputs: BudgetInputs | null;
   /** The page's ?versao=N, kept in the input list's links (plan 7c-3b-1, D8). */
   query: string;
+  /** The month of the version's table, for the "não encontrado em <mês>" seal (plan 7c-3b-2, D5). */
+  monthLabel: string;
 }) {
   const t = useTranslations("orcamentos.build");
   const locale = useLocale();
@@ -245,10 +248,22 @@ export function BudgetTree({
                         <span className="ml-2 text-xs font-normal text-amber-600">{t("noCostBelow", { n: n.noCostBelow })}</span>
                       </>
                     ) : null}
+                    {n.kind === "GROUP" && n.notFoundBelow > 0 ? (
+                      <>
+                        {" "}
+                        <span className="ml-2 text-xs font-normal text-amber-600">{t("notFoundBelow", { n: n.notFoundBelow })}</span>
+                      </>
+                    ) : null}
                     {n.noCost ? (
                       <>
                         {" "}
                         <span className="ml-2 text-xs text-amber-600">{t("noCost")}</span>
+                      </>
+                    ) : null}
+                    {n.notFound ? (
+                      <>
+                        {" "}
+                        <span className="ml-2 text-xs text-amber-600">{t("notFound", { month: monthLabel })}</span>
                       </>
                     ) : null}
                   </td>
@@ -402,6 +417,9 @@ export function BudgetTree({
         </div>
         {tree.summary.noCost > 0 ? (
           <p className="text-xs text-amber-600 sm:col-span-4">{t("noCostBelow", { n: tree.summary.noCost })}</p>
+        ) : null}
+        {tree.summary.notFound > 0 ? (
+          <p className="text-xs text-amber-600 sm:col-span-4">{t("notFoundBelow", { n: tree.summary.notFound })}</p>
         ) : null}
       </dl>
     </section>

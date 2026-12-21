@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getOrgContext, hasRole } from "@/lib/tenant";
 import { canUseScreen } from "@/lib/access";
-import { approveVersion, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
-import type { ApprovalBlockers } from "@/lib/budget/rules";
+import { approveVersion, changeTable, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
+import type { ApprovalBlockers, TableNotice } from "@/lib/budget/rules";
 
 export type VersionActionResult =
   | { ok: true }
@@ -89,4 +89,42 @@ export async function deleteBudgetAction(budgetId: unknown): Promise<VersionActi
   if (!g) return { ok: false, error: "unauthorized" };
   if (!isId(budgetId)) return { ok: false, error: "not_found" };
   return run(budgetId, "delete budget", () => deleteBudget(g.organizationId, budgetId));
+}
+
+export type ChangeTableActionResult =
+  | { ok: true; created: boolean; number: number; notice: TableNotice }
+  | {
+      ok: false;
+      error:
+        | "unauthorized"
+        | "invalid"
+        | "not_found"
+        | "has_draft"
+        | "no_draft"
+        | "conflict"
+        | "same_table"
+        | "table_not_found"
+        | "too_large"
+        | "unknown";
+    };
+
+/** "Atualizar para outro mês" (plan 7c-3b-2): whoever has the screen (E1). `expectedVersion` is the draft's version,
+ *  or null when there is no draft (a new one is made from the last approved). */
+export async function changeTableAction(budgetId: unknown, tableId: unknown, expectedVersion: unknown): Promise<ChangeTableActionResult> {
+  const g = await gate();
+  if (!g) return { ok: false, error: "unauthorized" };
+  if (!isId(budgetId) || !isId(tableId)) return { ok: false, error: "not_found" };
+  if (expectedVersion !== null && !isVersion(expectedVersion)) return { ok: false, error: "invalid" };
+  try {
+    const r = await changeTable(g.organizationId, g.userId, budgetId, tableId, expectedVersion);
+    if (r.ok || r.error === "conflict") {
+      revalidatePath("/app/orcamentos");
+      revalidatePath(`/app/orcamentos/${budgetId}`);
+    }
+    if (!r.ok) return r;
+    return { ok: true, created: r.created, number: r.number, notice: r.notice };
+  } catch (error) {
+    console.error("[orcamentos] change table failed", budgetId, error);
+    return { ok: false, error: "unknown" };
+  }
 }
