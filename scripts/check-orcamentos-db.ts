@@ -5,12 +5,14 @@
  * synthetic workbook (scripts/lib/sinapi-fixture.ts); and the budget (Orçamentos 7c-1): creation with the code, the
  * header, the client links and the company defaults (src/lib/budget/budgets.ts, src/lib/queries/budgets.ts); and its
  * nodes (Orçamentos 7c-2): the price book, the writes with the version, the recompute and the tree
- * (src/lib/budget/pricing.ts, nodes.ts, src/lib/queries/budget-tree.ts).
+ * (src/lib/budget/pricing.ts, nodes.ts, src/lib/queries/budget-tree.ts); and the proposal generated from an approved
+ * version (Orçamentos 7d): src/lib/budget/proposal.ts, its lock (src/lib/proposals/save.ts) and the AI's stages
+ * (src/lib/queries/budget-proposal.ts).
  *
- * Creates two companies (`SINAPI-DB-A/B-<stamp>`) and ALWAYS deletes them with all they hold, and their files in
- * `.media-private/sinapi/<company>/`, even when a check fails. A run that is killed leaves them behind: delete by hand
- * the organizations whose `slug` starts with `sinapi-db-` (their budgets, sinapi_* rows, budget_settings and the CRM
- * rows the budget cases create first) and those folders.
+ * Creates two companies (`SINAPI-DB-A/B-<stamp>`; one case a third, `SINAPI-DB-C-<stamp>`) and ALWAYS deletes them with
+ * all they hold, and their files in `.media-private/sinapi/<company>/`, even when a check fails. A run that is killed
+ * leaves them behind: delete by hand the organizations whose `slug` starts with `sinapi-db-` (their proposals first,
+ * then budgets, sinapi_* rows, budget_settings and the CRM rows the budget cases create) and those folders.
  *
  * Run: npm run check:orcamentos:db   (local only: the local Postgres up, a valid .env, files on the local disk)
  */
@@ -74,6 +76,11 @@ import {
 import { getBudgetTree } from "@/lib/queries/budget-tree";
 import { searchSinapi } from "@/lib/queries/budget-search";
 import { getBudgetInputs } from "@/lib/queries/budget-inputs";
+import { generateProposal } from "@/lib/budget/proposal";
+import { proposalAiStages } from "@/lib/queries/budget-proposal";
+import { saveProposal } from "@/lib/proposals/save";
+import { getProposal } from "@/lib/queries/proposals";
+import { updateProposalSchema } from "@/lib/validations/proposal";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:orcamentos:db", connectionString);
@@ -82,7 +89,7 @@ assertLocalStorage("check:orcamentos:db");
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 const stamp = Date.now().toString(36);
-const ctx = { orgA: "", orgB: "" };
+const ctx = { orgA: "", orgB: "", orgC: "" };
 const OCT = new Date("2026-10-01T00:00:00Z");
 const NOV = new Date("2026-11-01T00:00:00Z");
 const SEP = new Date("2026-09-01T00:00:00Z");
@@ -289,6 +296,30 @@ async function approvableDraft(org = ctx.orgA) {
   const s = (await nodesOf(d.versionId, org)).get("Subetapa")!.id;
   ok(await addService(org, d.versionId, v, svc(s, "COMPOSITION", "2001", 1)));
   return { ...d, version: v, stage: e, sub: s };
+}
+
+/** Everything of these companies, in the order the foreign keys ask (none of these tables cascades from
+ *  organizations): the proposals before the budgets (proposals.budgetVersionId is NO ACTION, plan 7d, P1), the budgets
+ *  before the SINAPI tables (RESTRICT). */
+async function wipe(orgs: string[]) {
+  if (orgs.length === 0) return;
+  const where = { organizationId: { in: orgs } };
+  // The proposals first (their items go in cascade): a generated one holds its budget version (NO ACTION).
+  await prisma.proposal.deleteMany({ where });
+  // Budgets next: budget_versions.sinapiTableId → sinapi_tables is RESTRICT (their versions go in cascade).
+  await prisma.budget.deleteMany({ where });
+  await prisma.opportunity.deleteMany({ where });
+  await prisma.stage.deleteMany({ where });
+  await prisma.pipeline.deleteMany({ where });
+  await prisma.contact.deleteMany({ where });
+  await prisma.company.deleteMany({ where });
+  await prisma.sinapiPrice.deleteMany({ where });
+  await prisma.sinapiTable.deleteMany({ where });
+  await prisma.sinapiItem.deleteMany({ where });
+  await prisma.sinapiRecipeLine.deleteMany({ where });
+  await prisma.sinapiImport.deleteMany({ where });
+  await prisma.budgetSettings.deleteMany({ where });
+  await prisma.organization.deleteMany({ where: { id: { in: orgs } } });
 }
 
 const cases: { name: string; fn: () => Promise<void> }[] = [];
@@ -1979,6 +2010,259 @@ check("an adjustment never touches a 'não encontrado' line (plan 7c-3b-2, D6)",
   );
 });
 
+/** An approved budget for the proposal (plan 7d): "Fundação" (the sub-stage "Estrutura" with, on table A, the 2001
+ *  composition × 1,5 and "Projeto estrutural" 1.234,56 × 1; "Mobilização" 333,33 × 3 right in the stage) and
+ *  "Acabamento" ("Pintura" 12,34 × 12,345). With `crm`, a new opportunity, company and contact of `org`. */
+async function proposalBudget(org = ctx.orgA, tableId = tables.a, crm = true) {
+  const links = crm ? await crmOf(org) : null;
+  const made = await createBudget(
+    org,
+    OWNER,
+    newBudget(tableId, links ? { opportunityId: links.opportunity, companyId: links.company, contactId: links.contact } : { clientName: "Cliente digitado" }),
+    AUG,
+  );
+  assert.ok(made.ok, JSON.stringify(made));
+  const versionId = (await prisma.budgetVersion.findFirstOrThrow({ where: { budgetId: made.id, organizationId: org }, select: { id: true } })).id;
+  let v = 0;
+  const ok = (r: { ok: true; version: number } | { ok: false; error: string }) => {
+    assert.ok(r.ok, JSON.stringify(r));
+    v = r.version;
+  };
+  const id = async (name: string) => (await nodesOf(versionId, org)).get(name)!.id;
+  ok(await addGroup(org, versionId, v, g(null, "Fundação")));
+  ok(await addGroup(org, versionId, v, g(await id("Fundação"), "Estrutura")));
+  if (tableId === tables.a) ok(await addService(org, versionId, v, svc(await id("Estrutura"), "COMPOSITION", "2001", 1.5)));
+  ok(await addFreeItem(org, versionId, v, free(await id("Estrutura"), "Projeto estrutural", 1234.56, 1)));
+  ok(await addFreeItem(org, versionId, v, free(await id("Fundação"), "Mobilização", 333.33, 3)));
+  ok(await addGroup(org, versionId, v, g(null, "Acabamento")));
+  ok(await addFreeItem(org, versionId, v, free(await id("Acabamento"), "Pintura", 12.34, 12.345)));
+  assert.deepEqual(await approveVersion(org, OWNER.userId, made.id, versionId, v), { ok: true });
+  return { budgetId: made.id, versionId, links };
+}
+/** A proposal's row and its items in order (raw, with the company). */
+async function proposalRow(id: string, org = ctx.orgA) {
+  const p = await prisma.proposal.findFirstOrThrow({ where: { id, organizationId: org } });
+  const items = await prisma.proposalItem.findMany({ where: { proposalId: id, organizationId: org }, orderBy: { order: "asc" } });
+  return { p, items };
+}
+const proposalCount = (org: string) => prisma.proposal.count({ where: { organizationId: org } });
+
+check("proposal: generated from an approved version, in draft, numbered, with the links, the client and the lines at the cent in the three levels (plan 7d, D1–D3)", async () => {
+  const b = await proposalBudget();
+  const version = await prisma.budgetVersion.findFirstOrThrow({ where: { id: b.versionId, organizationId: ctx.orgA } });
+  const nodes = await nodesOf(b.versionId);
+  const composition = (await prisma.budgetNode.findFirstOrThrow({
+    where: { versionId: b.versionId, organizationId: ctx.orgA, code: "2001" },
+  })).name;
+  const expected: Record<string, string[]> = {
+    SERVICE: [`1.1.1 ${composition}`, "1.1.2 Projeto estrutural", "1.2 Mobilização", "2.1 Pintura"],
+    SUBSTAGE: ["1.1 Estrutura", "1.2 Mobilização", "2.1 Pintura"],
+    STAGE: ["1 Fundação", "2 Acabamento"],
+  };
+  for (const level of ["SERVICE", "SUBSTAGE", "STAGE"] as const) {
+    const r = await generateProposal(ctx.orgA, MOVER, b.versionId, level);
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.deepEqual([r.created, r.dropped, r.budgetId], [true, [], b.budgetId], level);
+    assert.match(r.code ?? "", /^PROP-\d{4}\/\d{2}$/);
+    const { p, items } = await proposalRow(r.proposalId);
+    assert.deepEqual(
+      [p.code, p.status, p.budgetVersionId, p.title, p.discount.toFixed(2), p.opportunityId, p.companyId, p.contactId],
+      [r.code, "DRAFT", b.versionId, "Casa térrea", "0.00", b.links!.opportunity, b.links!.company, b.links!.contact],
+      level,
+    );
+    assert.deepEqual([p.clientCompany, p.clientName], [`Cliente ${stamp}`, `Contato ${stamp}`], `${level}: the client`);
+    assert.deepEqual(items.map((it) => it.name), expected[level], `${level}: the names in order`);
+    assert.deepEqual(items.map((it) => it.order), items.map((_, i) => i), `${level}: the order`);
+    const sum = items.reduce((s, it) => s.plus(toD(it.total)), toD(0));
+    assert.deepEqual(
+      [sum.toFixed(2), p.subtotal.toFixed(2), p.total.toFixed(2)],
+      Array(3).fill(version.totalPrice.toFixed(2)),
+      `${level}: at the cent with the version`,
+    );
+    for (const it of items) {
+      assert.equal(money(toD(it.quantity).times(toD(it.unitPrice))).toFixed(2), it.total.toFixed(2), `${level}: ${it.name}`);
+    }
+    if (level === "SERVICE") {
+      const paint = items.find((it) => it.name === "2.1 Pintura")!;
+      assert.deepEqual([paint.unit, paint.quantity.toFixed(3), paint.description], ["un", "12.345", "2 Acabamento"]);
+      const project = items.find((it) => it.name === "1.1.2 Projeto estrutural")!;
+      assert.equal(project.description, "1 Fundação › 1.1 Estrutura");
+    }
+    if (level === "SUBSTAGE") {
+      const structure = items.find((it) => it.name === "1.1 Estrutura")!;
+      assert.deepEqual(
+        [structure.unit, structure.quantity.toFixed(3), structure.unitPrice.toFixed(2)],
+        ["vb", "1.000", nodes.get("Estrutura")!.totalPrice.toFixed(2)],
+      );
+    }
+    await prisma.proposal.deleteMany({ where: { id: r.proposalId, organizationId: ctx.orgA } });
+  }
+  assert.deepEqual(await proposalAiStages(ctx.orgA, b.versionId), {
+    items: [
+      { name: "1 Fundação", description: "", quantity: 1 },
+      { name: "2 Acabamento", description: "", quantity: 1 },
+    ],
+    more: 0,
+  });
+});
+
+check("proposal: two clicks at once make one; the second and any later one get the first's (plan 7d, D2)", async () => {
+  const b = await proposalBudget();
+  const [x, y] = await Promise.all([
+    generateProposal(ctx.orgA, MOVER, b.versionId, "SERVICE"),
+    generateProposal(ctx.orgA, MOVER, b.versionId, "STAGE"),
+  ]);
+  assert.ok(x.ok && y.ok, JSON.stringify([x, y]));
+  assert.equal(x.proposalId, y.proposalId);
+  assert.deepEqual([x.created, y.created].sort(), [false, true]);
+  assert.equal(await prisma.proposal.count({ where: { organizationId: ctx.orgA, budgetVersionId: b.versionId } }), 1);
+  const z = await generateProposal(ctx.orgA, MOVER, b.versionId, "SUBSTAGE");
+  assert.ok(z.ok);
+  assert.deepEqual([z.created, z.proposalId], [false, x.proposalId]);
+});
+
+check("proposal: a draft is not_approved, nothing written (plan 7d)", async () => {
+  const d = await approvableDraft();
+  const before = await proposalCount(ctx.orgA);
+  assert.deepEqual(await generateProposal(ctx.orgA, MOVER, d.versionId, "SERVICE"), { ok: false, error: "not_approved" });
+  assert.equal(await proposalCount(ctx.orgA), before);
+});
+
+check("proposal: a removed CRM link goes out with the notice, never an error; without links, the typed client (spec §3)", async () => {
+  const b = await proposalBudget();
+  await prisma.company.deleteMany({ where: { id: b.links!.company, organizationId: ctx.orgA } });
+  const r = await generateProposal(ctx.orgA, MOVER, b.versionId, "SERVICE");
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.dropped, ["company"]);
+  const { p } = await proposalRow(r.proposalId);
+  assert.deepEqual(
+    [p.companyId, p.clientCompany, p.opportunityId, p.contactId, p.clientName],
+    [null, null, b.links!.opportunity, b.links!.contact, `Contato ${stamp}`],
+  );
+  // A1: the opportunity's company takes the removed one's place, and then nothing was dropped.
+  const own = await proposalBudget();
+  const oppCompany = await prisma.company.create({ data: { organizationId: ctx.orgA, name: `Empresa da oportunidade ${stamp}` } });
+  await prisma.opportunity.updateMany({ where: { id: own.links!.opportunity, organizationId: ctx.orgA }, data: { companyId: oppCompany.id } });
+  await prisma.company.deleteMany({ where: { id: own.links!.company, organizationId: ctx.orgA } });
+  const o = await generateProposal(ctx.orgA, MOVER, own.versionId, "STAGE");
+  assert.ok(o.ok, JSON.stringify(o));
+  assert.deepEqual(o.dropped, [], "the proposal still has a company: nothing to warn about");
+  const { p: withOpp } = await proposalRow(o.proposalId);
+  assert.deepEqual([withOpp.companyId, withOpp.clientCompany], [oppCompany.id, `Empresa da oportunidade ${stamp}`]);
+  const typed = await proposalBudget(ctx.orgA, tables.a, false);
+  const t = await generateProposal(ctx.orgA, MOVER, typed.versionId, "STAGE");
+  assert.ok(t.ok, JSON.stringify(t));
+  assert.deepEqual(t.dropped, []);
+  const { p: q } = await proposalRow(t.proposalId);
+  assert.deepEqual([q.opportunityId, q.companyId, q.contactId, q.clientName], [null, null, null, "Cliente digitado"]);
+});
+
+check("proposal: too_large past the proposal's Decimal(14,2), at any level, and nothing written (plan 7d, P2)", async () => {
+  const d = await draftOn(tables.a);
+  let v = 0;
+  const ok = (r: { ok: true; version: number } | { ok: false; error: string }) => {
+    assert.ok(r.ok, JSON.stringify(r));
+    v = r.version;
+  };
+  ok(await addGroup(ctx.orgA, d.versionId, v, g(null, "Grande")));
+  const stage = (await nodesOf(d.versionId)).get("Grande")!.id;
+  // 999.999.999,99 × 2.000 with BDI 25 and taxes 8,65: past R$ 2,7 trillion, inside the version's (16,2).
+  ok(await addFreeItem(ctx.orgA, d.versionId, v, free(stage, "Item caro", 999999999.99, 2000)));
+  assert.deepEqual(await approveVersion(ctx.orgA, OWNER.userId, d.budgetId, d.versionId, v), { ok: true });
+  const before = await proposalCount(ctx.orgA);
+  for (const level of ["STAGE", "SUBSTAGE", "SERVICE"] as const) {
+    assert.deepEqual(await generateProposal(ctx.orgA, MOVER, d.versionId, level), { ok: false, error: "too_large" }, level);
+  }
+  assert.equal(await proposalCount(ctx.orgA), before);
+});
+
+check("proposal: saving a generated proposal keeps its items, discount and totals; a proposal by hand still replaces them (plan 7d, D5)", async () => {
+  const b = await proposalBudget();
+  const r = await generateProposal(ctx.orgA, MOVER, b.versionId, "SERVICE");
+  assert.ok(r.ok, JSON.stringify(r));
+  const before = await proposalRow(r.proposalId);
+  const input = updateProposalSchema.parse({
+    title: "Outro título",
+    status: "SENT",
+    discount: 500,
+    opportunityId: b.links!.opportunity,
+    companyId: b.links!.company,
+    contactId: b.links!.contact,
+    items: [{ name: "Intruso", quantity: 1, unitPrice: 1 }],
+  });
+  assert.equal(await saveProposal(ctx.orgA, r.proposalId, input), true);
+  const after = await proposalRow(r.proposalId);
+  const shape = (rows: typeof before.items) => rows.map((it) => `${it.id}|${it.name}|${it.total.toFixed(2)}`);
+  assert.deepEqual(shape(after.items), shape(before.items), "the same items, ids and totals");
+  assert.deepEqual(
+    [after.p.discount.toFixed(2), after.p.subtotal.toFixed(2), after.p.total.toFixed(2)],
+    ["0.00", before.p.subtotal.toFixed(2), before.p.total.toFixed(2)],
+  );
+  assert.deepEqual([after.p.title, after.p.status], ["Outro título", "SENT"]);
+  assert.ok(after.p.sentAt, "sentAt filled");
+  const hand = await prisma.proposal.create({
+    data: {
+      organizationId: ctx.orgA,
+      title: "À mão",
+      subtotal: 10,
+      total: 10,
+      items: { create: [{ organizationId: ctx.orgA, name: "Velho", quantity: 1, unitPrice: 10, total: 10 }] },
+    },
+  });
+  const byHand = updateProposalSchema.parse({ title: "À mão", status: "DRAFT", items: [{ name: "Novo", quantity: 2, unitPrice: 5 }] });
+  assert.equal(await saveProposal(ctx.orgA, hand.id, byHand), true);
+  const saved = await proposalRow(hand.id);
+  assert.deepEqual(saved.items.map((it) => it.name), ["Novo"]);
+  assert.equal(saved.p.total.toFixed(2), "10.00");
+  assert.equal(await saveProposal(ctx.orgB, hand.id, byHand), false, "another company's proposal");
+  assert.equal(await saveProposal(ctx.orgB, r.proposalId, input), false, "another company's generated proposal");
+});
+
+check("proposal: a version or a budget with a proposal is never deleted before it (the NO ACTION FK, plan 7d, P1)", async () => {
+  const b = await proposalBudget();
+  const r = await generateProposal(ctx.orgA, MOVER, b.versionId, "STAGE");
+  assert.ok(r.ok, JSON.stringify(r));
+  await assert.rejects(prisma.budgetVersion.deleteMany({ where: { id: b.versionId, organizationId: ctx.orgA } }));
+  await assert.rejects(prisma.budget.deleteMany({ where: { id: b.budgetId, organizationId: ctx.orgA } }));
+  assert.equal(await prisma.budgetVersion.count({ where: { id: b.versionId, organizationId: ctx.orgA } }), 1);
+  assert.equal(await prisma.budget.count({ where: { id: b.budgetId, organizationId: ctx.orgA } }), 1);
+  await prisma.proposal.deleteMany({ where: { id: r.proposalId, organizationId: ctx.orgA } });
+  assert.equal((await prisma.budget.deleteMany({ where: { id: b.budgetId, organizationId: ctx.orgA } })).count, 1);
+});
+
+check("a company with a generated proposal is wiped whole, without an error (plan 7d, P1)", async () => {
+  const c = await prisma.organization.create({ data: { name: `SINAPI-DB-C-${stamp}`, slug: `sinapi-db-c-${stamp}` } });
+  ctx.orgC = c.id;
+  const table = await rawTable(OCT, true, ctx.orgC);
+  const b = await proposalBudget(ctx.orgC, table.id, false);
+  const r = await generateProposal(ctx.orgC, MOVER, b.versionId, "SERVICE");
+  assert.ok(r.ok, JSON.stringify(r));
+  await wipe([ctx.orgC]);
+  const where = { organizationId: ctx.orgC };
+  assert.deepEqual(
+    [
+      await prisma.proposal.count({ where }),
+      await prisma.proposalItem.count({ where }),
+      await prisma.budget.count({ where }),
+      await prisma.budgetVersion.count({ where }),
+      await prisma.budgetNode.count({ where }),
+      await prisma.organization.count({ where: { id: ctx.orgC } }),
+    ],
+    [0, 0, 0, 0, 0, 0],
+  );
+  ctx.orgC = "";
+});
+
+check("isolation: another company never generates from, reads or lists A's generated proposal (plan 7d)", async () => {
+  const b = await proposalBudget();
+  const r = await generateProposal(ctx.orgA, MOVER, b.versionId, "SERVICE");
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(await generateProposal(ctx.orgB, MOVER, b.versionId, "SERVICE"), { ok: false, error: "not_found" });
+  assert.equal(await getProposal(ctx.orgB, r.proposalId), null);
+  assert.deepEqual(await proposalAiStages(ctx.orgB, b.versionId), { items: [], more: 0 });
+  assert.equal(await proposalCount(ctx.orgB), 0);
+});
+
 async function main() {
   try {
     const a = await prisma.organization.create({ data: { name: `SINAPI-DB-A-${stamp}`, slug: `sinapi-db-a-${stamp}` } });
@@ -1996,24 +2280,8 @@ async function main() {
     }
     console.log(`\n✅ Orçamentos (database): ${cases.length} checks passed.`);
   } finally {
-    const orgs = [ctx.orgA, ctx.orgB].filter(Boolean);
-    if (orgs.length) {
-      const where = { organizationId: { in: orgs } };
-      // Budgets first: budget_versions.sinapiTableId → sinapi_tables is RESTRICT (their versions go in cascade).
-      await prisma.budget.deleteMany({ where });
-      await prisma.opportunity.deleteMany({ where });
-      await prisma.stage.deleteMany({ where });
-      await prisma.pipeline.deleteMany({ where });
-      await prisma.contact.deleteMany({ where });
-      await prisma.company.deleteMany({ where });
-      await prisma.sinapiPrice.deleteMany({ where });
-      await prisma.sinapiTable.deleteMany({ where });
-      await prisma.sinapiItem.deleteMany({ where });
-      await prisma.sinapiRecipeLine.deleteMany({ where });
-      await prisma.sinapiImport.deleteMany({ where });
-      await prisma.budgetSettings.deleteMany({ where });
-      await prisma.organization.deleteMany({ where: { id: { in: orgs } } });
-    }
+    const orgs = [ctx.orgA, ctx.orgB, ctx.orgC].filter(Boolean);
+    await wipe(orgs);
     for (const ref of files) await deleteMedia(ref);
     for (const org of orgs) await rm(path.join(process.cwd(), ".media-private", "sinapi", org), { recursive: true, force: true });
   }
