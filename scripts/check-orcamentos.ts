@@ -3,7 +3,8 @@
  * (src/lib/sinapi/layout.ts), the zip reordering (zip-order.ts), the steps and the cursor (cursor.ts), and the check
  * and the slices over a synthetic workbook in the Caixa's layout (read.ts, scripts/lib/sinapi-fixture.ts), and the
  * pure parts of the upload (upload.ts); the pure rules of the budget header and nodes (src/lib/budget/rules.ts: the
- * code, BDI and taxes, the client, quantities and free items); and the budget engine (src/lib/budget/engine.ts).
+ * code, BDI and taxes, the client, quantities and free items); the budget engine (src/lib/budget/engine.ts); and the
+ * outline numbers and the lines of a generated proposal (src/lib/budget/outline.ts, proposal-lines.ts; plan 7d).
  *
  * THE TRAP: `tmp.file`, from the same `tmp` module exceljs loads, is swapped for one that throws, for the whole run.
  * exceljs 4.4.0 writes a worksheet to a temp file when the sheet comes before xl/sharedStrings.xml and
@@ -110,6 +111,13 @@ import {
   type PriceBook,
 } from "../src/lib/budget/engine";
 import { inputList } from "../src/lib/budget/inputs";
+import { outline } from "../src/lib/budget/outline";
+import {
+  ProposalMismatch,
+  aiStageItems,
+  proposalLines,
+  type LineNode,
+} from "../src/lib/budget/proposal-lines";
 import {
   STREAM_FIRST,
   STREAM_GUARD_BYTES,
@@ -328,6 +336,17 @@ const THREE_LEVELS: RecipeSpec = {
     ["INPUT", "y", "4"],
   ],
 };
+
+// Plan 7d: a tree in depth-first order (getBudgetTree's), with money as text.
+const LINES_TREE: LineNode[] = [
+  { id: "f", parentId: null, depth: 1, kind: "GROUP", name: "Fundação", unit: null, quantity: null, unitPrice: null, totalPrice: "1300.00" },
+  { id: "e", parentId: "f", depth: 2, kind: "GROUP", name: "Estrutura", unit: null, quantity: null, unitPrice: null, totalPrice: "1000.00" },
+  { id: "c", parentId: "e", depth: 3, kind: "COMPOSITION", name: "CONCRETO", unit: "M3", quantity: "1.500", unitPrice: "400.00", totalPrice: "600.00" },
+  { id: "p", parentId: "e", depth: 3, kind: "FREE", name: "Projeto", unit: "un", quantity: "1.000", unitPrice: "400.00", totalPrice: "400.00" },
+  { id: "m", parentId: "f", depth: 2, kind: "FREE", name: "Mobilização", unit: "un", quantity: "3.000", unitPrice: "100.00", totalPrice: "300.00" },
+  { id: "a", parentId: null, depth: 1, kind: "GROUP", name: "Acabamento", unit: null, quantity: null, unitPrice: null, totalPrice: "152.34" },
+  { id: "t", parentId: "a", depth: 2, kind: "FREE", name: "Pintura", unit: "m2", quantity: "12.345", unitPrice: "12.34", totalPrice: "152.34" },
+];
 
 // ---- cases -----------------------------------------------------------------------------------------------------
 const cases: { name: string; fn: () => Promise<void> | void }[] = [
@@ -1230,6 +1249,105 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
         notFoundDistinct: 6,
         notFoundCodes: ["3102", "3103", "3104", "3105", "3106"],
       });
+    },
+  },
+  {
+    name: "budget outline: 1, 1.1, 1.1.1 by the place among siblings, counted per parent (plan 7d, D1)",
+    fn: () => {
+      assert.deepEqual(Object.fromEntries(outline(LINES_TREE)), {
+        f: "1",
+        e: "1.1",
+        c: "1.1.1",
+        p: "1.1.2",
+        m: "1.2",
+        a: "2",
+        t: "2.1",
+      });
+      assert.equal(outline([]).size, 0);
+    },
+  },
+  {
+    name: "proposal lines: the three levels, 'vb' on groups, the path, the shallower service as it is, at the cent (plan 7d, D1, E2, E3)",
+    fn: () => {
+      const stage = proposalLines(LINES_TREE, "STAGE", "1452.34");
+      assert.deepEqual(stage, {
+        items: [
+          { name: "1 Fundação", description: null, unit: "vb", quantity: "1", unitPrice: "1300.00", total: "1300.00" },
+          { name: "2 Acabamento", description: null, unit: "vb", quantity: "1", unitPrice: "152.34", total: "152.34" },
+        ],
+        total: "1452.34",
+      });
+      const sub = proposalLines(LINES_TREE, "SUBSTAGE", "1452.34");
+      assert.deepEqual(sub, {
+        items: [
+          { name: "1.1 Estrutura", description: "1 Fundação", unit: "vb", quantity: "1", unitPrice: "1000.00", total: "1000.00" },
+          { name: "1.2 Mobilização", description: "1 Fundação", unit: "un", quantity: "3.000", unitPrice: "100.00", total: "300.00" },
+          { name: "2.1 Pintura", description: "2 Acabamento", unit: "m2", quantity: "12.345", unitPrice: "12.34", total: "152.34" },
+        ],
+        total: "1452.34",
+      });
+      const service = proposalLines(LINES_TREE, "SERVICE", "1452.34");
+      assert.deepEqual(service, {
+        items: [
+          {
+            name: "1.1.1 CONCRETO",
+            description: "1 Fundação › 1.1 Estrutura",
+            unit: "M3",
+            quantity: "1.500",
+            unitPrice: "400.00",
+            total: "600.00",
+          },
+          {
+            name: "1.1.2 Projeto",
+            description: "1 Fundação › 1.1 Estrutura",
+            unit: "un",
+            quantity: "1.000",
+            unitPrice: "400.00",
+            total: "400.00",
+          },
+          { name: "1.2 Mobilização", description: "1 Fundação", unit: "un", quantity: "3.000", unitPrice: "100.00", total: "300.00" },
+          { name: "2.1 Pintura", description: "2 Acabamento", unit: "m2", quantity: "12.345", unitPrice: "12.34", total: "152.34" },
+        ],
+        total: "1452.34",
+      });
+      for (const line of [...stage.items, ...sub.items, ...service.items]) {
+        assert.deepEqual(Object.keys(line), ["name", "description", "unit", "quantity", "unitPrice", "total"], "no cost key (P6)");
+      }
+    },
+  },
+  {
+    name: "proposal lines: too_large past Decimal(14,2) and a sum that does not close throws (plan 7d, P2)",
+    fn: () => {
+      const big: LineNode[] = [
+        { id: "g", parentId: null, depth: 1, kind: "GROUP", name: "Grande", unit: null, quantity: null, unitPrice: null, totalPrice: "1000000000000.00" },
+        { id: "s1", parentId: "g", depth: 2, kind: "FREE", name: "Metade 1", unit: "vb", quantity: "1.000", unitPrice: "500000000000.00", totalPrice: "500000000000.00" },
+        { id: "s2", parentId: "g", depth: 2, kind: "FREE", name: "Metade 2", unit: "vb", quantity: "1.000", unitPrice: "500000000000.00", totalPrice: "500000000000.00" },
+      ];
+      assert.throws(() => proposalLines(big, "STAGE", "1000000000000.00"), TooLarge, "the stage's PU past (14,2)");
+      assert.throws(() => proposalLines(big, "SERVICE", "1000000000000.00"), TooLarge, "the lines fit, the total does not");
+      const twice: LineNode[] = [
+        { id: "g", parentId: null, depth: 1, kind: "GROUP", name: "Etapa", unit: null, quantity: null, unitPrice: null, totalPrice: "1200000000000.00" },
+        { id: "s", parentId: "g", depth: 2, kind: "FREE", name: "Dobro", unit: "un", quantity: "2.000", unitPrice: "600000000000.00", totalPrice: "1200000000000.00" },
+      ];
+      assert.throws(() => proposalLines(twice, "SERVICE", "1200000000000.00"), TooLarge, "the line's total past (14,2)");
+      assert.throws(() => proposalLines(LINES_TREE, "SERVICE", "1452.35"), ProposalMismatch);
+    },
+  },
+  {
+    name: "proposal AI stages: names and a quantity only, at most 50, and how many more (plan 7d, D7, P6)",
+    fn: () => {
+      assert.deepEqual(aiStageItems([{ name: "Fundação" }, { name: "Acabamento" }], 2), {
+        items: [
+          { name: "1 Fundação", description: "", quantity: 1 },
+          { name: "2 Acabamento", description: "", quantity: 1 },
+        ],
+        more: 0,
+      });
+      const sixty = Array.from({ length: 60 }, (_, i) => ({ name: `Etapa ${i + 1}` }));
+      const r = aiStageItems(sixty, 60);
+      assert.equal(r.items.length, 50);
+      assert.deepEqual(r.items[49], { name: "50 Etapa 50", description: "", quantity: 1 });
+      assert.equal(r.more, 10);
     },
   },
 ];

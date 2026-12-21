@@ -670,7 +670,8 @@ na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); t
   lista na tela (até 4 casas, ou 4 algarismos significativos abaixo de 1), o preço ajustado (maior que 0, 2 casas, o
   teto), os bloqueios da aprovação (nenhum serviço, sem custo, não encontrado, item livre a 0 e a etapa vazia, com a
   primeira pela ordem da árvore), o `?versao=N` e a troca de mês (o que muda no catálogo, com o nome e a unidade do mês
-  novo ou o "não encontrado"; os ajustes mantidos e os apagados; o aviso, com os códigos sem repetição);
+  novo ou o "não encontrado"; os ajustes mantidos e os apagados; o aviso, com os códigos sem repetição); a numeração e
+  as linhas da proposta gerada (os três níveis, o "vb", o caminho, o centavo, o `too_large` e as etapas da IA, 7d);
 - o motor do cálculo (`src/lib/budget/engine.ts`): a receita explodida em três níveis sem arredondar, a composição
   publicada mais os insumos ajustados (60 dígitos guardam o centavo), o "sem custo" pela receita, o custo do insumo,
   a linha ao centavo, o `too_large` e a soma pelos custos guardados; quem um ajuste de insumo toca (a receita que o

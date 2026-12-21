@@ -749,6 +749,20 @@ tabela ou coluna nova direto no Supabase.
   `budget_nodes` inteira a cada linha apagada (com 5.000 linhas e a tabela a ~50 mil, 21–25 s sem o índice; 0,2–0,5 s
   com ele, na medida do `measure:budget`).
 
+**Antes do merge da branch `feature/orcamentos-7d` (módulo Orçamentos, PR 7d: gerar a proposta):**
+- Passo 0, num editor vazio do SQL Editor, o arquivo `0-passo0.sql`. Tem de dar `1 | 1 | 0 | 0 | 14 | 2 | <itens>`;
+  anote os itens (acima de 100.000, parar: a troca do tipo reescreve `proposal_items` e trava a tabela enquanto
+  isso). Outra coisa: parar.
+- O arquivo `1-migration.sql`, num editor vazio: é `BEGIN;`, o
+  `prisma/migrations/20261221151152_orcamentos_proposta_gerada/migration.sql` inteiro e `COMMIT;`. Acrescenta
+  `proposals.budgetVersionId` (nula, índice único, FK NO ACTION para `budget_versions`) e `proposal_items.unit`
+  (nula), e alarga `proposal_items.quantity` para DECIMAL(15,3). Não apaga nem muda dado.
+- Conferir com o `2-conferencia.sql`: `1 | 1 | 1 | 1 | 15 | 3 | <os mesmos itens> | a | 1`. Depois, o label
+  `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- **Antes do merge, sem falta:** o código novo lê as colunas novas; sem elas, a lista e o detalhe das propostas
+  quebram. O código de hoje convive com a migration (as colunas são nulas; o tipo novo lê e grava como antes).
+
 ### E-mail: caixa de entrada por IMAP
 
 Opcional, dentro da conta SMTP (spec `docs/superpowers/specs/2026-10-23-email-caixa-imap-design.md`). Mostra a aba "Caixa de entrada" no canal SMTP (`/app/email?canal=smtp&aba=caixa`), com leitura, resposta e anexos. **Não há migração, variável de ambiente nem piloto:** as configurações do IMAP (servidor, porta e segurança) ficam dentro das credenciais criptografadas que a conta SMTP já guarda, e uma conta antiga, sem elas, abre normalmente e só não tem caixa. A caixa reaproveita a tela `emailInbox` (opt-in) e o módulo `marketing`, a mesma da caixa Microsoft: dono e admins veem; membro só vê se o modelo de acesso dele marcar `email` e `emailInbox`.
