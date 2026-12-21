@@ -85,7 +85,8 @@ nome, a unidade e o `notFound` gravados por um `UPDATE ... FROM unnest` novo (`w
   - uma ausente → `notFound: true`, com o nome e a unidade antigos;
   - uma que era `notFound` e volta a existir → `notFound: false` e o nome do mês;
   - os ajustes `["4103", "4104", "4101"]` contra `{"4101", "4103"}` → `kept ["4101", "4103"]`, `removed ["4104"]`;
-  - o aviso com 7 não encontrados → `notFound 7` e os 5 primeiros códigos em ordem.
+  - o aviso com 7 linhas não encontradas de 6 códigos (um repetido) → `notFound 7`, `notFoundDistinct 6` e os 5
+    primeiros códigos em ordem, sem repetição (B3: na tela, "e mais 1").
   `npm run check:orcamentos` → falha (as funções não existem).
 - [ ] **Step 2: o código**, no fim de `rules.ts`:
 
@@ -126,18 +127,27 @@ nome, a unidade e o `notFound` gravados por um `UPDATE ... FROM unnest` novo (`w
   /** How many codes of the "não encontrado" the notice names (D7). */
   export const NOTICE_CODES = 5;
 
-  export type TableNotice = { kept: string[]; removed: string[]; notFound: number; notFoundCodes: string[] };
+  /** `notFound` counts lines; `notFoundDistinct` counts codes, so the screen's "e mais {m}" is m = distinct − the codes
+   *  shown (the auditor's B3: a code may repeat in two lines). */
+  export type TableNotice = { kept: string[]; removed: string[]; notFound: number; notFoundDistinct: number; notFoundCodes: string[] };
 
   /** The notice after a month change (D7; E3: only on screen). */
   export function tableNotice(kept: string[], removed: string[], notFoundCodes: readonly string[]): TableNotice {
     const codes = [...new Set(notFoundCodes)].sort();
-    return { kept, removed, notFound: notFoundCodes.length, notFoundCodes: codes.slice(0, NOTICE_CODES) };
+    return {
+      kept,
+      removed,
+      notFound: notFoundCodes.length,
+      notFoundDistinct: codes.length,
+      notFoundCodes: codes.slice(0, NOTICE_CODES),
+    };
   }
   ```
 
 - [ ] **Step 3:** `npm run check:orcamentos` → passa (35 → 36). Mutações (cada uma sozinha, desfeita depois): o
   `catalogChanges` sem o "só o que muda" (a linha igual entra); a ausente com o nome do mês (não há: lança); o
-  `splitAdjustments` invertido; o `slice(0, NOTICE_CODES)` sem o corte. Cada uma derruba o caso.
+  `splitAdjustments` invertido; o `slice(0, NOTICE_CODES)` sem o corte; o `notFoundDistinct` pela contagem de linhas
+  (B3). Cada uma derruba o caso.
 - [ ] **Step 4:** guia 06 (o item do `check:orcamentos`: "e a troca de mês (o que muda no catálogo, os ajustes, o
   aviso)"). Validações; commit "[Orçamentos] - Adiciona as regras da troca de mês". O hash e as mutações ao auditor.
 
@@ -344,8 +354,10 @@ nome, a unidade e o `notFound` gravados por um `UPDATE ... FROM unnest` novo (`w
   `MONTH2 = 2026-11-01`, com o catálogo gerado do mesmo jeito, os preços 10% maiores e uma composição em cada 100
   fora do mês (para ter "não encontrado"); 3 rodadas de `changeTable` no rascunho de 5.000 linhas, alternando
   outubro → novembro → outubro → novembro, cada uma com `keep("trocar a tabela (5.000 linhas, ~1% não
-  encontrado)")`. Imprime também a folga: `20.000 ms − o maior tempo` (A4). Critério: < 3 s; passou, **parar** e ir ao
-  auditor. A saída vai em `$S/7c3b2/medida-troca.txt`.
+  encontrado)")`. Depois, o pior caso (B1): aprovar o D e 1 rodada de `changeTable(…, null)` — a cópia das 5.000
+  linhas e a troca na mesma transação —, com `keep("trocar a tabela sem rascunho (a cópia + a troca)")`. Imprime
+  também a folga: `20.000 ms − o maior tempo` (A4). Critério: < 3 s; passou, **parar** e ir ao auditor. A saída vai em
+  `$S/7c3b2/medida-troca.txt`.
 - [ ] **Step 8: guias.** Guia 03: na lista do SQL cru, "A troca de mês: o nome, a unidade e o 'não encontrado' num
   comando só" (`writeNodeCatalog`), com as garantias (a empresa, a versão, os tipos, a contagem) e o caso 5; a data
   da lista; no item "O orçamento", "a troca de mês usa a mesma trava". Guia 06: os casos novos do `:db`, a medida e
@@ -391,7 +403,8 @@ nome, a unidade e o `notFound` gravados por um `UPDATE ... FROM unnest` novo (`w
   outro mês"; a confirmação com os 4 pontos (A6), o texto do caminho sem rascunho dizendo que nasce a versão N+1 em
   rascunho e a aprovada não muda; no ok, o `notice` num `useState` deste componente (que não remonta; D7, A5), sem
   `push` e sem `refresh`; o quadro: "Tabela trocada para {tabela}." + "Ajustes mantidos: …" + "Ajustes apagados (não
-  existem no mês novo): …" + "{n} linhas não encontradas: … (e mais {m})". Os erros pelo `t(\`error.${...}\`)`, com o
+  existem no mês novo): …" + "{n} linhas não encontradas: … (e mais {m})", com `m = notFoundDistinct −
+  notFoundCodes.length` (B3). Os erros pelo `t(\`error.${...}\`)`, com o
   `refresh` no `conflict`, `has_draft` e `no_draft`.
 - [ ] **Step 4: a árvore.** A prop `monthLabel`; na linha `notFound`, o selo "não encontrado em {month}" (o mesmo
   estilo do "sem custo"); no grupo, "{n, plural, …} não encontradas" com o `notFoundBelow`; no resumo, a nota com o
@@ -402,7 +415,8 @@ nome, a unidade e o `notFound` gravados por um `UPDATE ... FROM unnest` novo (`w
   `notice.more`, `error.same_table`, `error.table_not_found`, `error.too_large`; `orcamentos.build.notFound`
   ("não encontrado em {month}"), `build.notFoundBelow`; e o `form.tableHint` (A1): "A tabela da Caixa de onde vêm os
   preços: estado, mês e regime (com ou sem desoneração). Para trocar depois, use "Atualizar para outro mês" nas
-  versões." A paridade e o `CLAUDE.md`.
+  versões.", com as aspas escapadas no JSON (`\"…\"`, como no `confirmRemoveLine`), no pt e no en (B4). A paridade e o
+  `CLAUDE.md`.
 - [ ] **Step 6: o guia 04** (o parágrafo de Orçamentos): a troca de mês, só no rascunho (ou num novo a partir da
   aprovada), de quem tem a tela; o "não encontrado" bloqueia a aprovação.
 - [ ] **Step 7:** as validações (o `typecheck` pega as props novas); commit "[Orçamentos] - Mostra a troca de mês e o
@@ -419,7 +433,7 @@ nome, a unidade e o `notFound` gravados por um `UPDATE ... FROM unnest` novo (`w
   |---|---|
   | troca no rascunho | A: o select, a confirmação com os 4 pontos, o quadro (mantidos 1001; apagados 1004; 1 não encontrado, 3002); o selo "não encontrado em 11/2026"; o resumo; "Aprovar" desligado pelo bloqueio; os R$ pelo banco |
   | volta | A: de volta a outubro; o 3002 achado; o 1004 não volta |
-  | sem rascunho | B: a confirmação com a v2; o quadro depois da troca (o A5: no caminho em que a árvore remonta); a v1 intacta (`?versao=1`) |
+  | sem rascunho | B: a confirmação com a v2; o quadro depois da troca (o A5: no caminho em que a árvore remonta); a v1 intacta (`?versao=1`), e no `?versao=1` nem o select nem o "Atualizar para outro mês" (B2); o select nunca lista a tabela da versão em exibição (B2) |
   | en | a confirmação, o quadro e o selo em inglês |
   | membro | o membro troca o mês (E1) |
   | conflito | duas abas; a troca na aba velha → o aviso de conflito |
