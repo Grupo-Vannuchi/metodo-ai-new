@@ -518,7 +518,18 @@ aprovada) e apagar o orçamento que nunca teve versão aprovada são de quem tem
 `?versao=N` mostra uma versão só para leitura; um número que não é deste orçamento dá 404. "Atualizar para outro mês"
 (`changeTableAction`) troca a tabela do rascunho, ou, sem rascunho, cria um a partir da última versão aprovada, que não
 muda; é de quem tem a tela `orcamentos`. A linha que não existe na tabela nova fica "não encontrado", fora do total, e
-bloqueia a aprovação.
+bloqueia a aprovação. Gerar proposta: na versão aprovada, para quem tem as telas `orcamentos` e `proposals` (o CRM
+instalado); a página só mostra o botão com as duas, e a action
+([src/app/actions/budget-proposal.ts](../../src/app/actions/budget-proposal.ts)) confere as duas de novo. A proposta
+gerada pelo orçamento (o `budgetVersionId` da proposta) fica no CRM, com a tela
+`proposals`, mas os itens, o desconto e o total são do orçamento: a edição mostra só o aviso, não manda nenhum item ao
+cliente, e o `saveProposal` ([src/lib/proposals/save.ts](../../src/lib/proposals/save.ts)) grava só os outros campos,
+seja qual for o payload. O detalhe mostra até 200 itens (`PROPOSAL_DETAIL_MAX`, em
+[src/lib/queries/proposals.ts](../../src/lib/queries/proposals.ts)) e o link para o documento, que tem todos. O detalhe
+tem a seção "Orçamento" (a versão e a situação, para quem tem a proposta); o custo,
+o BDI e os impostos, e o link para o orçamento, só para quem tem a tela `orcamentos` (`canUseScreen(ctx,
+"orcamentos")`, resolvido no server: sem ela, o dinheiro nem é lido). O "mais orçados" do Painel deixa as propostas
+geradas de fora.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca

@@ -30,6 +30,8 @@ const scopeSchema = z.object({
       }),
     )
     .max(50),
+  /** How many items past the 50 (plan 7d, D7): the AI reads "e mais N itens". */
+  more: z.number().int().min(0).max(100_000).default(0),
   opportunityId: z.string().trim().max(40),
   instruction: z.string().trim().max(1000),
   current: z.string().max(12_000),

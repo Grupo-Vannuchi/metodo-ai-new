@@ -674,6 +674,13 @@ model Proposal {
   companyId     String?
   contactId     String?
 
+  /// The approved budget version this proposal was generated from (Orçamentos 7d): the proposal is locked (its
+  /// items, discount and totals are the budget's; src/lib/proposals/save.ts). Unique: one proposal per version, and
+  /// the second of two clicks at once gets the first's (plan 7d, D2). NO ACTION (P1): a version with a proposal is
+  /// never deleted before it.
+  budgetVersionId String?        @unique
+  budgetVersion   BudgetVersion? @relation(fields: [budgetVersionId], references: [id], onDelete: NoAction)
+
   // Client snapshot (editable; prefilled from the linked records).
   clientCompany String?
   clientName    String?
@@ -725,7 +732,11 @@ model ProposalItem {
   /// Snapshot label (kept even if the catalog item is renamed/removed).
   name             String
   description      String?  @db.Text
-  quantity         Decimal  @default(1) @db.Decimal(14, 2)
+  /// The unit ("m2", "vb"): only generated proposals have it (plan 7d). The document shows the column only when some
+  /// item has one.
+  unit             String?
+  /// Three places for a budget's quantity (plan 7d, D9: (15,3) keeps the 12 integer digits of (14,2)).
+  quantity         Decimal  @default(1) @db.Decimal(15, 3)
   unitPrice        Decimal  @default(0) @db.Decimal(14, 2)
   /// quantity × unitPrice, stored so totals don't recompute on read.
   total            Decimal  @default(0) @db.Decimal(14, 2)
@@ -3596,6 +3607,7 @@ model BudgetVersion {
 
   nodes       BudgetNode[]
   inputPrices BudgetInputPrice[]
+  proposals   Proposal[]
 
   @@unique([budgetId, number])
   @@index([organizationId, budgetId])

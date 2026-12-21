@@ -442,6 +442,13 @@ Postgres faz o que se espera dele.
   `pg_advisory_xact_lock(hashtext('budget_draft:<budgetId>'))`; dentro da trava, a nova versão confere que não há
   rascunho (no máximo um por orçamento, sem índice parcial), e a aprovação e a exclusão do orçamento nunca se cruzam. A
   troca de mês (7c-3b-2) toma a mesma trava, e todas as recusas vêm antes da cópia da versão aprovada.
+- **A proposta gerada (Orçamentos 7d):** `proposals.budgetVersionId` é FK para `budget_versions`, `ON DELETE NO
+  ACTION`, com índice único: a exceção à convenção sem FK entre módulos, porque sustenta a trava (o `saveProposal`, em
+  `src/lib/proposals/save.ts`, não regrava itens, desconto e totais da gerada) e o segundo clique (o único devolve a
+  primeira). SetNull destravaria a proposta em silêncio. Nem `proposals` nem `budgets` têm FK para `organizations`:
+  quem limpa uma empresa apaga as propostas antes dos orçamentos (o `wipe` do `check:orcamentos:db`, a medida). A
+  proposta nasce numa transação do `tenantDb` com o `takeProposalNumber` (a mesma trava da "Nova proposta"); os elos
+  com o CRM vêm do orçamento conferidos por `tenantDb(org).<modelo>.findFirst`, e o que sumiu sai com o aviso.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

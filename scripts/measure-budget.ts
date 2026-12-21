@@ -7,11 +7,12 @@
  * statement), the search over a catalog the size of a real state (15,700 items), and the input list and the adjustment
  * of the input every recipe has (plan 7c-3a); and deleting a budget of 5,000 lines with budget_nodes at ~50 thousand,
  * then, with it between ~40 and ~20 thousand, approving, the new version (the copy), deleting the draft and deleting a
- * budget never approved (plan 7c-3b-1). Prints only numbers.
+ * budget never approved (plan 7c-3b-1); and the proposal of an approved version, one line per service: generate,
+ * detail, document and edit (plan 7d). Prints only numbers.
  *
  * Writes only to the local Postgres, in a temporary company (`ORC-MEDIR-<stamp>`) that is ALWAYS deleted with all it
  * holds, even when a run fails. A run that is killed leaves it behind: delete by hand the organization whose `slug`
- * starts with `orc-medir-` (its budgets, budget_settings and sinapi_* rows first).
+ * starts with `orc-medir-` (its proposals, then budgets, budget_settings and sinapi_* rows first).
  *
  * Run: npm run measure:budget   (local only: the local Postgres up and a valid .env)
  */
@@ -23,7 +24,12 @@ import { assertLocalDatabase } from "./lib/local-db";
 import { prisma as appPrisma } from "@/lib/prisma";
 import { tenantDb } from "@/lib/tenant-db";
 import { createBudget, updateBudgetHeader } from "@/lib/budget/budgets";
-import { addService, updateNode } from "@/lib/budget/nodes";
+import { NODE_TX, addService, recompute, updateNode } from "@/lib/budget/nodes";
+import { toD } from "@/lib/budget/engine";
+import { generateProposal } from "@/lib/budget/proposal";
+import { proposalAiStages } from "@/lib/queries/budget-proposal";
+import { getProposal } from "@/lib/queries/proposals";
+import { renderProposalDocument } from "@/lib/proposals/document";
 import { approveVersion, changeTable, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
 import { getBudget } from "@/lib/queries/budgets";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
@@ -413,6 +419,41 @@ async function main() {
   );
   console.log(`troca de mês: a mais lenta ${n(slowest)} ms; folga contra os 20.000 ms do NODE_TX: ${n(20_000 - slowest)} ms`);
 
+  // Plan 7d, Task 2: the proposal of extras[1]'s approved version 1 (no draft), at the services level (the worst case:
+  // one line per service). Its lines were written with the costs only and approved without a recompute, so, not
+  // measured, the money is filled first, as building the budget on the screen does.
+  const approvedV1 = await prisma.budgetVersion.findFirstOrThrow({
+    where: { budgetId: extras[1], organizationId: org.id, status: "APPROVED" },
+    select: { id: true, bdi: true, tax: true },
+  });
+  await tenantDb(org.id).$transaction(
+    (tx) => recompute(tx, org.id, { id: approvedV1.id, bdi: toD(approvedV1.bdi), tax: toD(approvedV1.tax) }),
+    NODE_TX,
+  );
+  let proposalId = "";
+  let lineCount = 0;
+  for (let i = 0; i < 3; i++) {
+    if (proposalId) await prisma.proposal.deleteMany({ where: { id: proposalId, organizationId: org.id } });
+    const made = await measured(() => generateProposal(org.id, ACTOR.userId, approvedV1.id, "SERVICE"));
+    if (!made.value.ok || !made.value.created) throw new Error(JSON.stringify(made.value));
+    proposalId = made.value.proposalId;
+    lineCount = await prisma.proposalItem.count({ where: { proposalId, organizationId: org.id } });
+    keep(`gerar a proposta (${n(lineCount)} serviços, uma linha cada)`, made.sample);
+  }
+  const docs: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const detail = await measured(() => getProposal(org.id, proposalId));
+    assert.ok(detail.value);
+    keep("abrir o detalhe da proposta gerada", detail.sample);
+    const proposal = detail.value;
+    const t0 = performance.now();
+    const html = renderProposalDocument(proposal, { orgName: "Medida" });
+    docs.push(`${n(performance.now() - t0)} ms, ${n(Buffer.byteLength(html) / 1024)} KB`);
+    const edit = await measured(() => Promise.all([getProposal(org.id, proposalId), proposalAiStages(org.id, approvedV1.id)]));
+    keep("abrir a edição da proposta gerada", edit.sample);
+  }
+  console.log(`proposta gerada: ${n(lineCount)} linhas; o documento (HTML, só a montagem): ${docs.join(" / ")}`);
+
   console.log(`nós na versão: ${n(BUDGET_MAX_NODES)}; árvore que a página manda à tela (JSON): ${n(treeBytes / 1024)} KB`);
   console.log(`insumos na lista: ${n(inputRows)}; lista que a página manda à tela (JSON): ${n(listBytes / 1024)} KB`);
   console.log(`sinapi_prices antes de cada busca 'medida' (linhas estimadas pelo Postgres/vivas): ${seen.join(" / ")}`);
@@ -428,7 +469,9 @@ async function main() {
 async function cleanup() {
   if (!ctx.org) return;
   const where = { organizationId: ctx.org };
-  // Budgets first: budget_versions.sinapiTableId → sinapi_tables is RESTRICT (versions, nodes and adjusted prices go
+  // The proposals first (plan 7d, P1: proposals.budgetVersionId is NO ACTION; their items go in cascade).
+  await prisma.proposal.deleteMany({ where });
+  // Budgets next: budget_versions.sinapiTableId → sinapi_tables is RESTRICT (versions, nodes and adjusted prices go
   // in cascade).
   await prisma.budget.deleteMany({ where });
   await prisma.budgetSettings.deleteMany({ where });

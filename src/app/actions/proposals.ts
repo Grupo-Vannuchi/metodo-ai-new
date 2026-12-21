@@ -11,6 +11,7 @@ import { getProposalTemplate } from "@/lib/queries/proposal-templates";
 import { proposalPrefillFromOpportunity } from "@/lib/queries/proposals";
 import { runAutomations } from "@/lib/automation/engine";
 import { takeProposalNumber } from "@/lib/crm/proposal-code";
+import { computeTotals, dateOrNull, existsInOrg, saveProposal, statusTimestamps } from "@/lib/proposals/save";
 import {
   proposalSchema,
   updateProposalSchema,
@@ -24,59 +25,6 @@ import {
 export type ProposalActionResult =
   | { ok: true; id: string }
   | { ok: false; error: "unauthorized" | "invalid" | "unknown" };
-
-/** Round to cents to avoid float drift when persisting money. */
-const money = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
-
-/** Verify an id belongs to this org for the given model; returns it or null. */
-async function existsInOrg(
-  organizationId: string,
-  model: "company" | "contact" | "opportunity",
-  id: string | undefined,
-): Promise<string | null> {
-  if (!id) return null;
-  const db = tenantDb(organizationId);
-  const found =
-    model === "company"
-      ? await db.company.findFirst({ where: { id }, select: { id: true } })
-      : model === "contact"
-        ? await db.contact.findFirst({ where: { id }, select: { id: true } })
-        : await db.opportunity.findFirst({ where: { id }, select: { id: true } });
-  return found?.id ?? null;
-}
-
-const dateOrNull = (s?: string) => (s && s.trim() ? new Date(s) : null);
-
-type ComputedItem = {
-  productServiceId: string | null;
-  name: string;
-  description: string | null;
-  quantity: number;
-  unitPrice: number;
-  total: number;
-  order: number;
-};
-
-/** Normalize items and compute the money totals (subtotal/total). */
-function computeTotals(items: ProposalItemInput[], discountRaw: number) {
-  const computed: ComputedItem[] = items.map((it, i) => {
-    const quantity = money(it.quantity);
-    const unitPrice = money(it.unitPrice);
-    return {
-      productServiceId: it.productServiceId ? it.productServiceId : null,
-      name: it.name.trim(),
-      description: it.description?.trim() || null,
-      quantity,
-      unitPrice,
-      total: money(quantity * unitPrice),
-      order: i,
-    };
-  });
-  const subtotal = money(computed.reduce((s, it) => s + it.total, 0));
-  const discount = Math.min(money(discountRaw), subtotal);
-  const total = money(subtotal - discount);
-  return { computed, subtotal, discount, total };
-}
 
 export async function createProposal(input: ProposalInput): Promise<ProposalActionResult> {
   const ctx = await getOrgContext();
@@ -211,19 +159,6 @@ export async function createProposalFromTemplate(input: {
   }
 }
 
-/** Set the status timestamps (sentAt/decidedAt) for a transition. */
-function statusTimestamps(
-  status: ProposalStatusKey,
-  current: { sentAt: Date | null; decidedAt: Date | null },
-): { sentAt: Date | null; decidedAt: Date | null } {
-  const now = new Date();
-  const decided = status === "ACCEPTED" || status === "REJECTED" || status === "EXPIRED";
-  return {
-    sentAt: status === "DRAFT" ? current.sentAt : (current.sentAt ?? now),
-    decidedAt: decided ? (current.decidedAt ?? now) : null,
-  };
-}
-
 export async function updateProposal(id: string, input: UpdateProposalInput): Promise<ProposalActionResult> {
   const ctx = await getOrgContext();
   if (!ctx || !canUseScreen(ctx, "proposals")) return { ok: false, error: "unauthorized" };
@@ -232,52 +167,9 @@ export async function updateProposal(id: string, input: UpdateProposalInput): Pr
   if (!parsed.success) return { ok: false, error: "invalid" };
 
   try {
-    const org = ctx.organizationId;
-    const db = tenantDb(org);
-    const current = await db.proposal.findFirst({
-      where: { id },
-      select: { id: true, sentAt: true, decidedAt: true },
-    });
-    if (!current) return { ok: false, error: "unknown" };
-
-    const [companyId, contactId, opportunityId] = await Promise.all([
-      existsInOrg(org, "company", parsed.data.companyId),
-      existsInOrg(org, "contact", parsed.data.contactId),
-      existsInOrg(org, "opportunity", parsed.data.opportunityId),
-    ]);
-
-    const { computed, subtotal, discount, total } = computeTotals(parsed.data.items, parsed.data.discount);
-    const ts = statusTimestamps(parsed.data.status, current);
-
-    await prisma.$transaction([
-      prisma.proposal.updateMany({
-        where: { id, organizationId: org },
-        data: {
-          title: parsed.data.title,
-          status: parsed.data.status,
-          opportunityId,
-          companyId,
-          contactId,
-          clientCompany: parsed.data.clientCompany || null,
-          clientName: parsed.data.clientName || null,
-          clientEmail: parsed.data.clientEmail || null,
-          clientPhone: parsed.data.clientPhone || null,
-          clientAddress: parsed.data.clientAddress || null,
-          intro: parsed.data.intro || null,
-          notes: parsed.data.notes || null,
-          validUntil: dateOrNull(parsed.data.validUntil),
-          discount,
-          subtotal,
-          total,
-          sentAt: ts.sentAt,
-          decidedAt: ts.decidedAt,
-        },
-      }),
-      prisma.proposalItem.deleteMany({ where: { proposalId: id, organizationId: org } }),
-      prisma.proposalItem.createMany({
-        data: computed.map((it) => ({ ...it, organizationId: org, proposalId: id })),
-      }),
-    ]);
+    // A proposal generated by a budget keeps its items, discount and totals (plan 7d, D5: the lock is in saveProposal).
+    const saved = await saveProposal(ctx.organizationId, id, parsed.data);
+    if (!saved) return { ok: false, error: "unknown" };
 
     revalidatePath("/app/proposals");
     revalidatePath(`/app/proposals/${id}`);

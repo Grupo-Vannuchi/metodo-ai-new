@@ -846,7 +846,9 @@
     "detail": {
       "info": "Informações",
       "createdAt": "Criada em",
-      "opportunity": "Oportunidade"
+      "opportunity": "Oportunidade",
+      "itemsCut": "Mostrando {shown, number} de {total, number} itens. Os demais estão no documento.",
+      "allInDocument": "Ver todos no documento"
     },
     "form": {
       "newTitle": "Nova proposta",
@@ -905,7 +907,14 @@
       "total": "Total",
       "save": "Salvar",
       "saving": "Salvando…",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "unit": "Un.",
+      "locked": {
+        "title": "Gerada pelo orçamento {code}, versão {number}",
+        "hint": "Os itens, o desconto e o total vêm do orçamento e não se editam aqui. Para mudar, apague a proposta e gere de novo pelo orçamento.",
+        "summary": "{count, plural, one {# item} other {# itens}} · total {total}",
+        "view": "Ver os itens"
+      }
     },
     "attachments": {
       "title": "Anexos",
@@ -928,6 +937,16 @@
       "invalid": "Dados inválidos.",
       "unauthorized": "Sessão expirada.",
       "unknown": "Algo deu errado."
+    },
+    "budget": {
+      "title": "Orçamento",
+      "from": "Gerada pelo orçamento {code}, versão {number} ({status}).",
+      "newer": "Este orçamento já tem a versão {number} aprovada.",
+      "cost": "Custo",
+      "price": "Preço de venda",
+      "bdi": "BDI ({pct}%)",
+      "taxes": "Impostos ({pct}%)",
+      "open": "Abrir orçamento {code} v{number}"
     }
   },
   "proposalTemplates": {
@@ -5376,6 +5395,32 @@
         "notFound": "{n, plural, one {# linha não encontrada} other {# linhas não encontradas}}: {codes}",
         "more": "e mais {m, plural, one {# código} other {# códigos}}.",
         "allFound": "Todas as linhas e todos os ajustes existem na tabela nova."
+      }
+    },
+    "proposal": {
+      "generate": "Gerar proposta",
+      "level": "Nível da proposta",
+      "confirm": "Gerar a proposta da versão {number} por {level}? Ela nasce em rascunho no CRM, só com o preço de venda (o custo, o BDI e os impostos não vão), e os itens não se editam: para mudar, apague a proposta e gere de novo.",
+      "open": "Abrir proposta {code}",
+      "dropped": "A proposta {code} foi gerada sem o vínculo com {links}: o registro foi excluído do CRM.",
+      "goTo": "Abrir a proposta",
+      "levels": {
+        "STAGE": "Etapas",
+        "SUBSTAGE": "Subetapas",
+        "SERVICE": "Serviços"
+      },
+      "droppedLink": {
+        "opportunity": "a oportunidade",
+        "company": "a empresa",
+        "contact": "o contato"
+      },
+      "error": {
+        "unauthorized": "Sem acesso para gerar a proposta, ou a sessão expirou. Entre de novo.",
+        "invalid": "Pedido inválido. Atualize a página.",
+        "not_found": "Versão não encontrada.",
+        "not_approved": "Só uma versão aprovada gera proposta.",
+        "too_large": "Um valor passa do limite da proposta (R$ 999.999.999.999,99). Nada foi gerado.",
+        "unknown": "Não deu certo. Tente de novo."
       }
     }
   },

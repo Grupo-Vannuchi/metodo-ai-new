@@ -116,13 +116,15 @@ export async function getTopProducts(
 ): Promise<TopProductRow[]> {
   const db = tenantDb(organizationId);
   const created = instantFilter(range);
-  // With a funnel, only proposals of that funnel's opportunities (a proposal without one is "Geral" only).
+  // With a funnel, only proposals of that funnel's opportunities (a proposal without one is "Geral" only). The budget's
+  // proposals (plan 7d) never count: thousands of lines would take the ranking and the reading window.
   const proposal = {
+    budgetVersionId: null,
     ...(created ? { createdAt: created } : {}),
     ...(pipelineId ? { opportunity: { is: { pipelineId } } } : {}),
   };
   const items = await db.proposalItem.findMany({
-    where: Object.keys(proposal).length ? { proposal } : {},
+    where: { proposal },
     select: { proposalId: true, productServiceId: true, name: true, quantity: true, total: true },
     orderBy: { createdAt: "desc" },
     take: RANKING_SCAN,

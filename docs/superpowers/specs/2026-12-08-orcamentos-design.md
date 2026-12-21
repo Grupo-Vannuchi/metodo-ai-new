@@ -378,24 +378,29 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
     insert, com o índice único (empresa, ano, número) como segunda rede.
 - **Ao centavo:** Σ qtd × PU da proposta = total do orçamento, em qualquer nível (§3, as contas).
 - **Travada no servidor:**
-  - `Proposal.budgetVersionId` (FK com `onDelete: Restrict`) marca a proposta gerada. Com ele preenchido, o
-    `updateProposal` **ignora** os itens e o desconto da entrada e mantém os guardados, sem `deleteMany` e sem
-    `createMany`.
-  - O formulário mostra os itens só para leitura, com o aviso "Gerada pelo orçamento X vN", e sem o campo de itens da
-    IA.
+  - `Proposal.budgetVersionId` (FK com `onDelete: NoAction`, índice único) marca a proposta gerada. Com ele
+    preenchido, o `updateProposal` **ignora** os itens e o desconto da entrada e mantém os guardados, sem `deleteMany`
+    e sem `createMany`.
+  - O formulário, no lugar do editor de itens, mostra o aviso "Gerada pelo orçamento X vN", a contagem, o total e o
+    link para o detalhe (plano 7d, D6: carregar milhares de linhas no formulário só para ler pesa); e sem o campo de
+    itens da IA. O detalhe mostra até 200 itens; o documento, todos (a prova da Task 5 do 7d: com 4.890 itens, o
+    HTML do detalhe levou 20,8 s no dev).
   - Continuam editáveis: título, texto, cliente, validade, layout e status. O envio e o aceite seguem como hoje,
     inclusive a automação `proposal_accepted`.
   - O desconto fica 0.
-  - Com `Restrict`, uma versão (ou um orçamento) que gerou proposta só pode ser apagada depois que apagarem a
-    proposta. Com `SetNull`, a proposta seria destravada em silêncio, e o `money()` arredondaria 12,345 para 12,35.
+  - Com a FK, uma versão (ou um orçamento) que gerou proposta só pode ser apagada depois que apagarem a proposta.
+    Com `SetNull`, a proposta seria destravada em silêncio, e o `money()` arredondaria 12,345 para 12,35. `NoAction`
+    (e não `Restrict`) confere no fim do comando (plano 7d, P1). Nem `proposals` nem `budgets` têm FK para
+    `organizations`: quem limpa uma empresa apaga as propostas antes dos orçamentos.
 - **Sem o limite de 100 linhas:** quem escreve a proposta gerada é o módulo, não o formulário, e a trava impede a
   regravação.
 - **A unidade:** `proposal_items.unit`, opcional. O documento mostra a coluna **"Un."** só quando algum item tem
   unidade, então as propostas feitas à mão não mudam.
 - **A quantidade com 3 casas:**
-  - `proposal_items.quantity` passa a DECIMAL(14,3), uma mudança que alarga a coluna sem perder dado;
-  - o documento e o detalhe mostram até 3 casas, com `Intl` pt-BR (o detalhe hoje mostra o número cru, e "12.345" se
-    leria doze mil);
+  - `proposal_items.quantity` passa a DECIMAL(15,3), uma mudança que alarga a coluna sem perder dado (o (14,3)
+    estreitaria a parte inteira de 12 para 11 dígitos; plano 7d, D9);
+  - o documento e o detalhe mostram até 3 casas: o detalhe pelo idioma da tela; o documento em pt-BR (o detalhe hoje
+    mostra o número cru, e "12.345" se leria doze mil);
   - o `money()` da proposta feita à mão não muda.
 - **A aba "Orçamento"** da proposta gerada é só de leitura:
   - mostra a versão e a situação para quem tem a proposta;
@@ -496,7 +501,7 @@ model BudgetNode { organizationId, versionId, parentId?, position, kind (GROUP|C
 model BudgetInputPrice { organizationId, versionId, code, price Decimal(14,2)  @@unique([versionId, code]) }
 model BudgetSettings { organizationId @unique, bdi, tax, lastUfs String[], lastRegimes SinapiRegime[] }
 
-// CRM: Proposal.budgetVersionId String? (Restrict); ProposalItem.unit String?; ProposalItem.quantity → Decimal(14,3)
+// CRM: Proposal.budgetVersionId String? @unique (NoAction); ProposalItem.unit String?; ProposalItem.quantity → Decimal(15,3)
 // Obras: Obra.budgetVersionId String? (Restrict)
 ```
 
@@ -506,7 +511,8 @@ model BudgetSettings { organizationId @unique, bdi, tax, lastUfs String[], lastR
   - a da importação e a de apagar o mês (`pg_advisory_xact_lock`) levam a empresa e o mês na chave;
   - a do código do orçamento leva a empresa;
   - a da fatia é global (`pg_try_advisory_xact_lock`), só para limitar a memória.
-- **As duas FKs entre módulos** (`Proposal.budgetVersionId` e `Obra.budgetVersionId`, com `Restrict`) são exceção à
+- **As duas FKs entre módulos** (`Proposal.budgetVersionId`, com `NoAction` desde o plano 7d, e `Obra.budgetVersionId`,
+  com `Restrict`) são exceção à
   convenção sem FK, como o `requestItemId` do 5b, e ficam registradas no guia 03 com o motivo:
   - na proposta, a FK sustenta a trava;
   - na obra, ela guarda o elo informativo, que não pode ficar órfão.
