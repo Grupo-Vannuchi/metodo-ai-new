@@ -905,7 +905,14 @@
       "total": "Total",
       "save": "Salvar",
       "saving": "Salvando…",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "unit": "Un.",
+      "locked": {
+        "title": "Gerada pelo orçamento {code}, versão {number}",
+        "hint": "Os itens, o desconto e o total vêm do orçamento e não se editam aqui. Para mudar, apague a proposta e gere de novo pelo orçamento.",
+        "summary": "{count, plural, one {# item} other {# itens}} · total {total}",
+        "view": "Ver os itens"
+      }
     },
     "attachments": {
       "title": "Anexos",
@@ -928,6 +935,16 @@
       "invalid": "Dados inválidos.",
       "unauthorized": "Sessão expirada.",
       "unknown": "Algo deu errado."
+    },
+    "budget": {
+      "title": "Orçamento",
+      "from": "Gerada pelo orçamento {code}, versão {number} ({status}).",
+      "newer": "Este orçamento já tem a versão {number} aprovada.",
+      "cost": "Custo",
+      "price": "Preço de venda",
+      "bdi": "BDI ({pct}%)",
+      "taxes": "Impostos ({pct}%)",
+      "open": "Abrir orçamento {code} v{number}"
     }
   },
   "proposalTemplates": {

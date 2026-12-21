@@ -13,6 +13,8 @@ export type ScopeFormSnapshot = {
   clientCompany: string;
   clientName: string;
   items: { name: string; description: string; quantity: number }[];
+  /** How many items past the list (plan 7d, D7): the AI gets at most 50. */
+  more?: number;
   opportunityId: string;
   current: string;
 };

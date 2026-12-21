@@ -16,6 +16,8 @@ export type ScopeInput = {
   clientCompany: string;
   clientName: string;
   items: { name: string; description: string; quantity: number }[];
+  /** How many items past the list (plan 7d, D7). */
+  more: number;
   opportunityId: string;
   /** What the person wants considered ("prazo de 60 dias, inclui ART"). */
   instruction: string;
@@ -84,6 +86,7 @@ function userMessage(input: ScopeInput, sellerName: string, facts: string[]): st
       ...items.map((i) => `- ${i.name.trim()} (quantidade: ${i.quantity})${i.description.trim() ? `: ${i.description.trim()}` : ""}`),
     );
   }
+  if (input.more > 0) lines.push(`- e mais ${input.more} itens`);
   lines.push(...facts);
   const parts = [`<dados_da_proposta>\n${lines.join("\n")}\n</dados_da_proposta>`];
   if (input.instruction.trim()) parts.push(`<instrucao>\n${input.instruction.trim()}\n</instrucao>`);

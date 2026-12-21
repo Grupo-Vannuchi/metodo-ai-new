@@ -6,8 +6,9 @@
  * header, the client links and the company defaults (src/lib/budget/budgets.ts, src/lib/queries/budgets.ts); and its
  * nodes (Orçamentos 7c-2): the price book, the writes with the version, the recompute and the tree
  * (src/lib/budget/pricing.ts, nodes.ts, src/lib/queries/budget-tree.ts); and the proposal generated from an approved
- * version (Orçamentos 7d): src/lib/budget/proposal.ts, its lock (src/lib/proposals/save.ts) and the AI's stages
- * (src/lib/queries/budget-proposal.ts).
+ * version (Orçamentos 7d): src/lib/budget/proposal.ts, its lock (src/lib/proposals/save.ts), the AI's stages and the
+ * "Orçamento" section (src/lib/queries/budget-proposal.ts), the document (src/lib/proposals/document.ts) and the
+ * Painel's most quoted (src/lib/queries/dashboard-extra.ts).
  *
  * Creates two companies (`SINAPI-DB-A/B-<stamp>`; one case a third, `SINAPI-DB-C-<stamp>`) and ALWAYS deletes them with
  * all they hold, and their files in `.media-private/sinapi/<company>/`, even when a check fails. A run that is killed
@@ -57,7 +58,7 @@ import {
   nodeEditSchema,
   serviceSchema,
 } from "@/lib/budget/rules";
-import { compositionCost as costOf, inputCost, toD, lineMoney, money, rollUp } from "@/lib/budget/engine";
+import { compositionCost as costOf, inputCost, toD, lineMoney, money, rollUp, summary } from "@/lib/budget/engine";
 import { priceBookFor } from "@/lib/budget/pricing";
 import { resetInputPrice, setInputPrice } from "@/lib/budget/input-prices";
 import { tenantDb } from "@/lib/tenant-db";
@@ -77,10 +78,12 @@ import { getBudgetTree } from "@/lib/queries/budget-tree";
 import { searchSinapi } from "@/lib/queries/budget-search";
 import { getBudgetInputs } from "@/lib/queries/budget-inputs";
 import { generateProposal } from "@/lib/budget/proposal";
-import { proposalAiStages } from "@/lib/queries/budget-proposal";
+import { proposalAiStages, proposalBudgetInfo } from "@/lib/queries/budget-proposal";
 import { saveProposal } from "@/lib/proposals/save";
 import { getProposal } from "@/lib/queries/proposals";
 import { updateProposalSchema } from "@/lib/validations/proposal";
+import { renderProposalDocument } from "@/lib/proposals/document";
+import { getTopProducts } from "@/lib/queries/dashboard-extra";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:orcamentos:db", connectionString);
@@ -2261,6 +2264,78 @@ check("isolation: another company never generates from, reads or lists A's gener
   assert.equal(await getProposal(ctx.orgB, r.proposalId), null);
   assert.deepEqual(await proposalAiStages(ctx.orgB, b.versionId), { items: [], more: 0 });
   assert.equal(await proposalCount(ctx.orgB), 0);
+});
+
+check("proposal document: the sale price only, 'Un.' and 3 places; a proposal by hand without 'Un.' (plan 7d, D10, P6)", async () => {
+  const b = await proposalBudget();
+  const r = await generateProposal(ctx.orgA, MOVER, b.versionId, "SERVICE");
+  assert.ok(r.ok, JSON.stringify(r));
+  const proposal = await getProposal(ctx.orgA, r.proposalId);
+  assert.ok(proposal);
+  const html = renderProposalDocument(proposal, { orgName: "Empresa" });
+  const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+  assert.ok(html.includes("<th>Item</th><th>Un.</th>"), "the unit column");
+  assert.ok(html.includes("12,345"), "three places, pt-BR");
+  for (const it of proposal.items) {
+    assert.ok(html.includes(BRL.format(it.unitPrice)) && html.includes(BRL.format(it.total)), `${it.name}: the sale price`);
+  }
+  const lines = await prisma.budgetNode.findMany({ where: { versionId: b.versionId, organizationId: ctx.orgA } });
+  const version = await prisma.budgetVersion.findFirstOrThrow({ where: { id: b.versionId, organizationId: ctx.orgA } });
+  const costs = [
+    ...lines.flatMap((l) => [l.unitCost, l.totalCost]).filter((x): x is NonNullable<typeof x> => x !== null),
+    version.totalCost,
+  ];
+  for (const c of costs) assert.ok(!html.includes(BRL.format(Number(c))), `no cost in the document (${c.toFixed(2)})`);
+  const byHand = renderProposalDocument(
+    { ...proposal, items: [{ name: "Item à mão", description: null, unit: null, quantity: 2.5, unitPrice: 10, total: 25 }] },
+    { orgName: "Empresa" },
+  );
+  assert.ok(!byHand.includes("Un."), "no unit column without a unit");
+  assert.ok(byHand.includes("<td class=\"num\">2,5</td>"));
+});
+
+check("proposal budget info: the version, its status and a newer approved one for everyone; the money only with the screen (plan 7d, D4, P6)", async () => {
+  const b = await proposalBudget();
+  const budget = await prisma.budget.findFirstOrThrow({ where: { id: b.budgetId, organizationId: ctx.orgA } });
+  const base = { budgetId: b.budgetId, code: budget.code, number: 1, status: "APPROVED", newerApproved: null };
+  assert.deepEqual(await proposalBudgetInfo(ctx.orgA, b.versionId, false), { ...base, money: null });
+  const v = await prisma.budgetVersion.findFirstOrThrow({ where: { id: b.versionId, organizationId: ctx.orgA } });
+  const s = summary(toD(v.totalCost), toD(v.totalPrice), toD(v.tax));
+  assert.deepEqual(await proposalBudgetInfo(ctx.orgA, b.versionId, true), {
+    ...base,
+    money: {
+      cost: s.cost.toFixed(2),
+      price: s.price.toFixed(2),
+      bdiPct: "25.00",
+      taxPct: "8.65",
+      bdi: s.bdi.toFixed(2),
+      taxes: s.taxes.toFixed(2),
+    },
+  });
+  const made = await newVersion(ctx.orgA, OWNER.userId, b.budgetId);
+  assert.ok(made.ok, JSON.stringify(made));
+  assert.deepEqual(await approveVersion(ctx.orgA, OWNER.userId, b.budgetId, made.versionId, 0), { ok: true });
+  assert.deepEqual(await proposalBudgetInfo(ctx.orgA, b.versionId, false), { ...base, newerApproved: 2, money: null });
+  assert.equal(await proposalBudgetInfo(ctx.orgB, b.versionId, true), null);
+});
+
+check("the most quoted leaves the generated proposals out (plan 7d, spec §4)", async () => {
+  const b = await proposalBudget();
+  const r = await generateProposal(ctx.orgA, MOVER, b.versionId, "SERVICE");
+  assert.ok(r.ok, JSON.stringify(r));
+  await prisma.proposal.create({
+    data: {
+      organizationId: ctx.orgA,
+      title: "À mão",
+      subtotal: 10,
+      total: 10,
+      items: { create: [{ organizationId: ctx.orgA, name: "Produto à mão", quantity: 1, unitPrice: 10, total: 10 }] },
+    },
+  });
+  const names = (await getTopProducts(ctx.orgA, {}, null, 50)).map((row) => row.name);
+  assert.ok(names.includes("Produto à mão"), JSON.stringify(names));
+  const generated = await prisma.proposalItem.findMany({ where: { proposalId: r.proposalId, organizationId: ctx.orgA } });
+  for (const it of generated) assert.ok(!names.includes(it.name), `${it.name} out of the ranking`);
 });
 
 async function main() {

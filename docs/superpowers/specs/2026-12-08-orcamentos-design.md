@@ -398,8 +398,8 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
 - **A quantidade com 3 casas:**
   - `proposal_items.quantity` passa a DECIMAL(15,3), uma mudança que alarga a coluna sem perder dado (o (14,3)
     estreitaria a parte inteira de 12 para 11 dígitos; plano 7d, D9);
-  - o documento e o detalhe mostram até 3 casas, com `Intl` pt-BR (o detalhe hoje mostra o número cru, e "12.345" se
-    leria doze mil);
+  - o documento e o detalhe mostram até 3 casas: o detalhe pelo idioma da tela; o documento em pt-BR (o detalhe hoje
+    mostra o número cru, e "12.345" se leria doze mil);
   - o `money()` da proposta feita à mão não muda.
 - **A aba "Orçamento"** da proposta gerada é só de leitura:
   - mostra a versão e a situação para quem tem a proposta;
