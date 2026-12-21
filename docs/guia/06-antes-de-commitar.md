@@ -742,7 +742,8 @@ lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer 
   total, sem ser "sem custo"), o "sem custo" que ganha preço e o inverso, o insumo direto, o item livre intocado, os
   ajustes mantidos e os apagados, os totais pela soma das linhas e o BDI e os impostos iguais; sem rascunho, a cópia da
   aprovada, que fica intacta; a volta ao mês antigo; as recusas antes da cópia; a contagem do `writeNodeCatalog`; a
-  trava.
+  trava; e o "não encontrado" contado à parte do "sem custo" na árvore, fora da lista de insumos e nunca tocado por um
+  ajuste.
 
 Cada caso foi conferido com uma mutação que o quebra (as tabelas dos planos do 7b-2, Task 2, do 7c-1, do 7c-2, do 7c-3a,
 do 7c-3b-1 e do 7c-3b-2). Cria as empresas `SINAPI-DB-A/B-<carimbo>` e as apaga, com os arquivos em

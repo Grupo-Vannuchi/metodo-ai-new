@@ -1688,12 +1688,14 @@ function monthPair(): Promise<string> {
       ["INPUT", "4702", "INSUMO 4702", "1.00"],
       ["INPUT", "4703", "INSUMO 4703", "6.00"],
       ["INPUT", "4704", "INSUMO 4704", "4.00"],
+      ["COMPOSITION", "3706", "SERVICO 3706", "15.00"],
+      ["INPUT", "4706", "INSUMO 4706", "2.00"],
     ];
     for (const [kind, code, description, value] of june) {
       await catalogItem(code, description, kind);
       await priceInA(kind, code, value);
     }
-    for (const code of ["3701", "3702", "3705"]) await recipeInA(code, [["INPUT", "4702", "1"]]);
+    for (const code of ["3701", "3702", "3705", "3706"]) await recipeInA(code, [["INPUT", "4702", "1"]]);
     const sep = await rawTable(MOVE_MONTH, true);
     const items: ["COMPOSITION" | "INPUT", string, string, string, string][] = [
       ["COMPOSITION", "3701", "SERVICO 3701 SETEMBRO", "M2", "20.00"],
@@ -1925,6 +1927,56 @@ check("the month change waits for the budget's lock (D2)", async () => {
   await held.done;
   const r = await pending;
   assert.ok(r.ok, JSON.stringify(r));
+});
+
+check("the tree counts 'não encontrado' apart: noCost without it, notFoundBelow and summary.notFound (plan 7c-3b-2, D6)", async () => {
+  const jan = await monthPair();
+  const d = await monthDraft();
+  const r = await changeTable(ctx.orgA, MOVER, d.budgetId, jan, d.version);
+  assert.ok(r.ok, JSON.stringify(r));
+  const tree = (await getBudgetTree(ctx.orgA, d.versionId))!;
+  const node = (key: string) => tree.nodes.find((n) => n.code === key || n.name === key)!;
+  assert.deepEqual([node("3702").noCost, node("3702").notFound], [false, true], "not found is not 'sem custo'");
+  assert.deepEqual([node("3705").noCost, node("3705").notFound], [true, false]);
+  for (const group of ["Etapa troca", "Subetapa troca"]) {
+    assert.deepEqual([node(group).noCostBelow, node(group).notFoundBelow], [1, 1], `${group}: the counts apart`);
+  }
+  assert.deepEqual([tree.summary.noCost, tree.summary.notFound], [1, 1]);
+});
+
+check("the input list skips 'não encontrado' lines (plan 7c-3b-2, D6)", async () => {
+  const jan = await monthPair();
+  const d = await monthDraft();
+  const sub = (await nodesOf(d.versionId)).get("Subetapa troca")!.id;
+  let v = d.version;
+  for (const [kind, code] of [["COMPOSITION", "3706"], ["INPUT", "4706"]] as const) {
+    const r = await addService(ctx.orgA, d.versionId, v, svc(sub, kind, code, 1));
+    assert.ok(r.ok, JSON.stringify(r));
+    v = r.version;
+  }
+  const r = await changeTable(ctx.orgA, MOVER, d.budgetId, jan, v);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.notice.notFoundCodes, ["3702", "3706", "4706"]);
+  const list = (await getBudgetInputs(ctx.orgA, d.versionId))!;
+  const codes = list.rows.map((row) => row.code);
+  assert.ok(!codes.includes("4706"), "the direct input not found is out of the list");
+  assert.equal(list.unexploded, 1, "only the 3705 (no recipe in the month) is unexploded; the not found 3702 and 3706 are out");
+});
+
+check("an adjustment never touches a 'não encontrado' line (plan 7c-3b-2, D6)", async () => {
+  const jan = await monthPair();
+  const d = await monthDraft();
+  const r = await changeTable(ctx.orgA, MOVER, d.budgetId, jan, d.version);
+  assert.ok(r.ok, JSON.stringify(r));
+  const before = (await linesOf(d.versionId)).get("3702")!;
+  const a = await setInputPrice(ctx.orgA, MOVER, d.versionId, d.version + 1, adj("4703", 10));
+  assert.ok(a.ok, JSON.stringify(a));
+  const after = (await linesOf(d.versionId)).get("3702")!;
+  assert.deepEqual(
+    [after.unitCost, after.noCost, after.notFound, after.updatedAt.getTime()],
+    [before.unitCost, before.noCost, before.notFound, before.updatedAt.getTime()],
+    "the not found line: the same cost, flags and updatedAt",
+  );
 });
 
 async function main() {

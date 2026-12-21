@@ -21,7 +21,8 @@ export async function getBudgetInputs(organizationId: string, versionId: string)
   if (!v) return null;
   const month = v.sinapiTable.month;
   const nodes = await db.budgetNode.findMany({
-    where: { versionId, kind: { in: ["COMPOSITION", "INPUT"] } },
+    // A line "não encontrado" (plan 7c-3b-2, D6) does not explode in the month: it stays out of the list.
+    where: { versionId, kind: { in: ["COMPOSITION", "INPUT"] }, notFound: false },
     select: { kind: true, code: true, quantity: true },
   });
   const lines: InputLine[] = [];
