@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
   type NodeActionResult,
 } from "@/app/actions/budget-nodes";
 import { BUDGET_GROUP_MAX_DEPTH, BUDGET_QUANTITY_MAX, initiallyCollapsed } from "@/lib/budget/rules";
+import { outline } from "@/lib/budget/outline";
 import type { BudgetTree as Tree, TreeNode } from "@/lib/queries/budget-tree";
 import type { BudgetInputs } from "@/lib/queries/budget-inputs";
 import { BudgetSearchPanel } from "@/components/orcamentos/budget-search-panel";
@@ -75,6 +76,8 @@ export function BudgetTree({
   }
   const qty = (s: string | null) =>
     s === null ? "" : Number(s).toLocaleString(locale, { maximumFractionDigits: 3 });
+  // The outline numbers, the same as the generated proposal's (plan 7d, E4).
+  const numbers = useMemo(() => outline(tree.nodes), [tree.nodes]);
 
   /** One answer from any write of this screen (the panels call it too). */
   function finish(r: NodeActionResult, after?: () => void) {
@@ -234,10 +237,12 @@ export function BudgetTree({
                         title={collapsed.has(n.id) ? t("expand") : t("collapse")}
                       >
                         {collapsed.has(n.id) ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+                        <span className="tabular-nums text-muted-foreground">{numbers.get(n.id)} </span>
                         {n.name}
                       </button>
                     ) : (
                       <span className="line-clamp-2" title={n.code ? `${n.code} · ${n.name}` : n.name}>
+                        <span className="tabular-nums text-muted-foreground">{numbers.get(n.id)} </span>
                         {n.code ? <span className="tabular-nums text-muted-foreground">{n.code} · </span> : null}
                         {n.name}
                       </span>

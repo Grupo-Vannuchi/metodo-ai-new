@@ -11,6 +11,8 @@ import { getBudgetTree } from "@/lib/queries/budget-tree";
 import { getBudgetInputs } from "@/lib/queries/budget-inputs";
 import { BudgetTree } from "@/components/orcamentos/budget-tree";
 import { BudgetVersionActions } from "@/components/orcamentos/budget-version-actions";
+import { BudgetProposalButton } from "@/components/orcamentos/budget-proposal-button";
+import { proposalsOfVersions } from "@/lib/queries/budget-proposal";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { approvalBlockers, versionParam } from "@/lib/budget/rules";
@@ -73,6 +75,15 @@ export default async function BudgetPage({
   const hasApproved = budget.versions.some((v) => v.status === "APPROVED");
   const blockers = showingDraft && tree ? approvalBlockers(tree.nodes) : null;
   const approvers = await memberNames(ctx.organizationId, budget.versions.map((v) => v.approvedById));
+  // "Gerar proposta" (plan 7d): on an approved version, for whoever also has the CRM's proposals (the action checks
+  // both screens again); and "Abrir proposta" when the version already has one.
+  const canProposals = canUseScreen(ctx, "proposals");
+  const proposals = canProposals
+    ? await proposalsOfVersions(
+        ctx.organizationId,
+        budget.versions.filter((v) => v.status === "APPROVED").map((v) => v.id),
+      )
+    : null;
   const day = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: "America/Sao_Paulo" });
   const base = `/app/orcamentos/${budget.id}`;
   // "Atualizar para outro mês" (plan 7c-3b-2, D8): on the draft shown, or on the last approved one when there is no
@@ -148,6 +159,11 @@ export default async function BudgetPage({
                     ? t("versions.approvedOn", { date: day.format(v.approvedAt), name: approvers.get(v.approvedById)! })
                     : t("versions.approvedOnNoName", { date: day.format(v.approvedAt) })}
                 </p>
+              ) : null}
+              {v.status === "APPROVED" && proposals ? (
+                <div className="mt-2">
+                  <BudgetProposalButton versionId={v.id} number={v.number} proposal={proposals.get(v.id) ?? null} />
+                </div>
               ) : null}
             </li>
           ))}

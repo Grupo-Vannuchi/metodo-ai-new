@@ -50,3 +50,13 @@ export async function proposalBudgetInfo(organizationId: string, versionId: stri
   }
   return { budgetId: v.budgetId, code: v.budget.code, number: v.number, status: v.status, newerApproved: newer?.number ?? null, money };
 }
+
+/** The proposals of these versions, by version (the budget page's "Abrir proposta"). */
+export async function proposalsOfVersions(organizationId: string, versionIds: string[]) {
+  if (versionIds.length === 0) return new Map<string, { id: string; code: string | null }>();
+  const rows = await tenantDb(organizationId).proposal.findMany({
+    where: { budgetVersionId: { in: versionIds } },
+    select: { id: true, code: true, budgetVersionId: true },
+  });
+  return new Map(rows.map((p) => [p.budgetVersionId!, { id: p.id, code: p.code }]));
+}

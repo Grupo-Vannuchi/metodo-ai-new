@@ -5394,6 +5394,32 @@
         "more": "and {m, plural, one {# more code} other {# more codes}}.",
         "allFound": "Every line and every adjustment exists in the new table."
       }
+    },
+    "proposal": {
+      "generate": "Generate proposal",
+      "level": "Proposal level",
+      "confirm": "Generate the proposal of version {number} by {level}? It starts as a draft in the CRM, with the sale price only (the cost, the BDI and the taxes do not go), and its items are not edited: to change them, delete the proposal and generate it again.",
+      "open": "Open proposal {code}",
+      "dropped": "Proposal {code} was generated without the link to {links}: the record was deleted from the CRM.",
+      "goTo": "Open the proposal",
+      "levels": {
+        "STAGE": "Stages",
+        "SUBSTAGE": "Sub-stages",
+        "SERVICE": "Services"
+      },
+      "droppedLink": {
+        "opportunity": "the opportunity",
+        "company": "the company",
+        "contact": "the contact"
+      },
+      "error": {
+        "unauthorized": "No access to generate the proposal, or your session expired. Sign in again.",
+        "invalid": "Invalid request. Refresh the page.",
+        "not_found": "Version not found.",
+        "not_approved": "Only an approved version generates a proposal.",
+        "too_large": "A value is over the proposal's limit (R$ 999,999,999,999.99). Nothing was generated.",
+        "unknown": "It did not work. Try again."
+      }
     }
   },
   "sinapi": {
