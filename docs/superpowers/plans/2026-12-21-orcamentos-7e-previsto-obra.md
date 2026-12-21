@@ -59,7 +59,7 @@ checks em `tsx`.
   `replaceObraSchedule` e, **só no sucesso e na mesma transação**, grava `budgetVersionId = null` na obra. Criar,
   editar, mover e apagar atividade à mão não tocam na obra e mantêm o elo.
 - **D6. A obra existente** (`budgetToObra`): a fonte (D1, D2) antes; a obra desta empresa (`not_found`), aberta
-  (`closed`); numa transação, o `replaceObraSchedule` e, no sucesso, o `budgetVersionId` e, **só se a pessoa marcou**,
+  (`closed`, pelo `isObraClosed` comum ao `openObra` do cronograma, B5); numa transação, o `replaceObraSchedule` e, no sucesso, o `budgetVersionId` e, **só se a pessoa marcou**,
   o `contractValue` = o `totalPrice` da versão. O preço acima de `CONTRACT_VALUE_MAX` (999.999.999.999, o teto do zod
   da obra, agora exportado de `validations/obra.ts`) com a troca marcada → `too_large`. A caixa vem desmarcada.
 - **D7. A obra nova** (E1): a página `/app/obras/new?orcamento=<versão>&nivel=<L>` abre o formulário preenchido (o
@@ -138,8 +138,8 @@ checks em `tsx`.
 
 **Interfaces (produz):** `ScheduleSourceNode`, `BudgetScheduleItem`, `ScheduleLevelOption`, `ScheduleLevelPlan`,
 `ScheduleMismatch`; `isScheduleLevel(x: unknown): x is number`; `scheduleLevels(counts: readonly { depth: number;
-count: number }[]) → ScheduleLevelPlan`; `scheduleName(n: Pick<ScheduleSourceNode, "kind" | "code" | "name">) →
-string`; `budgetSchedule(nodes: readonly ScheduleSourceNode[], level: number, expectedCost: string) →
+count: number }[]) → ScheduleLevelPlan`; `cutName(text: string, max: number) → string`; `scheduleName(n:
+Pick<ScheduleSourceNode, "kind" | "code" | "name">) → string`; `budgetSchedule(nodes: readonly ScheduleSourceNode[], level: number, expectedCost: string) →
 BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível inválido, `RangeError`).
 
 - [ ] **Step 1: os casos (que falham)**, em `scripts/check-orcamentos.ts`, com o import de
@@ -195,7 +195,9 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
      - `"a".repeat(ACTIVITY_NAME_MAX - 2) + "😀" + "b"` (161 de `.length`; o 159º é a metade alta do par) →
        `"a".repeat(ACTIVITY_NAME_MAX - 2) + "…"` (159), e nenhum código entre `0xD800` e `0xDFFF` sem par;
      - `{ kind: "COMPOSITION", code: "100564", name: "B".repeat(ACTIVITY_NAME_MAX) }` → começa com `"100564 B"`,
-       termina em `"…"`, `length` 160; `{ kind: "GROUP", code: "9", name: "Etapa" }` → `"Etapa"` (grupo sem código).
+       termina em `"…"`, `length` 160; `{ kind: "GROUP", code: "9", name: "Etapa" }` → `"Etapa"` (grupo sem código);
+     - `cutName` com outro teto (B6, o nome da obra nova): `cutName("abcd", 4)` → `"abcd"`; `cutName("abcde", 4)` →
+       `"abc…"`; `cutName("ab😀c", 4)` → `"ab…"` (o 3º é a metade alta do par).
   5. `"obra schedule: too_large past the activity's Decimal(14,2), a sum that does not close, a bad level (plan 7e,
      D1, D2, A2)"`:
      - `[{ id: "g", parentId: null, position: 1, depth: 1, kind: "FREE", code: null, name: "Caro", totalCost:
@@ -270,13 +272,20 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
 
   /**
    * An activity's name (spec §5.2; plan 7e, D3, A3): a SINAPI line's code before its name; a group's and a free item's
-   * name as it is. Past ACTIVITY_NAME_MAX (the zod's `.length`), the first ACTIVITY_NAME_MAX − 1 and "…", without
-   * splitting a surrogate pair.
+   * name as it is; cut at ACTIVITY_NAME_MAX.
    */
   export function scheduleName(n: Pick<ScheduleSourceNode, "kind" | "code" | "name">): string {
     const full = (n.kind === "COMPOSITION" || n.kind === "INPUT") && n.code ? `${n.code} ${n.name}` : n.name;
-    if (full.length <= ACTIVITY_NAME_MAX) return full;
-    let cut = full.slice(0, ACTIVITY_NAME_MAX - 1);
+    return cutName(full, ACTIVITY_NAME_MAX);
+  }
+
+  /**
+   * A text within `max` by the zod's `.length` (plan 7e, A3, B6): the first max − 1 and "…", without splitting a
+   * surrogate pair. The activity's name and the new obra's name (OBRA_NAME_MAX) share it.
+   */
+  export function cutName(text: string, max: number): string {
+    if (text.length <= max) return text;
+    let cut = text.slice(0, max - 1);
     const last = cut.charCodeAt(cut.length - 1);
     if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
     return `${cut}…`;
@@ -450,11 +459,12 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
 
 **Interfaces:** consome `budgetSchedule`, `isScheduleLevel`, `ScheduleMismatch`, `BudgetScheduleItem` (Task 1),
 `lockObraSchedule`, `TooLarge`, `fits`, `toD`. Produz:
+- `isObraClosed(status: ObraStatus) → boolean` (B5);
 - `ScheduleTx`, `ReplaceScheduleError = "has_progress" | "has_requests" | "has_costs" | "needs_confirm"`,
   `replaceObraSchedule(tx, org, obraId, levels, replacing) → { ok: true } | { ok: false; error: ReplaceScheduleError }`,
   `importScheduleLevels(org, obraId, levels, replacing)` (o mesmo retorno);
 - `crmClient(org, links)`, `CrmLinkKind`, `BudgetLinks` (em `crm-links.ts`);
-- `CONTRACT_VALUE_MAX = 999_999_999_999`;
+- `CONTRACT_VALUE_MAX = 999_999_999_999`, `OBRA_NAME_MAX = 160` (B6);
 - `BudgetObraError`, `BudgetScheduleSource = { versionId; budgetId; level; items: BudgetScheduleItem[]; totalPrice:
   string }`, `versionDepthCounts(org, versionIds) → Map<string, { depth; count }[]>`, `budgetScheduleSource(org,
   versionId, level: unknown)`, `scheduleRows(items, org, obraId) → Prisma.ObraActivityCreateManyInput[][]`,
@@ -589,9 +599,15 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
 
   ```ts
   import "server-only";
-  import type { Prisma } from "@prisma/client";
+  import type { ObraStatus, Prisma } from "@prisma/client";
   import { tenantDb, type TenantDb } from "@/lib/tenant-db";
   import { lockObraSchedule } from "@/lib/queries/obra-activities";
+
+  /** DONE or ARCHIVED: the schedule is read only (spec etapa 2 §1). One rule for the spreadsheet, the edits by hand
+   *  (openObra) and the budget (budgetToObra) (plan 7e, B5). */
+  export function isObraClosed(status: ObraStatus): boolean {
+    return status === "DONE" || status === "ARCHIVED";
+  }
 
   /** What the schedule write uses of a tenantDb transaction. */
   export type ScheduleTx = Pick<TenantDb, "obraActivity" | "rdoProgress" | "purchaseRequest" | "purchaseOrder" | "financeEntry"> &
@@ -678,6 +694,9 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
   (e as duas linhas seguintes de hoje, `if (out.ok) revalidatePath(...)` e `return out;`, saem). O comentário do
   `importSchedule` ganha, no fim: "The transaction is src/lib/obras/schedule-replace.ts (plan 7e), which also clears
   the obra's link to a budget version on success." O import de `lockObraSchedule` continua (o `underLock` usa).
+  **B5, a única mudança fora do bloco movido e da chamada:** no `openObra`, a linha `if (obra.status === "DONE" ||
+  obra.status === "ARCHIVED") return { error: "closed" };` vira `if (isObraClosed(obra.status)) return { error:
+  "closed" };`, com o `isObraClosed` no mesmo import do `importScheduleLevels`. Vai declarada no relatório.
 
   **A prova de que só o lugar mudou** (vai ao auditor):
 
@@ -701,7 +720,9 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
 
 - [ ] **Step 5: `src/lib/validations/obra.ts`:** `/** The contract value's ceiling (the form's zod; Orçamentos 7e
   compares the budget's price with it). */ export const CONTRACT_VALUE_MAX = 999_999_999_999;` e o zod usa
-  `z.number().min(0).max(CONTRACT_VALUE_MAX)`.
+  `z.number().min(0).max(CONTRACT_VALUE_MAX)`. E (B6; o teto do zod do nome da obra é 160, conferido)
+  `/** The obra name's ceiling (the form's zod; the new obra from a budget cuts its title to it). */ export const
+  OBRA_NAME_MAX = 160;`, com o zod do nome em `z.string().trim().min(1).max(OBRA_NAME_MAX)`.
 
 - [ ] **Step 6: `src/lib/budget/obra.ts`**
 
@@ -712,7 +733,7 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
   import { TooLarge, fits, toD } from "@/lib/budget/engine";
   import { SCHEDULE_MAX_DEPTH, SCHEDULE_MAX_ITEMS } from "@/lib/obras/schedule";
   import { budgetSchedule, isScheduleLevel, ScheduleMismatch, type BudgetScheduleItem } from "@/lib/budget/obra-schedule";
-  import { replaceObraSchedule, type ReplaceScheduleError } from "@/lib/obras/schedule-replace";
+  import { isObraClosed, replaceObraSchedule, type ReplaceScheduleError } from "@/lib/obras/schedule-replace";
   import { CONTRACT_VALUE_MAX } from "@/lib/validations/obra";
 
   export type BudgetObraError = "not_found" | "not_approved" | "invalid" | "limit" | "too_large" | "mismatch";
@@ -725,6 +746,8 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
     items: BudgetScheduleItem[];
     /** The sale price: the new obra's contract value (decision 12). */
     totalPrice: string;
+    /** How many nodes were read (only down to the level, A2): the measure prints it (plan 7e, B3). */
+    read: number;
   };
 
   /** How many nodes each version has at each depth: one groupBy for all the versions asked (plan 7e, D9). */
@@ -781,7 +804,14 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
       );
       return {
         ok: true,
-        source: { versionId: version.id, budgetId: version.budgetId, level, items, totalPrice: version.totalPrice.toFixed(2) },
+        source: {
+          versionId: version.id,
+          budgetId: version.budgetId,
+          level,
+          items,
+          totalPrice: version.totalPrice.toFixed(2),
+          read: nodes.length,
+        },
       };
     } catch (e) {
       if (e instanceof TooLarge) return { ok: false, error: "too_large" };
@@ -838,7 +868,7 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
     const db = tenantDb(organizationId);
     const obra = await db.obra.findFirst({ where: { id: obraId }, select: { id: true, status: true } });
     if (!obra) return { ok: false, error: "not_found" };
-    if (obra.status === "DONE" || obra.status === "ARCHIVED") return { ok: false, error: "closed" };
+    if (isObraClosed(obra.status)) return { ok: false, error: "closed" };
     const price = toD(src.source.totalPrice);
     if (opts.setContract && !fits(price, toD(CONTRACT_VALUE_MAX))) return { ok: false, error: "too_large" };
     const levels = scheduleRows(src.source.items, organizationId, obra.id);
@@ -884,8 +914,10 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
   - **o pior caso real:** a v1 aprovada do `extras[1]` (10 etapas, 100 subetapas, 4.887 serviços na profundidade 3,
     já com o dinheiro pelo bloco do 7d): `versionDepthCounts` e `scheduleLevels` (padrão 2, 110 itens); uma obra crua
     (`MEDIR-1/26`); 3 × `budgetToObra(org, versão, obra, 2, { replace: true, setContract: false })` (a 1ª sem
-    cronograma): `keep("virar o previsto (5.000 linhas, corte no nível 2: 110 itens)")`, e conferir que as **linhas
-    lidas** ficam na casa de 110 + as contagens (nunca 5.000);
+    cronograma): `keep("virar o previsto (5.000 linhas, corte no nível 2: 110 itens)")`; e imprime o `read` de um
+    `budgetScheduleSource(org, versão, 2)` (esperado 110: só as etapas e as subetapas). **B3:** depois, uma vez, com
+    o `depth: { lte: level }` tirado da leitura (mutação temporária), o mesmo `read` mostra perto de 4.997 e os itens
+    continuam 110 (a função pura filtra de novo); desfazer e conferir o `git diff` limpo do `obra.ts`;
   - **o teto:** um orçamento novo com 10 etapas × 49 itens livres na profundidade 2 (500 nós, custos inteiros), o
     dinheiro pelo `recompute` e a versão aprovada crua: 3 × `budgetToObra` (nível 2, 500 itens) numa obra crua
     (`MEDIR-2/26`) e 3 × `insertObraWithSchedule` (códigos `MEDIR-3..5/26`):
@@ -912,10 +944,12 @@ BudgetScheduleItem[]` (lança `TooLarge`, `ScheduleMismatch` e, com nível invá
   | M20 | no `insertObraWithSchedule`, a obra criada fora da transação (`tenantDb(org).obra.create`) | caso 5 (o item que estoura o banco: a obra fica) |
 
   O filtro `depth: { lte: level }` da leitura dos nós (A2) não tem mutação que derrube um caso: a função pura filtra de
-  novo (defesa em profundidade), e o resultado é o mesmo. Ele é de desempenho: a prova é a medida do Step 8 (5.000
-  linhas, nível 2) e a leitura do código.
+  novo (defesa em profundidade), e o resultado é o mesmo. Ele é de desempenho: a prova é o `read` da medida, com e
+  sem o filtro (Step 8, B3).
 
-- [ ] **Step 10: guias.** Guia 03, um item depois de "**A proposta gerada (Orçamentos 7d):**": "**O previsto da obra
+- [ ] **Step 10: guias e o relatório.** No relatório ao auditor (B4), a saída de `grep -rn "budgetVersionId" src/`:
+  só o `importScheduleLevels` (null), o `budgetToObra` e o `insertObraWithSchedule` escrevem no elo da obra; o resto
+  só lê. Guia 03, um item depois de "**A proposta gerada (Orçamentos 7d):**": "**O previsto da obra
   (Orçamentos 7e):** `obras.budgetVersionId` é FK para `budget_versions`, `ON DELETE RESTRICT`, com índice não único:
   a outra exceção à convenção sem FK entre módulos, porque guarda o elo informativo, que não pode ficar órfão. Nem
   `obras` nem `budgets` têm FK para `organizations`: quem limpa uma empresa apaga (ou solta) as obras antes dos
@@ -1378,7 +1412,9 @@ Map<string, LinkedObra[]>`, `obraBudgetSource(org, versionId) → { budgetId; co
   company; the level asked when it fits, else the default; the links that still exist; the price over the contract's
   ceiling left out (plan 7e, D7, A7)"`:
   - o `proposalBudget()` (com o CRM): `budgetObraPrefill(orgA, versão, "2")` → `ok`, `level 2`, `items 5`, `cuts
-    true`, o código e o número, o título, os três elos, `price` = o `totalPrice`, `priceFits true`;
+    true`, o código e o número, o `name` = o título, os três elos, `price` = o `totalPrice`, `priceFits true`;
+  - o título trocado (cru) por `"a".repeat(OBRA_NAME_MAX - 2) + "😀" + "b"` → `name` =
+    `"a".repeat(OBRA_NAME_MAX - 2) + "…"` (B6: cortado como o nome da atividade, sem partir o par);
   - `nivel` `"9"`, `"x"`, `undefined` → `level 3` (o padrão), `cuts false`;
   - a empresa do orçamento apagada (cru) → `links.companyId` = a da oportunidade (o `crmClient`);
   - `null` para: o `approvableDraft()` (rascunho), a versão de B, um id inexistente, um id de 65 caracteres;
@@ -1388,7 +1424,7 @@ Map<string, LinkedObra[]>`, `obraBudgetSource(org, versionId) → { budgetId; co
   Run: `npm run check:orcamentos:db` → falha.
 
 - [ ] **Step 2: `budgetObraPrefill`**, em `src/lib/queries/budget-obra.ts` (com os imports de `crmClient`,
-  `CONTRACT_VALUE_MAX`, `fits` e `toD`):
+  `cutName`, `OBRA_NAME_MAX`, `CONTRACT_VALUE_MAX`, `fits` e `toD`):
 
   ```ts
   export type BudgetObraPrefill =
@@ -1400,7 +1436,8 @@ Map<string, LinkedObra[]>`, `obraBudgetSource(org, versionId) → { budgetId; co
         cuts: boolean;
         code: string;
         number: number;
-        title: string;
+        /** The budget's title cut to OBRA_NAME_MAX (cutName, B6): the new obra's name. */
+        name: string;
         links: { opportunityId: string | null; companyId: string | null; contactId: string | null };
         price: string;
         /** Within the obra form's contract ceiling: otherwise the field opens empty, with a notice. */
@@ -1444,7 +1481,7 @@ Map<string, LinkedObra[]>`, `obraBudgetSource(org, versionId) → { budgetId; co
       cuts: option.cuts,
       code: v.budget.code,
       number: v.number,
-      title: v.budget.title,
+      name: cutName(v.budget.title, OBRA_NAME_MAX),
       links: { opportunityId: client.opportunityId, companyId: client.companyId, contactId: client.contactId },
       price: v.totalPrice.toFixed(2),
       priceFits: fits(toD(v.totalPrice), toD(CONTRACT_VALUE_MAX)),
@@ -1517,7 +1554,7 @@ Map<string, LinkedObra[]>`, `obraBudgetSource(org, versionId) → { budgetId; co
   const defaults = fromBudget
     ? {
         ...EMPTY_OBRA_FORM,
-        name: fromBudget.title.slice(0, 160),
+        name: fromBudget.name,
         companyId: fromBudget.links.companyId ?? "",
         contactId: fromBudget.links.contactId ?? "",
         contractValue: fromBudget.priceFits ? Number(fromBudget.price) : null,
@@ -1597,6 +1634,7 @@ Map<string, LinkedObra[]>`, `obraBudgetSource(org, versionId) → { budgetId; co
   | M25 | `budgetObraPrefill` sem o `status !== "APPROVED"` | o caso da Task 4 (o rascunho) |
   | M26 | o nível pedido aceito sem o `o.fits` | o caso da Task 4 (com uma versão em que o nível pedido não cabe: o `rawApproved` de 501 itens na profundidade 2 sob uma etapa, `nivel "2"` → o padrão 1) |
   | M27 | `priceFits` sempre verdadeiro | o caso da Task 4 |
+  | M28 | `name: v.budget.title` (sem o `cutName`) | o caso da Task 4 (o título de 161) |
 
   (O caso da Task 4 ganha, para a M26, a versão de 1 etapa + 501 itens na profundidade 2: `nivel "2"` → `level 1`.)
 
@@ -1606,8 +1644,12 @@ Map<string, LinkedObra[]>`, `obraBudgetSource(org, versionId) → { budgetId; co
   local: o orçamento A aprovado de 3 níveis que cabe 1:1 (como o do 7d), o orçamento B aprovado com 3 etapas × 10
   subetapas × 20 serviços (633 nós: padrão nível 2, 33 itens), a obra "Obra 7E vazia" (ACTIVE, valor do contrato), a
   obra "Obra 7E com RDO" (cronograma + progresso), "Obra 7E com pedido" e "Obra 7E com compra" (as três travas), a
-  obra "Obra 7E concluída" (DONE: fora da lista), e os três membros de teste (sem `orcamentos`; sem `obras`; não ADMIN
-  com as duas telas). O `down` apaga tudo na ordem do `wipe` (obras antes dos orçamentos) e o `info` conta 0.
+  obra "Obra 7E concluída" (DONE: fora da lista), e os três membros de teste, todos MEMBER (OWNER e ADMIN veem todas
+  as telas, `resolveAllowedScreens`): sem `orcamentos`; sem `obras`; com as duas telas. E, para o portão novo do
+  `createObra` e da página da obra nova (que só um ADMIN alcança), uma segunda empresa local de teste (tag `TESTE-7E`)
+  com Obras e o Orçamentos DORMANT (o único jeito de um ADMIN ficar sem a tela `orcamentos`), um ADMIN de teste e uma
+  versão aprovada crua (como se viesse de antes de o módulo dormir). Os JWT só contra o banco local, com validade de
+  até 2 h, apagados no down e nunca impressos. O `down` apaga tudo na ordem do `wipe` (obras antes dos orçamentos) e o `info` conta 0.
 - [ ] **Step 2: o roteiro** `$S/7e/7e_tela.py`, uma fase por comando (fase False ou medida acima de 3 s: PARAR e
   mandar ao auditor; nunca repetir uma fase que parou no meio):
   - **tela:** o cartão da versão aprovada de A com "Virar previsto da obra" e "Vira 7 itens sem datas"; o de B com o
@@ -1622,10 +1664,32 @@ Map<string, LinkedObra[]>`, `obraBudgetSource(org, versionId) → { budgetId; co
     aviso com 33 itens e o corte → salvar → a obra com 33 itens, o rótulo e o "Previsto em";
   - **à mão** (cliques 7–10, A5): criar, editar, mover e apagar uma atividade na obra nova → o rótulo continua;
   - **obra normal** (clique 11, A6): uma obra pelo "Nova obra" de sempre → sem rótulo, sem atividades;
-  - **membro sem `orcamentos`:** a obra mostra o rótulo sem link; `/app/obras/new?orcamento=<B>` abre o formulário
-    vazio, sem preço nem custo;
+  - **membro sem `orcamentos`:** a obra mostra o rótulo sem link;
   - **membro sem `obras`** (com `orcamentos`): no orçamento, nem o botão nem o "Previsto em";
-  - **membro não ADMIN** com as duas telas: o "Previsto em" aparece, o botão não;
+  - **membro com as duas telas** (não ADMIN): o "Previsto em" aparece, o botão não;
+  - **admin sem o módulo** (a segunda empresa): `/app/obras/new?orcamento=<a versão dela>` abre o formulário vazio,
+    sem o aviso, sem preço nem custo;
+  - **chamadas** (B1; o caminho da fase do 7d: POST com o header `Next-Action`, o id do manifesto, o cookie do arquivo
+    direto para o curl por `-H @arquivo`, nunca impresso). Antes e depois, pelo banco: as obras, as atividades e as
+    obras com elo das duas empresas, iguais.
+    - `budgetToObraAction(<a versão de A>, "Obra 7E vazia", 3, false, false)`: sem sessão, com o membro sem
+      `orcamentos` e com o membro sem `obras` → `unauthorized`; com o membro com as duas telas → `forbidden`. A obra
+      já tem cronograma e o `replace` vai `false`: sem o portão, a resposta seria `needs_confirm`, nunca uma escrita;
+    - `createObra(<um formulário mínimo válido>, { versionId: <a versão da segunda empresa>, level: 1 })`: com o
+      admin sem o módulo → `unauthorized`; com o membro sem `orcamentos` → `forbidden` (o portão de hoje, o
+      `adminContext`, para o MEMBER antes da conferência nova).
+  - **Mutações das fases** (cada uma sozinha, desfeita, com o dev reiniciado se o Turbopack não pegar; a fase
+    rodada de novo e caindo; depois, desfeita, ela de novo verde):
+
+    | # | Mutação | Cai |
+    |---|---|---|
+    | M29 | tirar o `canUseScreen(ctx, "orcamentos")` do `createObra` (B1) | chamadas (a obra nasce na segunda empresa) |
+    | M30 | tirar o `hasRole` da `budgetToObraAction` (B1) | chamadas (`needs_confirm` no lugar do `forbidden`) |
+    | M31 | o `canToObra` sem o `hasRole` (B2) | membro com as duas telas (o botão aparece) |
+    | M32 | o "Previsto em" sem o `canObras` (B2) | membro sem `obras` |
+    | M33 | o link do rótulo sem o `canBudgets` (B2) | membro sem `orcamentos` |
+    | M34 | o prefill da obra nova sem o `canUseScreen(ctx, "orcamentos")` (B2) | admin sem o módulo (o aviso aparece) |
+
   - **en:** o cartão, o painel e o aviso do formulário em inglês.
   - Os cliques que gravam vão à caixa do responsável (um item por clique), com o aviso ao auditor antes.
 - [ ] **Step 3:** o down, o info com tudo 0, o dev parado; o corpo do PR ao auditor (**Migration em produção: SIM**,
@@ -1659,4 +1723,8 @@ A obra nova fica só na prova local.
   local), A10 (a medida e a prova).
 - **Os nomes:** `budgetScheduleSource`, `BudgetScheduleSource`, `budgetToObra`, `insertObraWithSchedule`,
   `scheduleRows`, `versionDepthCounts`, `replaceObraSchedule`, `importScheduleLevels`, `obraTargets`,
-  `obrasOfVersions`, `obraBudgetSource`, `versionLevelPlans`, `budgetObraPrefill` iguais em todas as tasks.
+  `obrasOfVersions`, `obraBudgetSource`, `versionLevelPlans`, `budgetObraPrefill`, `isObraClosed`, `cutName`,
+  `OBRA_NAME_MAX` iguais em todas as tasks.
+- **O parecer do plano (B1–B6):** B1 e B2 na Task 5 (a fase chamadas, as fases de membro e do admin sem o módulo,
+  M29–M34); B3 no Step 8 da Task 2 (o `read`); B4 no Step 10 da Task 2 (o `grep`); B5 no `isObraClosed`
+  (Task 2, Steps 3 e 6); B6 no `cutName` e no `OBRA_NAME_MAX` (Tasks 1, 2 e 4, M28).
