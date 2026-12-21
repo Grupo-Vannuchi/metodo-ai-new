@@ -323,3 +323,55 @@ export function formatInputQuantity(quantity: string, locale: string): string {
   const small = n !== 0 && Math.abs(n) < 1;
   return n.toLocaleString(locale, small ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 4 });
 }
+
+/** A SINAPI line and its code's entry in the new month's catalog (plan 7c-3b-2, D4 and D5). */
+export type CatalogLine = {
+  id: string;
+  kind: "COMPOSITION" | "INPUT";
+  code: string;
+  name: string;
+  unit: string | null;
+  notFound: boolean;
+};
+export type CatalogEntry = { description: string; unit: string };
+export type CatalogChange = { id: string; name: string; unit: string | null; notFound: boolean };
+
+/** The lines whose name, unit or "não encontrado" change with the new month (C4; D5): a code of the month takes its
+ *  description and unit; a missing one is "não encontrado" and keeps the old name and unit. Only what changes. */
+export function catalogChanges(lines: readonly CatalogLine[], catalog: ReadonlyMap<string, CatalogEntry>): CatalogChange[] {
+  const out: CatalogChange[] = [];
+  for (const l of lines) {
+    const item = catalog.get(`${l.kind}:${l.code}`);
+    const next = item
+      ? { name: item.description, unit: item.unit, notFound: false }
+      : { name: l.name, unit: l.unit, notFound: true };
+    if (next.name !== l.name || next.unit !== l.unit || next.notFound !== l.notFound) out.push({ id: l.id, ...next });
+  }
+  return out;
+}
+
+/** The version's adjusted inputs against the new month (C6): kept when the code is an input of its catalog, removed
+ *  otherwise (the spec: going back to the old month does not bring them back). Sorted, for the notice. */
+export function splitAdjustments(codes: readonly string[], inputsInMonth: ReadonlySet<string>): { kept: string[]; removed: string[] } {
+  const sorted = [...codes].sort();
+  return { kept: sorted.filter((c) => inputsInMonth.has(c)), removed: sorted.filter((c) => !inputsInMonth.has(c)) };
+}
+
+/** How many codes of the "não encontrado" the notice names (D7). */
+export const NOTICE_CODES = 5;
+
+/** `notFound` counts lines; `notFoundDistinct` counts codes, so the screen's "e mais {m}" is m = distinct − the codes
+ *  shown (the auditor's B3: a code may repeat in two lines). */
+export type TableNotice = { kept: string[]; removed: string[]; notFound: number; notFoundDistinct: number; notFoundCodes: string[] };
+
+/** The notice after a month change (D7; E3: only on screen). */
+export function tableNotice(kept: string[], removed: string[], notFoundCodes: readonly string[]): TableNotice {
+  const codes = [...new Set(notFoundCodes)].sort();
+  return {
+    kept,
+    removed,
+    notFound: notFoundCodes.length,
+    notFoundDistinct: codes.length,
+    notFoundCodes: codes.slice(0, NOTICE_CODES),
+  };
+}

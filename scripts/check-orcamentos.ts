@@ -68,6 +68,7 @@ import {
   BUDGET_TAX_MAX,
   approvalBlockers,
   budgetCode,
+  catalogChanges,
   budgetDefaultsSchema,
   budgetHeaderSchema,
   formatInputQuantity,
@@ -82,9 +83,12 @@ import {
   nodeEditSchema,
   searchWords,
   serviceSchema,
+  splitAdjustments,
+  tableNotice,
   versionParam,
   visibleInputs,
   type BlockerNode,
+  type CatalogLine,
 } from "../src/lib/budget/rules";
 import {
   D,
@@ -1184,6 +1188,48 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.equal(formatInputQuantity("0.105", "pt-BR"), "0,105");
       assert.equal(formatInputQuantity("8.74691355", "pt-BR"), "8,7469");
       assert.equal(formatInputQuantity("1922", "pt-BR"), "1.922");
+    },
+  },
+  {
+    name: "month change: the catalog changes, the adjustments split and the notice (plan 7c-3b-2, Task 1)",
+    fn: () => {
+      const line = (id: string, kind: "COMPOSITION" | "INPUT", code: string, name: string, unit: string | null, notFound = false): CatalogLine =>
+        ({ id, kind, code, name, unit, notFound });
+      const catalog = new Map([
+        ["COMPOSITION:3101", { description: "SERVICO 3101 JULHO", unit: "M2" }],
+        ["INPUT:4101", { description: "INSUMO 4101", unit: "H" }],
+        ["COMPOSITION:3106", { description: "SERVICO 3106", unit: "M3" }],
+      ]);
+      assert.deepEqual(
+        catalogChanges(
+          [
+            line("a", "COMPOSITION", "3101", "SERVICO 3101 JUNHO", "M3"),
+            line("b", "INPUT", "4101", "INSUMO 4101", "H"),
+            line("c", "COMPOSITION", "3102", "SERVICO 3102", "M3"),
+            line("d", "COMPOSITION", "3106", "SERVICO 3106 ANTIGO", "M3", true),
+            line("e", "INPUT", "3101", "INSUMO COM O CODIGO DE UMA COMPOSICAO", "UN"),
+          ],
+          catalog,
+        ),
+        [
+          { id: "a", name: "SERVICO 3101 JULHO", unit: "M2", notFound: false },
+          { id: "c", name: "SERVICO 3102", unit: "M3", notFound: true },
+          { id: "d", name: "SERVICO 3106", unit: "M3", notFound: false },
+          { id: "e", name: "INSUMO COM O CODIGO DE UMA COMPOSICAO", unit: "UN", notFound: true },
+        ],
+        "found: the month's name and unit; the same: left out; missing: not found with the old name; back: found; the kind counts",
+      );
+      assert.deepEqual(splitAdjustments(["4103", "4104", "4101"], new Set(["4101", "4103"])), {
+        kept: ["4101", "4103"],
+        removed: ["4104"],
+      });
+      assert.deepEqual(tableNotice(["4101"], ["4104"], ["3107", "3102", "3105", "3104", "3103", "3106", "3102"]), {
+        kept: ["4101"],
+        removed: ["4104"],
+        notFound: 7,
+        notFoundDistinct: 6,
+        notFoundCodes: ["3102", "3103", "3104", "3105", "3106"],
+      });
     },
   },
 ];
