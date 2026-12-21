@@ -166,7 +166,7 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
   `$queryRawUnsafe`, `$executeRawUnsafe` ou `Prisma.raw` com dado. Fora desta lista, SQL cru só aparece nas travas de
   transação (`pg_advisory_xact_lock(...)` e, na fatia do SINAPI, `pg_try_advisory_xact_lock(...)`), que não leem nem
   gravam tabela. Quem criar uma exceção nova põe a linha aqui, com o porquê e o check que a prova. A lista em
-  15/12/2026:
+  21/12/2026:
   - **Comparar só os dígitos de CNPJ e telefone**, o que o Prisma não sabe fazer:
     - [duplicates.ts](../../src/lib/queries/duplicates.ts): a janela "Mesclar duplicados" (Empresas e Contatos) e o
       aviso "Já existe" do cadastro rápido da "Nova oportunidade". Os registros são relidos por `tenantDb`, a segunda
@@ -219,6 +219,13 @@ Para leitura por id vale o mesmo raciocínio: o par é `findFirst({ where: { id 
     `WHERE`, com a versão de origem, lida pelo `tenantDb` na mesma transação; o número de linhas gravadas tem de ser o
     lido (senão, `BudgetWriteMismatch` e rollback). O `check:orcamentos:db` compara todas as colunas de cada linha (a
     lista vem do `information_schema`) e o pai remapeado, numa árvore de 3 níveis.
+  - **A troca de mês: o nome, a unidade e o "não encontrado" num comando só** (Orçamentos), `writeNodeCatalog` em
+    [budget/nodes.ts](../../src/lib/budget/nodes.ts): "Atualizar para outro mês" (`changeTable`, em
+    [budget/versions.ts](../../src/lib/budget/versions.ts)) grava o nome e a unidade do mês novo, ou o "não encontrado",
+    das até 5.000 linhas SINAPI num `UPDATE ... FROM unnest(...)` só. O `WHERE` leva o `organizationId`, o `versionId`,
+    o id e os tipos SINAPI (nunca uma etapa nem o item livre); os ids vêm das linhas lidas na mesma transação, e o
+    número de linhas gravadas tem de ser o enviado (senão, `BudgetWriteMismatch` e rollback). O `check:orcamentos:db`
+    prova a contagem com a linha de outra empresa, a de outra versão e uma etapa.
   - **A busca do orçamento no SINAPI** (Orçamentos), `searchSinapi` em
     [budget-search.ts](../../src/lib/queries/budget-search.ts): procura no cadastro do mês da tabela da versão, sem
     acento (`translate`, que o Prisma não tem). A tabela e o mês saem da versão da empresa (lida pelo `tenantDb`), nunca
@@ -433,7 +440,8 @@ Postgres faz o que se espera dele.
   proposta, a obra) será `Restrict` ou `SetNull`, nunca `Cascade`. As versões (7c-3b-1): toda escrita de versões (nova
   versão, aprovar, apagar o rascunho, apagar o orçamento) lê o orçamento pelo `tenantDb` e só então toma
   `pg_advisory_xact_lock(hashtext('budget_draft:<budgetId>'))`; dentro da trava, a nova versão confere que não há
-  rascunho (no máximo um por orçamento, sem índice parcial), e a aprovação e a exclusão do orçamento nunca se cruzam.
+  rascunho (no máximo um por orçamento, sem índice parcial), e a aprovação e a exclusão do orçamento nunca se cruzam. A
+  troca de mês (7c-3b-2) toma a mesma trava, e todas as recusas vêm antes da cópia da versão aprovada.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

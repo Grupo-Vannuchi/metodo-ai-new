@@ -5195,7 +5195,7 @@
       "clientName": "Client (name)",
       "clientNameHint": "Use it when the client is not in the CRM.",
       "table": "SINAPI table",
-      "tableHint": "The Caixa table the prices come from: state, month and regime (with or without payroll tax relief). It does not change after the budget is created.",
+      "tableHint": "The Caixa table the prices come from: state, month and regime (with or without payroll tax relief). To change it later, use \"Update to another month\" in the versions.",
       "bdi": "BDI (%)",
       "tax": "Taxes (%)",
       "limits": "BDI from 0 to 100% and taxes from 0 to 50%, with up to 2 decimals.",
@@ -5322,7 +5322,9 @@
       },
       "confirmRemoveGroup": "Delete the stage \"{name}\" and everything in it?",
       "confirmRemoveLine": "Delete \"{name}\"?",
-      "groupNamePlaceholder": "E.g. Foundation"
+      "groupNamePlaceholder": "E.g. Foundation",
+      "notFound": "not found in {month}",
+      "notFoundBelow": "{n, plural, one {# line not found, out of the total} other {# lines not found, out of the total}}"
     },
     "versions": {
       "new": "New version",
@@ -5358,7 +5360,22 @@
         "blocked": "There is still something to resolve before approving.",
         "approved": "This budget has an approved version and cannot be deleted.",
         "only_version": "It is the only version: to delete it, delete the budget.",
-        "unknown": "It did not work. Try again."
+        "unknown": "It did not work. Try again.",
+        "same_table": "The budget is already on this table.",
+        "table_not_found": "The chosen table is not ready or no longer exists.",
+        "too_large": "A value became too large with the new table. Nothing was changed."
+      },
+      "change": "Update to another month",
+      "changeTable": "Another table (month, state or regime)",
+      "changeConfirm": "Update the draft to {table}? The prices come from this table; the input adjustments that do not exist in it are deleted; the lines that do not exist in it become \"not found\" and block the approval.",
+      "changeConfirmNew": "Update to {table}? Version {number} is created as a draft, a copy of the last approved one, which does not change. In the new version, the prices come from this table; the input adjustments that do not exist in it are deleted; the lines that do not exist in it become \"not found\" and block the approval.",
+      "notice": {
+        "title": "Table changed to {table}.",
+        "kept": "Adjustments kept: {codes}.",
+        "removed": "Adjustments deleted (not in the new month): {codes}.",
+        "notFound": "{n, plural, one {# line not found} other {# lines not found}}: {codes}",
+        "more": "and {m, plural, one {# more code} other {# more codes}}.",
+        "allFound": "Every line and every adjustment exists in the new table."
       }
     }
   },

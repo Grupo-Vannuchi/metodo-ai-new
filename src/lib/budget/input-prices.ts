@@ -56,7 +56,8 @@ export async function resetInputPrice(organizationId: string, versionId: string,
  */
 async function repriceLines(tx: NodeTx, d: Draft, code: string): Promise<Repriced> {
   const lines = await tx.budgetNode.findMany({
-    where: { versionId: d.id, kind: { in: ["COMPOSITION", "INPUT"] } },
+    // A line "não encontrado" (plan 7c-3b-2, D6) is never repriced by an adjustment.
+    where: { versionId: d.id, kind: { in: ["COMPOSITION", "INPUT"] }, notFound: false },
     select: { id: true, kind: true, code: true },
   });
   const compositions = new Set<string>();

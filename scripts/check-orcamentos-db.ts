@@ -55,11 +55,11 @@ import {
   nodeEditSchema,
   serviceSchema,
 } from "@/lib/budget/rules";
-import { compositionCost as costOf, inputCost, toD, lineMoney, money } from "@/lib/budget/engine";
+import { compositionCost as costOf, inputCost, toD, lineMoney, money, rollUp } from "@/lib/budget/engine";
 import { priceBookFor } from "@/lib/budget/pricing";
 import { resetInputPrice, setInputPrice } from "@/lib/budget/input-prices";
 import { tenantDb } from "@/lib/tenant-db";
-import { approveVersion, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
+import { approveVersion, changeTable, deleteBudget, deleteDraft, newVersion } from "@/lib/budget/versions";
 import {
   BudgetWriteMismatch,
   addFreeItem,
@@ -68,6 +68,7 @@ import {
   deleteNode,
   moveNode,
   updateNode,
+  writeNodeCatalog,
   writeNodeMoney,
 } from "@/lib/budget/nodes";
 import { getBudgetTree } from "@/lib/queries/budget-tree";
@@ -1658,6 +1659,324 @@ check("search: the code in numeric order, also when picking the 30 (9000 before 
   // The inner check first: without it, an inner mutation would fall on the outer one's message too.
   assert.ok(!hits?.some((h) => h.code === "10029"), "the largest number is the one left out (the inner ORDER BY)");
   assert.equal(hits?.[0].code, "9000", "the smallest number first (the outer ORDER BY)");
+});
+
+/** Plan 7c-3b-2: the month change. A raw ready table of company A in January 2027 (like the 7c-3a seed), its catalog,
+ *  prices and recipes, and the same codes in June (table A). Codes 37xx and 47xx: only these cases use them. The
+ *  compositions with a price have a recipe (of 4702): with adjustments in the version, the engine explodes it. The
+ *  direct input 4701 is in no recipe, so its cost comes only from the line itself. */
+const MOVE_MONTH = new Date("2027-01-01T00:00:00Z");
+const MOVER = "check-owner";
+let september: Promise<string> | null = null;
+async function rawTable(month: Date, ready: boolean, org = ctx.orgA) {
+  const imp = await prisma.sinapiImport.create({
+    data: { organizationId: org, month, ufs: ["SP"], regimes: ["ONERADO"], status: "READY" },
+  });
+  return prisma.sinapiTable.create({
+    data: { organizationId: org, month, uf: "SP", regime: "ONERADO", importId: imp.id, ready },
+    select: { id: true, importId: true },
+  });
+}
+function monthPair(): Promise<string> {
+  september ??= (async () => {
+    const june: ["COMPOSITION" | "INPUT", string, string, string][] = [
+      ["COMPOSITION", "3701", "SERVICO 3701 JUNHO", "10.00"],
+      ["COMPOSITION", "3702", "SERVICO 3702", "30.00"],
+      ["COMPOSITION", "3704", "SERVICO 3704", "0.00"],
+      ["COMPOSITION", "3705", "SERVICO 3705", "50.00"],
+      ["INPUT", "4701", "INSUMO 4701", "5.00"],
+      ["INPUT", "4702", "INSUMO 4702", "1.00"],
+      ["INPUT", "4703", "INSUMO 4703", "6.00"],
+      ["INPUT", "4704", "INSUMO 4704", "4.00"],
+      ["COMPOSITION", "3706", "SERVICO 3706", "15.00"],
+      ["INPUT", "4706", "INSUMO 4706", "2.00"],
+    ];
+    for (const [kind, code, description, value] of june) {
+      await catalogItem(code, description, kind);
+      await priceInA(kind, code, value);
+    }
+    for (const code of ["3701", "3702", "3705", "3706"]) await recipeInA(code, [["INPUT", "4702", "1"]]);
+    const sep = await rawTable(MOVE_MONTH, true);
+    const items: ["COMPOSITION" | "INPUT", string, string, string, string][] = [
+      ["COMPOSITION", "3701", "SERVICO 3701 SETEMBRO", "M2", "20.00"],
+      ["COMPOSITION", "3704", "SERVICO 3704", "M3", "40.00"],
+      ["COMPOSITION", "3705", "SERVICO 3705", "M3", "0.00"],
+      ["INPUT", "4701", "INSUMO 4701", "M3", "7.00"],
+      ["INPUT", "4702", "INSUMO 4702", "M3", "1.00"],
+      ["INPUT", "4703", "INSUMO 4703", "M3", "9.50"],
+    ];
+    for (const [kind, code, description, unit, value] of items) {
+      await prisma.sinapiItem.create({
+        data: { organizationId: ctx.orgA, month: MOVE_MONTH, kind, code, description, unit, importId: sep.importId },
+      });
+      await prisma.sinapiPrice.create({ data: { organizationId: ctx.orgA, tableId: sep.id, kind, code, value } });
+    }
+    for (const code of ["3701", "3704"]) {
+      await prisma.sinapiRecipeLine.create({
+        data: {
+          organizationId: ctx.orgA,
+          month: MOVE_MONTH,
+          compositionCode: code,
+          position: 1,
+          kind: "INPUT",
+          itemCode: "4702",
+          coefficient: "1",
+          importId: sep.importId,
+        },
+      });
+    }
+    return sep.id;
+  })();
+  return september;
+}
+/** A draft on table A (June): a stage > a sub-stage > 3701 × 2, 3702, 3704 ("sem custo" in June), 3705, the direct
+ *  input 4701 × 3 and a free item; the adjustments 4703 (in January 2027 too) and 4704 (only in June). */
+async function monthDraft() {
+  await monthPair();
+  const d = await draftOn(tables.a);
+  let v = 0;
+  const ok = (r: { ok: true; version: number } | { ok: false; error: string }) => {
+    assert.ok(r.ok, JSON.stringify(r));
+    v = r.version;
+  };
+  ok(await addGroup(ctx.orgA, d.versionId, v, g(null, "Etapa troca")));
+  const e = (await nodesOf(d.versionId)).get("Etapa troca")!.id;
+  ok(await addGroup(ctx.orgA, d.versionId, v, g(e, "Subetapa troca")));
+  const s = (await nodesOf(d.versionId)).get("Subetapa troca")!.id;
+  const lines: ["COMPOSITION" | "INPUT", string, number][] = [
+    ["COMPOSITION", "3701", 2],
+    ["COMPOSITION", "3702", 1],
+    ["COMPOSITION", "3704", 1],
+    ["COMPOSITION", "3705", 1],
+    ["INPUT", "4701", 3],
+  ];
+  for (const [kind, code, q] of lines) ok(await addService(ctx.orgA, d.versionId, v, svc(s, kind, code, q)));
+  ok(await addFreeItem(ctx.orgA, d.versionId, v, free(s, "Caçamba de entulho", 100, 1)));
+  ok(await setInputPrice(ctx.orgA, MOVER, d.versionId, v, adj("4703", 9)));
+  ok(await setInputPrice(ctx.orgA, MOVER, d.versionId, v, adj("4704", 8)));
+  return { ...d, version: v };
+}
+/** A version's lines by code (the free item and the groups by name). */
+async function linesOf(versionId: string) {
+  const rows = await prisma.budgetNode.findMany({ where: { versionId, organizationId: ctx.orgA } });
+  return new Map(rows.map((r) => [r.code ?? r.name, r]));
+}
+/** [name, unit, unit cost, "sem custo", "não encontrado"] of a line. */
+function pick(lines: Awaited<ReturnType<typeof linesOf>>, key: string) {
+  const n = lines.get(key);
+  assert.ok(n, `no line ${key}`);
+  return [n.name, n.unit, n.unitCost?.toFixed(2) ?? null, n.noCost, n.notFound];
+}
+/** Every line's money and the version's totals are what the engine gives from the stored lines (the auditor's A3 v). */
+async function totalsMatch(versionId: string) {
+  const v = await prisma.budgetVersion.findFirstOrThrow({ where: { id: versionId, organizationId: ctx.orgA } });
+  const rows = await prisma.budgetNode.findMany({ where: { versionId, organizationId: ctx.orgA } });
+  const r = rollUp(
+    rows.map((n) => ({
+      id: n.id,
+      parentId: n.parentId,
+      kind: n.kind,
+      quantity: n.quantity === null ? null : toD(n.quantity),
+      unitCost: n.unitCost === null ? null : toD(n.unitCost),
+    })),
+    toD(v.bdi),
+    toD(v.tax),
+  );
+  assert.equal(v.totalCost.toFixed(2), r.totalCost.toFixed(2), "the version's cost");
+  assert.equal(v.totalPrice.toFixed(2), r.totalPrice.toFixed(2), "the version's price");
+  for (const n of rows) assert.equal(n.totalCost.toFixed(2), r.byId.get(n.id)!.totalCost.toFixed(2), `${n.name}: its cost`);
+}
+/** Everything of a version as JSON: the version, every column of every line and the adjustments. */
+async function snapshot(versionId: string) {
+  const v = await prisma.budgetVersion.findFirstOrThrow({ where: { id: versionId, organizationId: ctx.orgA } });
+  const nodes = await prisma.budgetNode.findMany({ where: { versionId, organizationId: ctx.orgA }, orderBy: { id: "asc" } });
+  const prices = await prisma.budgetInputPrice.findMany({ where: { versionId, organizationId: ctx.orgA }, orderBy: { code: "asc" } });
+  return JSON.stringify({ v, nodes, prices });
+}
+
+check("month change in the draft: name, unit and cost from the new month; the missing line is 'não encontrado'; the adjustments kept and removed (C4, C6)", async () => {
+  const sep = await monthPair();
+  const d = await monthDraft();
+  const v0 = await prisma.budgetVersion.findFirstOrThrow({ where: { id: d.versionId, organizationId: ctx.orgA } });
+  const free0 = (await linesOf(d.versionId)).get("Caçamba de entulho")!;
+  const r = await changeTable(ctx.orgA, MOVER, d.budgetId, sep, d.version);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual([r.created, r.versionId], [false, d.versionId]);
+  assert.deepEqual(r.notice, { kept: ["4703"], removed: ["4704"], notFound: 1, notFoundDistinct: 1, notFoundCodes: ["3702"] });
+  const L = await linesOf(d.versionId);
+  assert.deepEqual(pick(L, "3701"), ["SERVICO 3701 SETEMBRO", "M2", "20.00", false, false], "the month's name, unit and cost (C4)");
+  assert.deepEqual(pick(L, "3702"), ["SERVICO 3702", "M3", null, false, true], "not found: the old name, out of the total, not 'sem custo'");
+  assert.deepEqual(pick(L, "3704"), ["SERVICO 3704", "M3", "40.00", false, false], "'sem custo' in June, priced in January 2027 (A3 iv)");
+  assert.deepEqual(pick(L, "3705"), ["SERVICO 3705", "M3", null, true, false], "priced in June, 'sem custo' in January 2027 (A3 iv)");
+  assert.deepEqual(pick(L, "4701"), ["INSUMO 4701", "M3", "7.00", false, false], "the direct input repriced (A3 iii)");
+  const free1 = L.get("Caçamba de entulho")!;
+  assert.deepEqual(
+    [free1.name, free1.unit, free1.unitCost?.toFixed(2), free1.totalCost.toFixed(2)],
+    [free0.name, free0.unit, free0.unitCost?.toFixed(2), free0.totalCost.toFixed(2)],
+    "the free item untouched (A3 ii)",
+  );
+  const v1 = await prisma.budgetVersion.findFirstOrThrow({ where: { id: d.versionId, organizationId: ctx.orgA } });
+  assert.deepEqual(
+    [v1.sinapiTableId, v1.version, v1.bdi.toFixed(2), v1.tax.toFixed(2)],
+    [sep, v0.version + 1, v0.bdi.toFixed(2), v0.tax.toFixed(2)],
+    "the table, the version + 1, the BDI and the taxes the same (A3 vi)",
+  );
+  const adjusted = await prisma.budgetInputPrice.findMany({ where: { versionId: d.versionId, organizationId: ctx.orgA }, orderBy: { code: "asc" } });
+  assert.deepEqual(adjusted.map((a) => [a.code, a.price.toFixed(2)]), [["4703", "9.00"]], "4704 removed (C6)");
+  await totalsMatch(d.versionId);
+});
+
+check("without a draft: a new draft from the last approved, changed; the approved one is untouched (A3 i)", async () => {
+  const sep = await monthPair();
+  const a = await approvableDraft();
+  assert.deepEqual(await approveVersion(ctx.orgA, MOVER, a.budgetId, a.versionId, a.version), { ok: true });
+  const before = await snapshot(a.versionId);
+  const r = await changeTable(ctx.orgA, MOVER, a.budgetId, sep, null);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual([r.created, r.number], [true, 2]);
+  assert.equal(await snapshot(a.versionId), before, "the approved v1: every line, the money, the table and the adjustments");
+  const v2 = await prisma.budgetVersion.findFirstOrThrow({ where: { id: r.versionId, organizationId: ctx.orgA } });
+  assert.deepEqual([v2.status, v2.sinapiTableId, v2.number, v2.version], ["DRAFT", sep, 2, 1]);
+  assert.deepEqual(r.notice, { kept: [], removed: [], notFound: 1, notFoundDistinct: 1, notFoundCodes: ["2001"] });
+  assert.deepEqual(pick(await linesOf(r.versionId), "2001").slice(2), [null, false, true]);
+  await totalsMatch(r.versionId);
+});
+
+check("back to the old month: the lines come back, the removed adjustments do not", async () => {
+  const sep = await monthPair();
+  const d = await monthDraft();
+  const r1 = await changeTable(ctx.orgA, MOVER, d.budgetId, sep, d.version);
+  assert.ok(r1.ok, JSON.stringify(r1));
+  const r2 = await changeTable(ctx.orgA, MOVER, d.budgetId, tables.a, d.version + 1);
+  assert.ok(r2.ok, JSON.stringify(r2));
+  assert.deepEqual(r2.notice, { kept: ["4703"], removed: [], notFound: 0, notFoundDistinct: 0, notFoundCodes: [] });
+  const L = await linesOf(d.versionId);
+  assert.deepEqual(pick(L, "3702"), ["SERVICO 3702", "M3", "30.00", false, false], "found again");
+  assert.deepEqual(pick(L, "3701"), ["SERVICO 3701 JUNHO", "M3", "10.00", false, false]);
+  assert.deepEqual(pick(L, "3704"), ["SERVICO 3704", "M3", null, true, false]);
+  assert.deepEqual(pick(L, "3705"), ["SERVICO 3705", "M3", "50.00", false, false]);
+  assert.deepEqual(pick(L, "4701"), ["INSUMO 4701", "M3", "5.00", false, false]);
+  const adjusted = await prisma.budgetInputPrice.findMany({ where: { versionId: d.versionId, organizationId: ctx.orgA } });
+  assert.deepEqual(adjusted.map((a) => a.code), ["4703"], "4704 does not come back");
+  await totalsMatch(d.versionId);
+});
+
+check("month change refusals: same_table, table_not_found (not ready, another company's), conflict, has_draft, no_draft, another company's budget; nothing written", async () => {
+  const sep = await monthPair();
+  const d = await monthDraft();
+  const before = await snapshot(d.versionId);
+  const count = (budgetId: string) => prisma.budgetVersion.count({ where: { budgetId, organizationId: ctx.orgA } });
+  const dec = await rawTable(new Date("2027-02-01T00:00:00Z"), false);
+  assert.deepEqual(await changeTable(ctx.orgA, MOVER, d.budgetId, tables.a, d.version), { ok: false, error: "same_table" });
+  assert.deepEqual(await changeTable(ctx.orgA, MOVER, d.budgetId, dec.id, d.version), { ok: false, error: "table_not_found" });
+  assert.deepEqual(await changeTable(ctx.orgA, MOVER, d.budgetId, tables.b, d.version), { ok: false, error: "table_not_found" });
+  assert.deepEqual(await changeTable(ctx.orgA, MOVER, d.budgetId, sep, d.version - 1), { ok: false, error: "conflict" });
+  assert.deepEqual(await changeTable(ctx.orgA, MOVER, d.budgetId, sep, null), { ok: false, error: "has_draft" });
+  assert.deepEqual(await changeTable(ctx.orgB, MOVER, d.budgetId, sep, d.version), { ok: false, error: "not_found" });
+  assert.equal(await snapshot(d.versionId), before, "nothing written in the draft");
+  assert.equal(await count(d.budgetId), 1);
+  const a = await approvableDraft();
+  assert.deepEqual(await approveVersion(ctx.orgA, MOVER, a.budgetId, a.versionId, a.version), { ok: true });
+  assert.deepEqual(await changeTable(ctx.orgA, MOVER, a.budgetId, sep, 0), { ok: false, error: "no_draft" });
+  assert.deepEqual(await changeTable(ctx.orgA, MOVER, a.budgetId, dec.id, null), { ok: false, error: "table_not_found" });
+  assert.deepEqual(await changeTable(ctx.orgA, MOVER, a.budgetId, tables.a, null), { ok: false, error: "same_table" });
+  assert.equal(await count(a.budgetId), 1, "the refusals come before the copy: no new version (D2)");
+});
+
+check("writeNodeCatalog counts its rows: another version's or company's line, or a group, is refused, rolled back (A2)", async () => {
+  const mine = await monthDraft();
+  const theirs = await draftOn(tables.b, ctx.orgB);
+  let v = 0;
+  const rb = await addGroup(ctx.orgB, theirs.versionId, v, g(null, "Da B"));
+  assert.ok(rb.ok);
+  v = rb.version;
+  const stage = (await nodesOf(theirs.versionId, ctx.orgB)).get("Da B")!.id;
+  const rs = await addService(ctx.orgB, theirs.versionId, v, svc(stage, "COMPOSITION", "2001", 1));
+  assert.ok(rs.ok, JSON.stringify(rs));
+  const theirLine = (await prisma.budgetNode.findFirst({ where: { versionId: theirs.versionId, organizationId: ctx.orgB, kind: "COMPOSITION" } }))!;
+  const row = { id: theirLine.id, name: "OUTRO", unit: "UN", notFound: true };
+  await assert.rejects(prisma.$transaction((tx) => writeNodeCatalog(tx, ctx.orgA, mine.versionId, [row])), BudgetWriteMismatch);
+  await assert.rejects(
+    prisma.$transaction((tx) => writeNodeCatalog(tx, ctx.orgA, theirs.versionId, [row])),
+    BudgetWriteMismatch,
+    "the line's own version but another company: only the company filter refuses it",
+  );
+  await assert.rejects(
+    prisma.$transaction((tx) => writeNodeCatalog(tx, ctx.orgB, mine.versionId, [row])),
+    BudgetWriteMismatch,
+    "the right company but another version",
+  );
+  const group = (await nodesOf(mine.versionId)).get("Subetapa troca")!;
+  await assert.rejects(
+    prisma.$transaction((tx) => writeNodeCatalog(tx, ctx.orgA, mine.versionId, [{ id: group.id, name: "OUTRO", unit: "UN", notFound: true }])),
+    BudgetWriteMismatch,
+    "a group is never written",
+  );
+  const still = await prisma.budgetNode.findFirst({ where: { id: theirLine.id, organizationId: ctx.orgB } });
+  assert.deepEqual([still?.name, still?.notFound], [theirLine.name, false]);
+  assert.equal((await nodesOf(mine.versionId)).get("Subetapa troca")?.notFound, false);
+});
+
+check("the month change waits for the budget's lock (D2)", async () => {
+  const sep = await monthPair();
+  const d = await monthDraft();
+  const held = await holdingBudgetLock(d.budgetId, async () => {});
+  const pending = changeTable(ctx.orgA, MOVER, d.budgetId, sep, d.version);
+  assert.ok(await stillPending(pending), "the change waits for the lock");
+  held.release();
+  await held.done;
+  const r = await pending;
+  assert.ok(r.ok, JSON.stringify(r));
+});
+
+check("the tree counts 'não encontrado' apart: noCost without it, notFoundBelow and summary.notFound (plan 7c-3b-2, D6)", async () => {
+  const jan = await monthPair();
+  const d = await monthDraft();
+  const r = await changeTable(ctx.orgA, MOVER, d.budgetId, jan, d.version);
+  assert.ok(r.ok, JSON.stringify(r));
+  const tree = (await getBudgetTree(ctx.orgA, d.versionId))!;
+  const node = (key: string) => tree.nodes.find((n) => n.code === key || n.name === key)!;
+  assert.deepEqual([node("3702").noCost, node("3702").notFound], [false, true], "not found is not 'sem custo'");
+  assert.deepEqual([node("3705").noCost, node("3705").notFound], [true, false]);
+  for (const group of ["Etapa troca", "Subetapa troca"]) {
+    assert.deepEqual([node(group).noCostBelow, node(group).notFoundBelow], [1, 1], `${group}: the counts apart`);
+  }
+  assert.deepEqual([tree.summary.noCost, tree.summary.notFound], [1, 1]);
+});
+
+check("the input list skips 'não encontrado' lines (plan 7c-3b-2, D6)", async () => {
+  const jan = await monthPair();
+  const d = await monthDraft();
+  const sub = (await nodesOf(d.versionId)).get("Subetapa troca")!.id;
+  let v = d.version;
+  for (const [kind, code] of [["COMPOSITION", "3706"], ["INPUT", "4706"]] as const) {
+    const r = await addService(ctx.orgA, d.versionId, v, svc(sub, kind, code, 1));
+    assert.ok(r.ok, JSON.stringify(r));
+    v = r.version;
+  }
+  const r = await changeTable(ctx.orgA, MOVER, d.budgetId, jan, v);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.notice.notFoundCodes, ["3702", "3706", "4706"]);
+  const list = (await getBudgetInputs(ctx.orgA, d.versionId))!;
+  const codes = list.rows.map((row) => row.code);
+  assert.ok(!codes.includes("4706"), "the direct input not found is out of the list");
+  assert.equal(list.unexploded, 1, "only the 3705 (no recipe in the month) is unexploded; the not found 3702 and 3706 are out");
+});
+
+check("an adjustment never touches a 'não encontrado' line (plan 7c-3b-2, D6)", async () => {
+  const jan = await monthPair();
+  const d = await monthDraft();
+  const r = await changeTable(ctx.orgA, MOVER, d.budgetId, jan, d.version);
+  assert.ok(r.ok, JSON.stringify(r));
+  const before = (await linesOf(d.versionId)).get("3702")!;
+  const a = await setInputPrice(ctx.orgA, MOVER, d.versionId, d.version + 1, adj("4703", 10));
+  assert.ok(a.ok, JSON.stringify(a));
+  const after = (await linesOf(d.versionId)).get("3702")!;
+  assert.deepEqual(
+    [after.unitCost, after.noCost, after.notFound, after.updatedAt.getTime()],
+    [before.unitCost, before.noCost, before.notFound, before.updatedAt.getTime()],
+    "the not found line: the same cost, flags and updatedAt",
+  );
 });
 
 async function main() {
