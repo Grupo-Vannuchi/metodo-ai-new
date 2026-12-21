@@ -524,7 +524,9 @@ instalado); a página só mostra o botão com as duas, e a action
 gerada pelo orçamento (o `budgetVersionId` da proposta) fica no CRM, com a tela
 `proposals`, mas os itens, o desconto e o total são do orçamento: a edição mostra só o aviso, não manda nenhum item ao
 cliente, e o `saveProposal` ([src/lib/proposals/save.ts](../../src/lib/proposals/save.ts)) grava só os outros campos,
-seja qual for o payload. O detalhe tem a seção "Orçamento" (a versão e a situação, para quem tem a proposta); o custo,
+seja qual for o payload. O detalhe mostra até 200 itens (`PROPOSAL_DETAIL_MAX`, em
+[src/lib/queries/proposals.ts](../../src/lib/queries/proposals.ts)) e o link para o documento, que tem todos. O detalhe
+tem a seção "Orçamento" (a versão e a situação, para quem tem a proposta); o custo,
 o BDI e os impostos, e o link para o orçamento, só para quem tem a tela `orcamentos` (`canUseScreen(ctx,
 "orcamentos")`, resolvido no server: sem ela, o dinheiro nem é lido). O "mais orçados" do Painel deixa as propostas
 geradas de fora.

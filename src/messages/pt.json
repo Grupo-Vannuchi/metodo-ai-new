@@ -846,7 +846,9 @@
     "detail": {
       "info": "Informações",
       "createdAt": "Criada em",
-      "opportunity": "Oportunidade"
+      "opportunity": "Oportunidade",
+      "itemsCut": "Mostrando {shown, number} de {total, number} itens. Os demais estão no documento.",
+      "allInDocument": "Ver todos no documento"
     },
     "form": {
       "newTitle": "Nova proposta",

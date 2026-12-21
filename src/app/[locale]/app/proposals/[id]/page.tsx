@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Pencil, Wallet, LayoutTemplate } from "lucide-react";
 import { requireOrgContext } from "@/lib/tenant";
-import { getProposal, listProposalAttachments } from "@/lib/queries/proposals";
+import { getProposal, listProposalAttachments, PROPOSAL_DETAIL_MAX } from "@/lib/queries/proposals";
 import { proposalBudgetInfo } from "@/lib/queries/budget-proposal";
 import { canUseScreen } from "@/lib/access";
 import { hasFeatureByModules } from "@/config/modules";
@@ -47,6 +47,10 @@ export default async function ProposalDetailPage({
   // BDI and taxes as the budget's page writes a percent: "25,00" in pt, "25.00" in en.
   const pct = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const withUnit = proposal.items.some((it) => it.unit);
+  // Only the first PROPOSAL_DETAIL_MAX rows go to the page (HTML and RSC); a generated proposal's thousands stay in the
+  // document. The unit column, the subtotal and the total still come from all of them.
+  const shownItems = proposal.items.slice(0, PROPOSAL_DETAIL_MAX);
+  const cut = shownItems.length < proposal.items.length;
 
   const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleDateString("pt-BR") : "—");
 
@@ -172,7 +176,7 @@ export default async function ProposalDetailPage({
                 <td colSpan={withUnit ? 5 : 4} className="px-5 py-6 text-center text-muted-foreground">{t("form.noItems")}</td>
               </tr>
             ) : (
-              proposal.items.map((it) => (
+              shownItems.map((it) => (
                 <tr key={it.id} className="border-b border-border last:border-0 align-top">
                   <td className="px-5 py-3">
                     <div className="font-medium">{it.name}</div>
@@ -187,6 +191,19 @@ export default async function ProposalDetailPage({
             )}
           </tbody>
         </table>
+        {cut ? (
+          <p className="border-t border-border px-5 py-3 text-sm text-muted-foreground">
+            {t("detail.itemsCut", { shown: shownItems.length, total: proposal.items.length })}{" "}
+            <a
+              href={`/api/proposals/${proposal.id}/document`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-brand hover:underline"
+            >
+              {t("detail.allInDocument")}
+            </a>
+          </p>
+        ) : null}
         <div className="flex justify-end px-5 py-4">
           <dl className="w-full max-w-xs text-sm">
             <div className="flex justify-between py-1 text-muted-foreground">

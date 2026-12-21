@@ -50,7 +50,8 @@ checks em `tsx`.
   e `discount: 0` (o zod de hoje limita a 100 itens: a gerada de 5.000 seria `invalid`), e o Copiloto
   (`FormBridge`) não oferece o campo "items" nela.
 - **D6.** No formulário da gerada, no lugar do editor de itens: "Gerada pelo orçamento 0002/26, versão 1", a
-  contagem, o total e "Ver os itens" (o detalhe lista todos). Desvio aceito da letra da spec ("itens só para
+  contagem, o total e "Ver os itens" (o detalhe mostra até 200; o documento, todos: a prova da Task 5, com 4.890
+  itens, levou o HTML do detalhe a 20,8 s no dev). Desvio aceito da letra da spec ("itens só para
   leitura"), registrado nela neste commit (P5).
 - **D7. A IA** da gerada recebe só as etapas (profundidade 1), até 50, lidas no servidor (`proposalAiStages`), sem
   preço; o `scopeSchema` ganha `more` (inteiro ≥ 0, padrão 0) e o prompt escreve "e mais N itens". O formulário à mão
@@ -1001,7 +1002,7 @@ checks em `tsx`.
   | travada | a edição: o aviso, a contagem e o total, sem o editor de itens; salvar com outro título → os itens e o total iguais (pelo banco) |
   | níveis | apagar a proposta; gerar por "Etapas" → 2 linhas "vb"; apagar; "Subetapas" → 3 linhas |
   | órfão | C: o aviso "sem o vínculo com a empresa" e o link |
-  | 5000 | B: do clique ao detalhe pronto ≤ 3 s; o detalhe, a edição e o PDF (a rota do documento) com o tempo |
+  | 5000 | B: do clique ao detalhe pronto ≤ 3 s; o detalhe com 200 linhas, o aviso e o link; o documento com todas, a edição (HTML + RSC) e o PDF com o tempo |
   | membro | MEMBER: o HTML do detalhe, do documento (`?format=pdf`) e do `.doc` sem nenhum custo e sem "Abrir orçamento"; a página do orçamento barrada pela guarda |
   | en | o detalhe em inglês: "Unit", `12.345`, a seção |
   | chamadas | o POST da `generateProposalAction` sem sessão e com o MEMBER → `unauthorized` |
@@ -1036,4 +1037,5 @@ ou gera pela versão nova); mudar o status da proposta antiga; o previsto da obr
   `LineNode`, `ProposalLine`, `ProposalMismatch` (Task 1) são os das Tasks 2–4; `generateProposal`,
   `GenerateProposalResult`, `CrmLinkKind`, `proposalAiStages`, `saveProposal` (Task 2) os das Tasks 3 e 4;
   `proposalBudgetInfo`, `ProposalBudgetInfo` (Task 3) e `proposalsOfVersions` (Task 4).
-- As contagens: `check:orcamentos` 36 → 40; `:db` 66 → 75 → 78; i18n 4667 → 4680 → 4698.
+- As contagens: `check:orcamentos` 36 → 40; `:db` 66 → 75 → 78; i18n 4667 → 4680 → 4698 → 4700 (o corte do
+  detalhe, na Task 5).

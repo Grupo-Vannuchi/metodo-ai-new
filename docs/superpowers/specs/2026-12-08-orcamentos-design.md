@@ -382,8 +382,9 @@ Saíram da caixa de perguntas e do chat, seção a seção. Cada uma foi repassa
     preenchido, o `updateProposal` **ignora** os itens e o desconto da entrada e mantém os guardados, sem `deleteMany`
     e sem `createMany`.
   - O formulário, no lugar do editor de itens, mostra o aviso "Gerada pelo orçamento X vN", a contagem, o total e o
-    link para o detalhe, que lista todos os itens (plano 7d, D6: carregar milhares de linhas no formulário só para
-    ler pesa); e sem o campo de itens da IA.
+    link para o detalhe (plano 7d, D6: carregar milhares de linhas no formulário só para ler pesa); e sem o campo de
+    itens da IA. O detalhe mostra até 200 itens; o documento, todos (a prova da Task 5 do 7d: com 4.890 itens, o
+    HTML do detalhe levou 20,8 s no dev).
   - Continuam editáveis: título, texto, cliente, validade, layout e status. O envio e o aceite seguem como hoje,
     inclusive a automação `proposal_accepted`.
   - O desconto fica 0.
