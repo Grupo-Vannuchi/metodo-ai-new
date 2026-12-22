@@ -20,7 +20,7 @@ organização ativa e devolve o mesmo client Prisma cru de
 `$allOperations`: toda chamada, em qualquer model, passa por essa função antes de chegar no
 banco.
 
-A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **105 hoje**
+A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **114 hoje**
 (é a contagem das entradas do array; cresce conforme o schema cresce). A lista mora em
 [src/lib/tenant-models.ts](../../src/lib/tenant-models.ts), sem `server-only`, para o `check:isolation`
 poder ler. Para qualquer model fora dessa lista, o extends devolve a query sem tocar nela:
@@ -455,6 +455,24 @@ Postgres faz o que se espera dele.
   antes dos orçamentos (o `wipe` do `check:orcamentos:db`, o `check:isolation`, a medida). O cronograma que vem do
   orçamento e o da planilha passam pela mesma `replaceObraSchedule` (`src/lib/obras/schedule-replace.ts`), sob a trava
   da obra; a planilha solta o elo na mesma transação. A versão é lida pelo `tenantDb` antes; a obra também.
+- **O contrato do cliente (Obras, etapa 5):** as cinco tabelas (`obra_contracts`, `obra_contract_amendments`,
+  `obra_contract_installments`, `obra_measurements`, `obra_measurement_lines`) passam pelo `tenantDb`; as leituras são
+  de `src/lib/queries/obra-contracts.ts` e as escritas, de `src/lib/obras/contract.ts`. Toda escrita no contrato, a
+  edição da obra (`updateObraRow`, em `src/lib/obras/obra-update.ts`) e o 7e com a troca do valor tomam
+  `pg_advisory_xact_lock(hashtext('obra_contract:<org>:<obraId>'))`, com o `obraId` lido do banco. Quem precisa das
+  duas travas toma a do cronograma antes (o 7e; as medições do 8c), e nenhum caminho toma na ordem inversa. Dentro da
+  transação: a trava, o contrato, as parcelas e por fim as contas. Toda mudança numa conta do contrato é guardada por
+  `status: PENDING` e pelo `obraContractId` no WHERE, e a contagem errada desfaz tudo (`received`). As escritas por
+  linha (as parcelas e as contas mudadas na edição, os elos do "Lançar no Financeiro") vão num comando só, por SQL cru
+  (`UPDATE … FROM (VALUES …)`): só `Prisma.sql` com `Prisma.join`, todo valor como parâmetro, nunca `$executeRawUnsafe`
+  nem concatenação, e o `organizationId` e o contrato escritos à mão no WHERE, porque o SQL cru não passa pelo
+  `tenantDb`; o `"updatedAt"` vai à mão também. O `check:contratos:db` vigia o driver e falha se algum UPDATE ou DELETE
+  nessas tabelas ou em `finance_entries` sair sem o `organizationId` no WHERE. `obra_contracts.obraId` é FK RESTRICT
+  para `obras`, e `obra_measurement_lines.activityId`, FK RESTRICT para `obra_activities`: quem limpa uma empresa apaga
+  os contratos antes do cronograma e das obras (o `wipe` do `check:orcamentos:db`, o `check:isolation`, as medidas).
+  `finance_entries.obraContractId` é só o id, gravado pelo contrato ao criar a conta e nunca mudado. Com ele, o
+  Financeiro recusa mudar tipo, valor, vencimento, obra e atividade (`updateEntry`) e apagar (`deleteFinanceEntry`, em
+  `src/lib/finance/delete-entry.ts`), com o erro `contract`; a baixa (`settleEntry`) é livre.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.

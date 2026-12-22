@@ -14,8 +14,8 @@
  *
  * Writes only to the local Postgres, in a temporary company (`ORC-MEDIR-<stamp>`) that is ALWAYS deleted with all it
  * holds, even when a run fails. A run that is killed leaves it behind: delete by hand the organization whose `slug`
- * starts with `orc-medir-` (its obras and their activities, then proposals, budgets, budget_settings and sinapi_* rows
- * first).
+ * starts with `orc-medir-` (its contracts first, then its obras and their activities, then proposals, budgets,
+ * budget_settings and sinapi_* rows).
  *
  * Run: npm run measure:budget   (local only: the local Postgres up and a valid .env)
  */
@@ -552,7 +552,9 @@ async function main() {
 async function cleanup() {
   if (!ctx.org) return;
   const where = { organizationId: ctx.org };
-  // The obras first (plan 7e: obras.budgetVersionId is RESTRICT): the schedule (the parent link cut first), then the obra.
+  // The obras first (plan 7e: obras.budgetVersionId is RESTRICT): the contracts first (Obras 8a: RESTRICT to the obra),
+  // then the schedule (the parent link cut first), then the obra.
+  await prisma.obraContract.deleteMany({ where });
   await prisma.obraActivity.updateMany({ where, data: { parentId: null } });
   await prisma.obraActivity.deleteMany({ where });
   await prisma.obra.deleteMany({ where });

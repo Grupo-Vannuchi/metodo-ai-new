@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireOrgContext, hasRole } from "@/lib/tenant";
 import { guardArea } from "@/lib/page-guards";
 import { getObra, obraFormOptions } from "@/lib/queries/obras";
+import { obraHasContract } from "@/lib/queries/obra-contracts";
 import { dateToDay } from "@/lib/obras/dates";
 import type { ObraFormValues } from "@/lib/validations/obra";
 import { ObraForm } from "@/components/obras/obra-form";
@@ -19,7 +20,11 @@ export default async function EditObraPage({ params }: { params: Promise<{ local
   await guardArea(ctx, "obras", locale);
   if (!hasRole(ctx.role, "ADMIN")) redirect({ href: `/app/obras/${id}`, locale });
   const t = await getTranslations("obras");
-  const [obra, options] = await Promise.all([getObra(ctx.organizationId, id), obraFormOptions(ctx.organizationId)]);
+  const [obra, options, hasContract] = await Promise.all([
+    getObra(ctx.organizationId, id),
+    obraFormOptions(ctx.organizationId),
+    obraHasContract(ctx.organizationId, id),
+  ]);
   if (!obra) notFound();
 
   const defaults: ObraFormValues = {
@@ -50,7 +55,7 @@ export default async function EditObraPage({ params }: { params: Promise<{ local
   return (
     <>
       <h1 className="text-2xl font-bold tracking-tight">{t("form.editTitle")}</h1>
-      <ObraForm id={obra.id} defaults={defaults} options={options} />
+      <ObraForm id={obra.id} defaults={defaults} options={options} contractLocked={hasContract} />
     </>
   );
 }

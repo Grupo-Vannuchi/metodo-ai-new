@@ -18,11 +18,19 @@ export async function versionLevelPlans(
   return new Map(versionIds.map((id) => [id, scheduleLevels(counts.get(id) ?? [])]));
 }
 
-export type ObraTarget = { id: string; code: string; name: string; sameOpportunity: boolean; contractValue: string | null };
+export type ObraTarget = {
+  id: string;
+  code: string;
+  name: string;
+  sameOpportunity: boolean;
+  contractValue: string | null;
+  /** The obra has a contract (contratos §4.2): its value is the contract's; the panel hides the box. */
+  hasContract: boolean;
+};
 
 /**
  * The obras a version may become the planned value of (spec §5.2; plan 7e, D9): ACTIVE or PAUSED, the budget's
- * opportunity's first, then the newest (up to OBRA_TARGETS_MAX). At most three reads.
+ * opportunity's first, then the newest (up to OBRA_TARGETS_MAX). At most four reads.
  */
 export async function obraTargets(organizationId: string, budgetId: string): Promise<ObraTarget[]> {
   const db = tenantDb(organizationId);
@@ -41,12 +49,19 @@ export async function obraTargets(organizationId: string, budgetId: string): Pro
     take: OBRA_TARGETS_MAX,
     select,
   });
+  const ids = [...same, ...others].map((r) => r.id);
+  const withContract = new Set(
+    ids.length > 0
+      ? (await db.obraContract.findMany({ where: { obraId: { in: ids } }, select: { obraId: true } })).map((c) => c.obraId)
+      : [],
+  );
   const row = (r: (typeof others)[number], sameOpportunity: boolean): ObraTarget => ({
     id: r.id,
     code: r.code,
     name: r.name,
     sameOpportunity,
     contractValue: r.contractValue?.toFixed(2) ?? null,
+    hasContract: withContract.has(r.id),
   });
   return [...same.map((r) => row(r, true)), ...others.map((r) => row(r, false))];
 }

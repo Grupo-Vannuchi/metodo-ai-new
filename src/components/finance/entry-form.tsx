@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/field";
 import { MoneyInput } from "@/components/ui/money-input";
 import { usePrompt } from "@/components/ui/prompt";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
+import { formatBRL } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { createEntry, updateEntry, createFinanceCategory } from "@/app/actions/finance";
 import { ActivityField, useObraActivities } from "@/components/obras/activity-field";
@@ -48,6 +49,7 @@ export function EntryForm({
   obras,
   activities,
   hasCrm = true,
+  contractLock,
 }: {
   mode: "create" | "edit";
   entryId?: string;
@@ -63,6 +65,9 @@ export function EntryForm({
   /** The activities with dates of the entry's obra, the stored one included (with the Obras screen only). */
   activities?: ActivityOption[];
   hasCrm?: boolean;
+  /** A contract's receivable (contratos §6): type, amount, due date, obra and activity read-only (not disabled: they
+   *  still go in the form). */
+  contractLock?: { obraCode: string; href: string | null };
 }) {
   const t = useTranslations("finance");
   const router = useRouter();
@@ -125,8 +130,21 @@ export function EntryForm({
 
   return (
     <form onSubmit={onSubmit} className="flex max-w-2xl flex-col gap-5">
+      {contractLock ? (
+        <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+          {t("contractLock", { code: contractLock.obraCode })}{" "}
+          {contractLock.href ? (
+            <Link href={contractLock.href} className="text-brand hover:underline">
+              {t("contractLockLink")}
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
       {/* Type toggle */}
       <input type="hidden" name="type" value={type} />
+      {contractLock ? (
+        <p className="text-sm font-medium">{t(`type.${type}`)}</p>
+      ) : (
       <div className="flex gap-2">
         {(["INCOME", "EXPENSE"] as const).map((ty) => (
           <button
@@ -150,6 +168,7 @@ export function EntryForm({
           </button>
         ))}
       </div>
+      )}
 
       <div>
         <Label htmlFor="description">{t("field.description")}</Label>
@@ -159,10 +178,21 @@ export function EntryForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <Label htmlFor="amount">{t("field.amount")}</Label>
-          <MoneyInput id="amount" name="amount" defaultValue={defaults.amount} required />
+          {contractLock ? (
+            <>
+              <Input id="amount" readOnly value={formatBRL(defaults.amount)} />
+              <input type="hidden" name="amount" value={defaults.amount.toFixed(2)} />
+            </>
+          ) : (
+            <MoneyInput id="amount" name="amount" defaultValue={defaults.amount} required />
+          )}
         </div>
         <div>
           <Label htmlFor="dueDate">{t("field.dueDate")}</Label>
+          {contractLock ? (
+            <Input id="dueDate" name="dueDate" type="date" readOnly defaultValue={defaults.dueDate} />
+          ) : (
+          <>
           <Input ref={dueDateRef} id="dueDate" name="dueDate" type="date" defaultValue={defaults.dueDate} required />
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {DATE_SHORTCUTS.map((s) => (
@@ -176,6 +206,8 @@ export function EntryForm({
               </button>
             ))}
           </div>
+          </>
+          )}
         </div>
       </div>
 
@@ -284,6 +316,19 @@ export function EntryForm({
       {/* The obra and its activity — only with the Obras screen; without them the fields are absent and editing keeps both. */}
       {obras ? (
         <div className="grid gap-4 sm:grid-cols-2">
+          {contractLock ? (
+            <>
+              <div>
+                <Label htmlFor="obraId-view">{t("field.obra")}</Label>
+                <Input id="obraId-view" readOnly value={obras.find((o) => o.id === obraId)?.name ?? "—"} />
+                <input type="hidden" name="obraId" value={obraId} />
+              </div>
+              <div>
+                <Label htmlFor="activityId-view">{t("field.activity")}</Label>
+                <Input id="activityId-view" readOnly value="—" />
+              </div>
+            </>
+          ) : (
           <div>
             <Label htmlFor="obraId">{t("field.obra")}</Label>
             <select
@@ -299,8 +344,9 @@ export function EntryForm({
               ))}
             </select>
           </div>
+          )}
           {/* Spec §1: the activity field shows when there is an obra. */}
-          {obraId ? (
+          {obraId && !contractLock ? (
             <ActivityField
               id="activityId"
               label={t("field.activity")}

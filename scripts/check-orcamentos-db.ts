@@ -14,8 +14,9 @@
  *
  * Creates two companies (`SINAPI-DB-A/B-<stamp>`; one case a third, `SINAPI-DB-C-<stamp>`) and ALWAYS deletes them with
  * all they hold, and their files in `.media-private/sinapi/<company>/`, even when a check fails. A run that is killed
- * leaves them behind: delete by hand the organizations whose `slug` starts with `sinapi-db-` (their obras first, after
- * the purchases, finance entries, purchase requests, RDOs and activities that point at them; then their proposals,
+ * leaves them behind: delete by hand the organizations whose `slug` starts with `sinapi-db-` (their contracts first;
+ * their obras next, after the purchases, finance entries, purchase requests, RDOs and activities that point at them;
+ * then their proposals,
  * budgets, sinapi_* rows, budget_settings and the CRM rows the budget cases create) and those folders.
  *
  * Run: npm run check:orcamentos:db   (local only: the local Postgres up, a valid .env, files on the local disk)
@@ -319,6 +320,9 @@ async function wipe(orgs: string[]) {
   const where = { organizationId: { in: orgs } };
   // The obras first (plan 7e, A1: obras.budgetVersionId is RESTRICT): what points at an obra or an activity, then the
   // schedule (the parent link cut first), then the obra. The RDOs take their progress lines in cascade.
+  // The client's contracts first (Obras 8a): a contract holds its obra and a measurement line its activity (both
+  // RESTRICT); amendments, installments, measurements and lines go in cascade.
+  await prisma.obraContract.deleteMany({ where });
   await prisma.purchaseOrder.deleteMany({ where });
   await prisma.financeEntry.deleteMany({ where });
   await prisma.purchaseRequest.deleteMany({ where });
@@ -2680,7 +2684,14 @@ check("the destination list: open obras only, the budget's opportunity's first; 
     ["9202/26"],
   );
   const other = list.find((o) => o.code === "9201/26");
-  assert.deepEqual(other, { id: free.id, code: "9201/26", name: "Obra 9201/26", sameOpportunity: false, contractValue: "100.00" });
+  assert.deepEqual(other, {
+    id: free.id,
+    code: "9201/26",
+    name: "Obra 9201/26",
+    sameOpportunity: false,
+    contractValue: "100.00",
+    hasContract: false,
+  });
   assert.ok(!list.some((o) => o.code === "9203/26" || o.code === "9204/26"), "never a DONE nor an ARCHIVED obra");
   assert.deepEqual(await budgetToObra(ctx.orgA, b.versionId, free.id, 3, NO), {
     ok: true,
@@ -2703,6 +2714,22 @@ check("the destination list: open obras only, the budget's opportunity's first; 
   assert.deepEqual(plan, scheduleLevels([{ depth: 1, count: 2 }, { depth: 2, count: 3 }, { depth: 3, count: 2 }]));
   assert.equal(plan?.defaultLevel, 3);
   assert.equal(plan?.whole, true);
+});
+
+check("7e with the obra's contract (contratos §4.2): setContract refused before anything is written; without the box it goes", async () => {
+  const b = await proposalBudget();
+  const obra = await rawObra("9301/26", ctx.orgA, { opportunityId: b.links!.opportunity });
+  await prisma.obraContract.create({ data: { organizationId: ctx.orgA, obraId: obra.id, kind: "DATES", originalValue: "100.00" } });
+  const target = (await obraTargets(ctx.orgA, b.budgetId)).find((o) => o.id === obra.id);
+  assert.equal(target?.hasContract, true, "the destination list knows the contract: the panel hides the box");
+  assert.deepEqual(await budgetToObra(ctx.orgA, b.versionId, obra.id, 3, { replace: false, setContract: true }), {
+    ok: false,
+    error: "has_contract",
+  });
+  assert.deepEqual(await activityIds(obra.id), [], "nothing written: not the schedule");
+  assert.equal((await obraRow(obra.id)).budgetVersionId, null, "nor the link");
+  assert.ok((await budgetToObra(ctx.orgA, b.versionId, obra.id, 3, NO)).ok, "without the box, the schedule goes");
+  assert.equal((await obraRow(obra.id)).contractValue?.toFixed(2), "100.00");
 });
 
 check("isolation: another company never reads A's levels, destinations, 'Previsto em' nor the obra's budget (plan 7e, A9)", async () => {

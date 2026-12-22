@@ -10,6 +10,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { SearchSelect } from "@/components/ui/search-select";
 import { Link, useRouter } from "@/i18n/navigation";
 import { onlyDigits, formatCep } from "@/lib/cnpj";
+import { formatBRL } from "@/lib/money";
 import { createObra, updateObra } from "@/app/actions/obras";
 import { lookupCep } from "@/app/actions/address";
 import { OBRA_STATUSES, type ObraFormValues } from "@/lib/validations/obra";
@@ -25,11 +26,14 @@ export function ObraForm({
   defaults,
   options,
   fromBudget,
+  contractLocked,
 }: {
   id?: string;
   defaults: ObraFormValues;
   options: ObraFormOptions;
   fromBudget?: { versionId: string; level: number };
+  /** The obra has a contract (contratos §4.2): the value is read-only and comes from it. */
+  contractLocked?: boolean;
 }) {
   const t = useTranslations("obras");
   const router = useRouter();
@@ -156,8 +160,23 @@ export function ObraForm({
           </div>
           <div>
             <Label htmlFor="contractValue">{t("form.contractValue")}</Label>
-            <MoneyInput id="contractValue" defaultValue={contractValue} onValueChange={setContractValue} />
-            <p className="mt-1 text-xs text-muted-foreground">{t("form.contractValueHint")}</p>
+            {contractLocked ? (
+              <>
+                {/* Read-only, not disabled: the payload still carries the value (updateObra compares it). */}
+                <Input id="contractValue" readOnly value={formatBRL(contractValue)} />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t("form.contractLocked")}{" "}
+                  <Link href={`/app/obras/${id}?tab=contrato`} className="text-brand hover:underline">
+                    {t("form.contractLockedLink")}
+                  </Link>
+                </p>
+              </>
+            ) : (
+              <>
+                <MoneyInput id="contractValue" defaultValue={contractValue} onValueChange={setContractValue} />
+                <p className="mt-1 text-xs text-muted-foreground">{t("form.contractValueHint")}</p>
+              </>
+            )}
           </div>
         </div>
       </fieldset>

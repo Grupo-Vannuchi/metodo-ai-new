@@ -13,12 +13,23 @@ import { brasiliaYear2, dayToDate } from "@/lib/obras/dates";
 import { geocodeAddress } from "@/lib/obras/geocode";
 import { needsGeocode, sameGeoAddress, type GeoAddress } from "@/lib/obras/geo";
 import { budgetScheduleSource, insertObraWithSchedule, type BudgetScheduleSource } from "@/lib/budget/obra";
+import { updateObraRow } from "@/lib/obras/obra-update";
 
 export type ObraActionResult =
   | { ok: true; id: string }
   | {
       ok: false;
-      error: "unauthorized" | "forbidden" | "invalid" | "not_found" | "unknown" | "not_approved" | "limit" | "too_large" | "mismatch";
+      error:
+        | "unauthorized"
+        | "forbidden"
+        | "invalid"
+        | "not_found"
+        | "unknown"
+        | "not_approved"
+        | "limit"
+        | "too_large"
+        | "mismatch"
+        | "has_contract";
     };
 
 const orNull = (s?: string | null) => (s && s.trim() ? s.trim() : null);
@@ -207,6 +218,7 @@ export async function updateObra(id: string, input: ObraInput): Promise<ObraActi
     const current = await db.obra.findFirst({
       where: { id },
       select: {
+        id: true,
         companyId: true,
         contactId: true,
         opportunityId: true,
@@ -228,19 +240,17 @@ export async function updateObra(id: string, input: ObraInput): Promise<ObraActi
     const geo = geoOf(data);
     // A new address takes the old point off at once; the new one comes after the response.
     const moved = !sameGeoAddress(current, geo);
-    const res = await db.obra.updateMany({
-      where: { id },
-      data: {
-        companyId: refs.companyId,
-        contactId: refs.contactId,
-        technicalLeadId: refs.technicalLeadId,
-        foremanId: refs.foremanId,
-        ...data,
-        ...(moved ? { latitude: null, longitude: null } : {}),
-        ...(parsed.data.status ? { status: parsed.data.status } : {}),
-      },
+    // Contratos §4.2: under the contract's lock; with a contract, its value is not this form's.
+    const saved = await updateObraRow(org, current.id, {
+      companyId: refs.companyId,
+      contactId: refs.contactId,
+      technicalLeadId: refs.technicalLeadId,
+      foremanId: refs.foremanId,
+      ...data,
+      ...(moved ? { latitude: null, longitude: null } : {}),
+      ...(parsed.data.status ? { status: parsed.data.status } : {}),
     });
-    if (res.count === 0) return { ok: false, error: "not_found" };
+    if (saved !== "ok") return { ok: false, error: saved };
     if (needsGeocode(current, geo)) geocodeLater(org, id, geo);
     revalidatePath("/app/obras");
     revalidatePath(`/app/obras/${id}`);

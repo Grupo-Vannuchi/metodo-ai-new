@@ -83,6 +83,8 @@ export type EntryRow = {
   contactName: string | null;
   companyName: string | null;
   opportunityTitle: string | null;
+  /** A contract's receivable (Obras etapa 5): the obra and its code, for the tag. */
+  contract: { obraId: string; obraCode: string } | null;
 };
 
 export async function listFinanceEntries(
@@ -113,6 +115,8 @@ export async function listFinanceEntries(
       contactId: true,
       companyId: true,
       opportunityId: true,
+      obraId: true,
+      obraContractId: true,
       category: { select: { name: true } },
     },
   });
@@ -121,15 +125,18 @@ export async function listFinanceEntries(
   const contactIds = uniq(entries.map((e) => e.contactId));
   const companyIds = uniq(entries.map((e) => e.companyId));
   const oppIds = uniq(entries.map((e) => e.opportunityId));
+  const contractObraIds = uniq(entries.map((e) => (e.obraContractId ? e.obraId : null)));
 
-  const [contacts, companies, opps] = await Promise.all([
+  const [contacts, companies, opps, obras] = await Promise.all([
     contactIds.length ? db.contact.findMany({ where: { id: { in: contactIds } }, select: { id: true, name: true } }) : [],
     companyIds.length ? db.company.findMany({ where: { id: { in: companyIds } }, select: { id: true, name: true } }) : [],
     oppIds.length ? db.opportunity.findMany({ where: { id: { in: oppIds } }, select: { id: true, title: true } }) : [],
+    contractObraIds.length ? db.obra.findMany({ where: { id: { in: contractObraIds } }, select: { id: true, code: true } }) : [],
   ]);
   const cMap = new Map(contacts.map((c) => [c.id, c.name]));
   const coMap = new Map(companies.map((c) => [c.id, c.name]));
   const oMap = new Map(opps.map((o) => [o.id, o.title]));
+  const obraCodes = new Map(obras.map((o) => [o.id, o.code]));
 
   return entries.map((e) => ({
     id: e.id,
@@ -144,6 +151,7 @@ export async function listFinanceEntries(
     contactName: e.contactId ? cMap.get(e.contactId) ?? null : null,
     companyName: e.companyId ? coMap.get(e.companyId) ?? null : null,
     opportunityTitle: e.opportunityId ? oMap.get(e.opportunityId) ?? null : null,
+    contract: e.obraContractId && e.obraId ? { obraId: e.obraId, obraCode: obraCodes.get(e.obraId) ?? "—" } : null,
   }));
 }
 
@@ -167,6 +175,7 @@ export async function getFinanceEntry(organizationId: string, id: string) {
       opportunityId: true,
       obraId: true,
       activityId: true,
+      obraContractId: true,
     },
   });
   if (!e) return null;

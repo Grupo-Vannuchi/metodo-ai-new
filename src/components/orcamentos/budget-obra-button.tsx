@@ -61,7 +61,7 @@ export function BudgetObraButton({
     if (!obra || level === null) return;
     setError(null);
     setBusy(true);
-    const r = await budgetToObraAction(versionId, obra.id, level, replace, setContract);
+    const r = await budgetToObraAction(versionId, obra.id, level, replace, setContract && !obra.hasContract);
     setBusy(false);
     if (r.ok) {
       router.push(`/app/obras/${r.obraId}?tab=planejamento`);
@@ -146,10 +146,14 @@ export function BudgetObraButton({
                   diff: brl(Math.round((Number(price) - contract) * 100) / 100),
                 })}
           </p>
-          <label className="mt-1 flex items-center gap-2">
-            <input type="checkbox" checked={setContract} onChange={(e) => setSetContract(e.target.checked)} />
-            {t("setContract", { price: brl(Number(price)) })}
-          </label>
+          {obra.hasContract ? (
+            <p className="mt-1 text-muted-foreground">{t("contractLocked")}</p>
+          ) : (
+            <label className="mt-1 flex items-center gap-2">
+              <input type="checkbox" checked={setContract} onChange={(e) => setSetContract(e.target.checked)} />
+              {t("setContract", { price: brl(Number(price)) })}
+            </label>
+          )}
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">{t("costNote")}</p>

@@ -7,6 +7,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
+import { useToast } from "@/components/ui/toast";
 import { formatBRL } from "@/lib/money";
 import { deleteEntry, settleEntry } from "@/app/actions/finance";
 import type { EntryRow } from "@/lib/queries/finance";
@@ -18,10 +19,12 @@ function fmtDate(d: Date | string): string {
   return new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-export function EntriesTable({ rows }: { rows: EntryRow[] }) {
+/** `canObras`: the contract tag links to the obra's Contrato tab (server-resolved, the obras screen). */
+export function EntriesTable({ rows, canObras }: { rows: EntryRow[]; canObras: boolean }) {
   const t = useTranslations("finance");
   const router = useRouter();
   const confirm = useConfirm();
+  const toast = useToast();
   const [pending, start] = useTransition();
   const [typeTab, setTypeTab] = useState<TypeTab>("ALL");
   const [statusTab, setStatusTab] = useState<StatusTab>("ALL");
@@ -42,11 +45,12 @@ export function EntriesTable({ rows }: { rows: EntryRow[] }) {
     });
   }
 
-  async function onDelete(r: EntryRow) {
-    if (!(await confirm({ description: t("deleteConfirm", { d: r.description }), confirmLabel: t("delete"), variant: "danger" })))
+  async function onDelete(r0: EntryRow) {
+    if (!(await confirm({ description: t("deleteConfirm", { d: r0.description }), confirmLabel: t("delete"), variant: "danger" })))
       return;
     start(async () => {
-      await deleteEntry(r.id);
+      const r = await deleteEntry(r0.id);
+      if (!r.ok) toast(t(`error.${r.error}`), { variant: "error" });
       router.refresh();
     });
   }
@@ -77,17 +81,38 @@ export function EntriesTable({ rows }: { rows: EntryRow[] }) {
       >
         <Pencil className="size-4" />
       </Link>
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => onDelete(r)}
-        aria-label={t("deleteAria", { d: r.description })}
-        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
-      >
-        <Trash2 className="size-4" />
-      </button>
+      {/* A contract's receivable is deleted only by its contract (contratos §6): no delete here. */}
+      {!r.contract ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => onDelete(r)}
+          aria-label={t("deleteAria", { d: r.description })}
+          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-red-600 disabled:opacity-50 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
+        >
+          <Trash2 className="size-4" />
+        </button>
+      ) : null}
     </div>
   );
+
+  // The contract's tag (contratos §6), after the description in both views; a link to the tab with the obras screen.
+  const contractTag = (r: EntryRow) =>
+    r.contract ? (
+      canObras ? (
+        <Link
+          href={`/app/obras/${r.contract.obraId}?tab=contrato`}
+          aria-label={t("contractTagAria", { code: r.contract.obraCode })}
+          className="mt-0.5 inline-flex rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand hover:underline"
+        >
+          {t("contractTag")}
+        </Link>
+      ) : (
+        <span className="mt-0.5 inline-flex rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand">
+          {t("contractTag")}
+        </span>
+      )
+    ) : null;
 
   const statusChip = (r: EntryRow) => (
     <span
@@ -152,6 +177,7 @@ export function EntriesTable({ rows }: { rows: EntryRow[] }) {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium">{r.description}</p>
+                    {contractTag(r)}
                     {sub ? <p className="text-xs text-muted-foreground">{sub}</p> : null}
                   </div>
                   <p className={cn("shrink-0 whitespace-nowrap font-semibold tabular-nums", income ? "text-green-600" : "text-red-600")}>
@@ -190,6 +216,7 @@ export function EntriesTable({ rows }: { rows: EntryRow[] }) {
                     <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{fmtDate(r.dueDate)}</td>
                     <td className="px-4 py-3">
                       <p className="font-medium">{r.description}</p>
+                      {contractTag(r)}
                       {sub ? <p className="text-xs text-muted-foreground">{sub}</p> : null}
                     </td>
                     <td className={cn("whitespace-nowrap px-4 py-3 text-right font-semibold", income ? "text-green-600" : "text-red-600")}>

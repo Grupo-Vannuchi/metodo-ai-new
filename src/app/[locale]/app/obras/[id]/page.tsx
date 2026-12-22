@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { requireOrgContext, hasRole } from "@/lib/tenant";
-import { hasModule } from "@/config/modules";
+import { hasFeatureByModules, hasModule } from "@/config/modules";
 import { canUseScreen } from "@/lib/access";
 import { guardArea } from "@/lib/page-guards";
 import { getObra, listObraDocuments, obraLinkNumbers } from "@/lib/queries/obras";
@@ -15,7 +15,8 @@ import { listObraSchedule, obraPlanNumbers } from "@/lib/queries/obra-activities
 import { obraBudgetSource } from "@/lib/queries/budget-obra";
 import { countOpenObraRequests, listObraRequests, obraPurchases } from "@/lib/queries/purchase-requests";
 import { obraCostTotal, obraCostView } from "@/lib/queries/obra-cost";
-import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
+import { contractProposalOptions, getObraContract } from "@/lib/queries/obra-contracts";
+import { brasiliaDay, dateToDay, daysSince, formatDay } from "@/lib/obras/dates";
 import { defaultRdoPeriod } from "@/lib/obras/rdo-period";
 import { ObraDocuments } from "@/components/obras/obra-documents";
 import { RdoList } from "@/components/obras/rdo-list";
@@ -27,6 +28,7 @@ import { ObraCurves } from "@/components/obras/obra-curves";
 import { ObraPlanSummary } from "@/components/obras/obra-plan-summary";
 import { ObraPurchases } from "@/components/obras/obra-purchases";
 import { ObraCosts } from "@/components/obras/obra-costs";
+import { ObraContract } from "@/components/obras/obra-contract";
 import { ObraTabs } from "@/components/obras/obra-tabs";
 import { ObraMap } from "@/components/obras/obra-map";
 import { RdoPeriodPdf } from "@/components/obras/rdo-period-pdf";
@@ -41,7 +43,7 @@ import { resolveLocale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["geral", "planejamento", "custos", "rdo", "ocorrencias", "compras", "tarefas", "documentos", "linha"] as const;
+const TABS = ["geral", "planejamento", "custos", "contrato", "rdo", "ocorrencias", "compras", "tarefas", "documentos", "linha"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ObraPage({
@@ -64,17 +66,22 @@ export default async function ObraPage({
   const canSupplies = canUseScreen(ctx, "supplies");
   // The Compras tab only when the company has Suprimentos (etapa 3 §1): resolved here, never in the client.
   const hasSupplies = hasModule(ctx.modules, "supplies");
+  const isAdmin = hasRole(ctx.role, "ADMIN");
+  // The contract value is for OWNER/ADMIN and whoever has the finance screen (spec §4).
+  const showValue = isAdmin || canUseScreen(ctx, "finance");
   // The Custos tab only with the finance screen (etapa 4 §4), even for OWNER/ADMIN: the spent lives in Finance.
+  // The Contrato tab only with showValue (contratos §5.7): the money rule of the obra.
   const tabs = TABS.filter(
-    (k) => (k !== "tarefas" || canTasks) && (k !== "compras" || hasSupplies) && (k !== "custos" || canFinance),
+    (k) =>
+      (k !== "tarefas" || canTasks) &&
+      (k !== "compras" || hasSupplies) &&
+      (k !== "custos" || canFinance) &&
+      (k !== "contrato" || showValue),
   );
   const tab: Tab = (tabs as readonly string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "geral";
 
   const obra = await getObra(ctx.organizationId, id);
   if (!obra) notFound();
-  const isAdmin = hasRole(ctx.role, "ADMIN");
-  // The contract value is for OWNER/ADMIN and whoever has the finance screen (spec §4).
-  const showValue = isAdmin || canUseScreen(ctx, "finance");
   const open = obra.status !== "DONE" && obra.status !== "ARCHIVED";
   // A purchase's total only for supplies or OWNER/ADMIN (etapa 3 §2): for the others the query drops the field.
   const [requests, purchases] =
@@ -97,6 +104,12 @@ export default async function ObraPage({
   const plan = tab === "geral" ? await obraPlanNumbers(ctx.organizationId, id, !open) : null;
   // The obra's cost (etapa 4 §3/§4) only with the finance screen: without it the query does not even run.
   const cost = tab === "custos" && canFinance ? await obraCostView(ctx.organizationId, id) : null;
+  // The Contrato tab (contratos §5.7): the contract; without one, OWNER/ADMIN get the form's proposals (CRM only).
+  const contract = tab === "contrato" ? await getObraContract(ctx.organizationId, id) : null;
+  const proposals =
+    tab === "contrato" && !contract && isAdmin && obra.status !== "ARCHIVED" && hasModule(ctx.modules, "crm")
+      ? await contractProposalOptions(ctx.organizationId, { opportunityId: obra.opportunityId, companyId: obra.companyId })
+      : [];
   const costTotal = tab === "geral" && canFinance ? await obraCostTotal(ctx.organizationId, id) : null;
   const documents = tab === "documentos" ? await listObraDocuments(ctx.organizationId, id) : [];
   const rdos = tab === "rdo" ? await listRdos(ctx.organizationId, id) : [];
@@ -318,6 +331,22 @@ export default async function ObraPage({
         </div>
       ) : tab === "custos" ? (
         cost ? <ObraCosts cost={cost} canOpenPurchases={canSupplies} /> : null
+      ) : tab === "contrato" ? (
+        <ObraContract
+          obraId={obra.id}
+          view={contract}
+          canEdit={isAdmin && obra.status !== "ARCHIVED"}
+          archived={obra.status === "ARCHIVED"}
+          finance={hasFeatureByModules(ctx.modules, "finance")}
+          canOpenEntries={canFinance}
+          prefill={{
+            originalCents: obra.contractValue != null ? Math.round(obra.contractValue * 100) : 0,
+            startDate: obra.startDate ? dateToDay(obra.startDate) : "",
+            endDate: obra.endDate ? dateToDay(obra.endDate) : "",
+          }}
+          proposals={proposals}
+          obraHasClient={obra.companyId !== null || obra.contactId !== null}
+        />
       ) : tab === "rdo" ? (
         <div className="flex flex-col gap-4">
           <RdoNew obraId={obra.id} today={brasiliaDay()} canCreate={open} />

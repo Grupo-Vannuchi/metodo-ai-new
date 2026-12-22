@@ -5,6 +5,7 @@ import { hasModule } from "@/config/modules";
 import { getFinanceEntry, financeEditOptions } from "@/lib/queries/finance";
 import { obraLabel, obraOptions } from "@/lib/queries/obras";
 import { costActivityOptions } from "@/lib/queries/obra-activities";
+import { contractEntryObra } from "@/lib/queries/obra-contracts";
 import { canUseScreen } from "@/lib/access";
 import { withCurrentOption } from "@/lib/forms/with-current-option";
 import { EntryForm, type EntryDefaults } from "@/components/finance/entry-form";
@@ -31,6 +32,14 @@ export default async function EditEntryPage({
   if (!entry) notFound();
   // The entry's current links always among the options (a select without its value would clear it on save).
   const options = await financeEditOptions(ctx.organizationId, entry, tc("removedRecord"));
+  // Contratos §6: a contract's receivable shows its five locked fields read-only, with the obra's code (server-resolved).
+  const contractObra = entry.obraContractId ? await contractEntryObra(ctx.organizationId, entry.obraContractId) : null;
+  const contractLock = entry.obraContractId
+    ? {
+        obraCode: contractObra?.code ?? "—",
+        href: contractObra && canUseScreen(ctx, "obras") ? `/app/obras/${contractObra.obraId}?tab=contrato` : null,
+      }
+    : undefined;
   // The obra field only with the Obras screen, with the entry's obra among the options even when archived or gone.
   const obras = canUseScreen(ctx, "obras")
     ? withCurrentOption(
@@ -75,6 +84,7 @@ export default async function EditEntryPage({
         obras={obras}
         activities={activities}
         hasCrm={hasModule(ctx.modules, "crm")}
+        contractLock={contractLock}
       />
     </div>
   );

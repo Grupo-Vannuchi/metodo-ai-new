@@ -3400,8 +3400,13 @@
       "forbidden": "No access to finance.",
       "invalid": "Check the fields.",
       "unknown": "Couldn't save.",
-      "activity": "Pick an activity with dates of the obra (or none)."
-    }
+      "activity": "Pick an activity with dates of the obra (or none).",
+      "contract": "This receivable comes from a site's contract: amount, due date, type, site and activity change through the contract, and it can't be deleted here."
+    },
+    "contractLock": "Comes from the contract of site {code}: amount, due date, type, site and activity change through the contract.",
+    "contractLockLink": "Open the contract",
+    "contractTag": "Contract",
+    "contractTagAria": "Receivable of the contract of site {code}"
   },
   "tasks": {
     "pageTitle": "Tasks",
@@ -3708,6 +3713,12 @@
         "contact_tagged": "Copilot tagged a contact",
         "team_message_sent": "Copilot sent a team chat message",
         "proposal_scope": "Drafted a proposal scope with AI"
+      },
+      "obra_contract": {
+        "created": "Created a site's contract",
+        "updated": "Changed a site's contract",
+        "deleted": "Deleted a site's contract",
+        "posted": "Posted contract installments to Finance"
       }
     },
     "entities": {
@@ -3728,7 +3739,8 @@
       "TaskBoardColumn": "Task board",
       "WhatsappGroupAddRun": "WhatsApp group add",
       "companies": "Companies",
-      "contacts": "Contacts"
+      "contacts": "Contacts",
+      "ObraContract": "Site contract"
     }
   },
   "unsubscribe": {
@@ -4667,7 +4679,8 @@
       "tarefas": "Tasks",
       "planejamento": "Planning",
       "custos": "Costs",
-      "compras": "Purchases"
+      "compras": "Purchases",
+      "contrato": "Contract"
     },
     "general": {
       "daysElapsed": "Days elapsed",
@@ -4766,7 +4779,9 @@
       "technicalLeadHint": "The engineer or architect responsible for the site. Choose among the company's members.",
       "foremanHint": "Who leads the team on site. Choose among the company's members.",
       "artNumberHint": "Technical Responsibility Note (ART), registered with CREA (or the RRT, with CAU).",
-      "contractValueHint": "The total amount agreed with the client."
+      "contractValueHint": "The total amount agreed with the client.",
+      "contractLocked": "Comes from the site's contract.",
+      "contractLockedLink": "Open the contract"
     },
     "photos": {
       "title": "Photos",
@@ -5022,7 +5037,8 @@
       "not_approved": "Only an approved budget version becomes the plan.",
       "limit": "At this level the schedule passes 500 items: go back to the budget and choose a higher level.",
       "too_large": "A budget value passes the schedule's limit.",
-      "mismatch": "The budget's values did not add up; nothing was saved. Tell support."
+      "mismatch": "The budget's values did not add up; nothing was saved. Tell support.",
+      "has_contract": "The contract value now comes from the Contract tab."
     },
     "map": {
       "show": "Show on map",
@@ -5173,6 +5189,77 @@
       "cut": "Below the chosen level, the lines become one item with their summed cost.",
       "priceTooLarge": "The budget price passes the contract value's limit: fill it in by hand.",
       "limit": "Budget {code} v{number} does not fit the schedule (over 500 items in the stages alone): the site opens without the plan."
+    },
+    "contract": {
+      "empty": "This site has no contract yet.",
+      "create": "Create contract",
+      "edit": "Edit contract",
+      "delete": "Delete contract",
+      "deleteConfirm": "Delete the contract? Its installments and pending receivables leave Finance.",
+      "cancel": "Cancel",
+      "save": "Save contract",
+      "saving": "Saving…",
+      "kindDates": "Paid by dates",
+      "original": "Original value",
+      "current": "Current value",
+      "received": "Received",
+      "pending": "Receivable",
+      "signedAt": "Signed on",
+      "startDate": "Start",
+      "endDate": "End",
+      "notes": "Notes",
+      "proposal": "Accepted proposal",
+      "proposalNone": "None",
+      "proposalClientFill": "The site has no client: it comes from the proposal.",
+      "proposalClientKept": "The site already has a client, which stays as it is.",
+      "installments": "Installments",
+      "colNumber": "No.",
+      "colDue": "Due date",
+      "colAmount": "Amount",
+      "colState": "Status",
+      "statePending": "Pending",
+      "stateSettled": "Received on {day}",
+      "stateNone": "No receivable in Finance",
+      "openEntry": "View in Finance",
+      "addInstallment": "Add installment",
+      "removeInstallment": "Remove this installment",
+      "splitCount": "Split into",
+      "splitFirst": "First on",
+      "splitEvery": "Every (months)",
+      "splitApply": "Split",
+      "splitHint": "Splits what is left to receive and replaces the installments not received.",
+      "sumOk": "The installments add up to the contract value.",
+      "sumMissing": "The installments add up to {sum}: {diff} short of {total}.",
+      "sumOver": "The installments add up to {sum}: {diff} over {total}.",
+      "noFinance": "Finance is not active: the installments are not receivables yet.",
+      "post": "Post to Finance",
+      "postHint": "{count, plural, one {# installment} other {# installments}} without a receivable in Finance.",
+      "archived": "Archived site: the contract is read-only.",
+      "lockedRow": "Received: locked",
+      "error": {
+        "unauthorized": "No access to the contract.",
+        "forbidden": "Only the owner and admins change the contract.",
+        "invalid": "Check the fields: dates between 2000 and 2100 and each installment with a due date and an amount.",
+        "not_found": "Site or contract not found; reload.",
+        "unknown": "Could not save. Try again.",
+        "closed": "Archived site: the contract is read-only.",
+        "exists": "This site already has a contract; reload.",
+        "stale": "The contract changed; reload.",
+        "received": "An installment was just received in Finance; reload.",
+        "sum_mismatch": "The installments must add up to the contract value, to the cent.",
+        "too_large": "Value too high.",
+        "dates_too_large": "A contract by dates goes up to R$ 11,999,999,998.80: 120 installments of R$ 99,999,999.99, the Finance ceiling.",
+        "installment_too_large": "Each installment goes up to R$ 99,999,999.99, the Finance ceiling.",
+        "too_many_installments": "Up to 120 installments.",
+        "end_before_start": "The end is before the start.",
+        "proposal_taken": "That proposal just went to another contract.",
+        "proposal_invalid": "That proposal can't be used: it must be accepted, belong to this company and not serve another contract.",
+        "has_receipts": "The contract has a received installment: it can't be deleted.",
+        "has_measurements": "The contract has a closed measurement: it can't be deleted.",
+        "has_amendments": "The contract has an amendment: it can't be deleted.",
+        "no_finance": "Finance is not active.",
+        "split_invalid": "To split: 1 to 120 installments, the first one's date and an interval of 1 to 12 months, with at least R$ 0.01 each."
+      }
     }
   },
   "orcamentos": {
@@ -5477,8 +5564,10 @@
         "has_requests": "A purchase request points at the schedule: it is not replaced.",
         "has_costs": "A purchase or expense points at the schedule: it is not replaced.",
         "needs_confirm": "The site already has a schedule.",
-        "unknown": "Could not do it now. Try again."
-      }
+        "unknown": "Could not do it now. Try again.",
+        "has_contract": "The site has a contract: its value comes from the Contract tab. Untick the value change."
+      },
+      "contractLocked": "This site has a contract: its value comes from the Contract tab."
     }
   },
   "sinapi": {

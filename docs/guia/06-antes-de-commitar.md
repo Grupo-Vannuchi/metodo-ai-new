@@ -12,11 +12,12 @@ npm run typecheck && npm run lint && npm run build && npm run check:isolation &&
 São as mesmas cinco checagens que o CI roda em todo push/PR para `dev` e `main`, mas **em outra
 ordem** e com passos a mais no meio — ver [.github/workflows/ci.yml](../../.github/workflows/ci.yml):
 `typecheck` → `lint` → `check:node` → `check:devguard` → `check:page-guards` → `check:obras` → `check:painel` →
-`check:orcamentos` → `check:obras-geo` → `check:ratelimit` → `prisma migrate deploy` → `build` → `check:isolation`. O
-`check:devguard` (a trava de desenvolvimento do WhatsApp), o `check:page-guards` (a guarda de tela em cada página) e,
-desde o PR 3c de Obras (dezembro de 2026), o `check:obras`, o `check:obras-geo` e o `check:ratelimit`, desde o PR 1 do
-Painel o `check:painel` e desde o 7b-2 de Orçamentos o `check:orcamentos`, ver abaixo, rodam só no CI: não entram nas
-cinco do commit, mas um PR que os quebre não fica verde. Os cinco últimos entraram porque rodam sem banco, sem rede
+`check:orcamentos` → `check:contratos` → `check:obras-geo` → `check:ratelimit` → `prisma migrate deploy` → `build` →
+`check:isolation`. O `check:devguard` (a trava de desenvolvimento do WhatsApp), o `check:page-guards` (a guarda de tela
+em cada página) e, desde o PR 3c de Obras (dezembro de 2026), o `check:obras`, o `check:obras-geo` e o
+`check:ratelimit`, desde o PR 1 do Painel o `check:painel`, desde o 7b-2 de Orçamentos o `check:orcamentos` e desde o
+8a de Obras o `check:contratos`, ver abaixo, rodam só no CI: não entram nas cinco do commit, mas um PR que os quebre
+não fica verde. Os seis últimos entraram porque rodam sem banco, sem rede
 de fora e sem segredo (provado com o ambiente vazio e toda conexão que não fosse para 127.0.0.1 recusada). Rodar
 local antes de commitar não é redundância: é descobrir a falha em segundos, na sua máquina, em vez
 de minutos depois, na fila do CI.
@@ -690,6 +691,12 @@ Rode sempre que mexer em `src/lib/sinapi/`, em `src/lib/budget/` ou no xlsx sint
 --no-install tsx --tsconfig scripts/tsconfig.server.json scripts/sinapi-fixture.ts <arquivo.xlsx>` grava o mesmo
 sintético fora do repositório (ele recusa um caminho dentro).
 
+`npm run check:contratos` testa sem banco as regras do contrato do cliente da obra (`src/lib/obras/contract-rules.ts`,
+etapa 5 de Obras): os centavos exatos, o "Dividir em N" (a sobra na última parcela; a data no último dia do mês quando
+ele não tem o dia da primeira), a conferência da entrada (os tetos, o teto do contrato por data, a ordem das datas e a
+soma das parcelas ao centavo), o zod (só "por data" no 8a) e a decisão da trava no Financeiro (o que a conta do contrato
+pode mudar). Roda no CI. Quando falha, a mensagem diz qual regra (P1–P8) e com quais números.
+
 `npm run check:datas-brasilia:db` testa no Postgres local o dia e o mês de Brasília no CRM e no Financeiro
 ([scripts/check-datas-brasilia-db.ts](../../scripts/check-datas-brasilia-db.ts)). Às 22:00 de 30/11 em Brasília (já
 01/12 em UTC), o "este mês" do resumo do Financeiro ainda é novembro, a janela do fluxo de caixa ainda termina em
@@ -792,6 +799,19 @@ corrigiu). Rode quando mexer no recálculo (`src/lib/budget/nodes.ts`, `engine.t
 (`src/lib/queries/budget-inputs.ts`, `src/lib/budget/inputs.ts`), nas versões (`src/lib/budget/versions.ts`) ou na
 proposta gerada (`src/lib/budget/proposal.ts`, `src/lib/queries/proposals.ts`, `src/lib/proposals/document.ts`) ou
 no previsto da obra (`src/lib/budget/obra.ts`, `src/lib/obras/schedule-replace.ts`).
+
+`npm run check:contratos:db` testa no Postgres local o contrato do cliente por data (`src/lib/obras/contract.ts`,
+etapa 5 de Obras): criar, editar, apagar e "Lançar no Financeiro" em transações reais, a coerência entre parcela e
+conta a receber depois de cada passo, o Financeiro ativo e desinstalado, o duplo clique, a baixa no meio da edição e a
+proposta tomada ao mesmo tempo; a edição da obra sob a trava do contrato (`has_contract`); e a recusa do Financeiro ao
+apagar a conta do contrato. As parcelas e as contas mudadas são gravadas em lote, por SQL cru (o guia 03 explica), e o
+script relê o que o lote gravou: o dia da conta à meia-noite UTC, os centavos e o `updatedAt` das duas. Ele também é o
+vigia desse SQL: escuta cada comando que o driver `pg` manda e falha, mostrando o SQL, se um `UPDATE` ou `DELETE` nas
+tabelas do contrato ou em `finance_entries` passar sem `"organizationId"` no `WHERE`. Cria as empresas
+`CONTRATOS-DB-A/B-<carimbo>` e sempre as apaga, contratos primeiro. Não roda no CI (precisa do banco). A recusa do 7e
+(`has_contract` no `budgetToObra`) fica no `check:orcamentos:db`. `npm run measure:contratos` mede o pior caso do 8a
+(120 parcelas) e a edição da obra em transação: o tempo, as idas ao banco, as linhas lidas e as gravadas; só imprime
+números.
 
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
@@ -1047,7 +1067,7 @@ checagens localmente antes, em vez de descobrir no PR.
 GitHub — push direto é rejeitado, e a única forma de levar código até lá é por Pull Request.
 Conferido na configuração real do repositório: a proteção exige que o check `validate` do CI
 ([.github/workflows/ci.yml](../../.github/workflows/ci.yml) — as mesmas cinco checagens deste
-guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:painel`, o `check:orcamentos`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
+guia, mais o `check:devguard`, o `check:page-guards`, o `check:obras`, o `check:painel`, o `check:orcamentos`, o `check:contratos`, o `check:obras-geo`, o `check:ratelimit` e o `prisma migrate deploy` contra um Postgres efêmero do próprio job) esteja verde antes do
 merge, bloqueia force-push e deleção da branch, e vale até para admin (`enforce_admins`). Ela
 **não** exige aprovação humana configurada — o gate é o CI, não um revisor. Isso não dispensa pedir
 revisão quando fizer sentido; só significa que o GitHub não vai impedir o merge por falta dela.
@@ -1065,7 +1085,7 @@ O runbook completo — o que o pipeline faz, o procedimento de migração e o hi
 ## Resumo
 
 - Os cinco comandos rodam no CI, na mesma composição mas em ordem diferente e com `check:devguard`,
-  `check:page-guards`, `check:obras`, `check:painel`, `check:orcamentos`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
+  `check:page-guards`, `check:obras`, `check:painel`, `check:orcamentos`, `check:contratos`, `check:obras-geo`, `check:ratelimit` e `prisma migrate deploy` no meio; rodar
   local antes só adianta o feedback.
 - `typecheck`/`build` pegam erro de tipo e de compilação de verdade; `.next/` velho engana o
   `typecheck` — reinicie o dev server se a linha apontada não existir no seu editor.

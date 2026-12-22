@@ -317,6 +317,13 @@ variáveis no hPanel também dispara um rebuild do site, sem merge (visto em 09/
   - Aba Custos (depois de Planejamento): previsto, comprometido, gasto, saldo e % usado por atividade do cronograma,
     com "Sem atividade" e o total; clicar numa linha abre as despesas e as compras não lançadas.
   - No Geral, o card Custo ("R$ X de R$ Y previstos (Z%)"). Os dois só com a tela `finance`.
+- **Contrato do cliente (Obras, etapa 5, PR 8a):** spec `docs/superpowers/specs/2026-12-22-obras-contratos-design.md`,
+  plano `docs/superpowers/plans/2026-12-22-obras-contratos-8a.md`.
+  - A aba Contrato (8a: o contrato do cliente por data, com as parcelas e as contas a receber; só com o valor da obra
+    à vista). Criar, editar, apagar e "Lançar no Financeiro" são de OWNER/ADMIN; a obra arquivada deixa só leitura.
+  - Com contrato, o valor da obra vem dele: a edição da obra e o "valor do contrato" do orçamento (7e) recusam outro
+    (`has_contract`). No Financeiro, a conta do contrato tem a etiqueta "Contrato", não muda tipo, valor, vencimento,
+    obra nem atividade, e não se apaga por lá.
 
 ---
 
@@ -774,6 +781,20 @@ tabela ou coluna nova direto no Supabase.
 - **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
 - **Antes do merge, sem falta:** o código novo lê a coluna nova; sem ela, a página da obra quebra. O código de hoje
   convive com a migration (a coluna é nula e ele não a conhece).
+
+**Antes do merge da branch `feature/obras-contratos-8a` (Obras, etapa 5, PR 8a: o contrato do cliente por data):**
+- Passo 0, num editor vazio do SQL Editor, o arquivo `0-passo0.sql`. Tem de dar `1 | 1 | 1 | 1 | 0 | 0 | 0 |
+  <lançamentos>`; anote os lançamentos. Outra coisa: parar.
+- O arquivo `1-migration.sql`, num editor vazio: é `BEGIN;`, o
+  `prisma/migrations/20261222155135_obras_contratos/migration.sql` inteiro e `COMMIT;`. Cria os tipos
+  `ObraContractKind` e `ObraMeasurementStatus`, as tabelas `obra_contracts`, `obra_contract_amendments`,
+  `obra_contract_installments`, `obra_measurements` e `obra_measurement_lines` (vazias) e a coluna
+  `finance_entries.obraContractId` (nula, com índice). Não apaga nem muda dado.
+- Conferir com o `2-conferencia.sql`: `1 | 1 | 1 | 1 | 5 | 1 | 2 | <os mesmos lançamentos> | 0 | 1 | r | n | c | c |
+  c | c | c | r`. Depois, o label `migration-aplicada` no PR.
+- **Não** use `migrate deploy`. O `migrate resolve` é opcional (só registro).
+- **Antes do merge, sem falta:** o código novo lê a coluna e as tabelas novas; sem elas, a obra e o Financeiro
+  quebram. O código de hoje convive com a migration (não as conhece).
 
 ### E-mail: caixa de entrada por IMAP
 
