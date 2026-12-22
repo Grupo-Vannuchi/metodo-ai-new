@@ -2684,7 +2684,14 @@ check("the destination list: open obras only, the budget's opportunity's first; 
     ["9202/26"],
   );
   const other = list.find((o) => o.code === "9201/26");
-  assert.deepEqual(other, { id: free.id, code: "9201/26", name: "Obra 9201/26", sameOpportunity: false, contractValue: "100.00" });
+  assert.deepEqual(other, {
+    id: free.id,
+    code: "9201/26",
+    name: "Obra 9201/26",
+    sameOpportunity: false,
+    contractValue: "100.00",
+    hasContract: false,
+  });
   assert.ok(!list.some((o) => o.code === "9203/26" || o.code === "9204/26"), "never a DONE nor an ARCHIVED obra");
   assert.deepEqual(await budgetToObra(ctx.orgA, b.versionId, free.id, 3, NO), {
     ok: true,
@@ -2713,6 +2720,8 @@ check("7e with the obra's contract (contratos §4.2): setContract refused before
   const b = await proposalBudget();
   const obra = await rawObra("9301/26", ctx.orgA, { opportunityId: b.links!.opportunity });
   await prisma.obraContract.create({ data: { organizationId: ctx.orgA, obraId: obra.id, kind: "DATES", originalValue: "100.00" } });
+  const target = (await obraTargets(ctx.orgA, b.budgetId)).find((o) => o.id === obra.id);
+  assert.equal(target?.hasContract, true, "the destination list knows the contract: the panel hides the box");
   assert.deepEqual(await budgetToObra(ctx.orgA, b.versionId, obra.id, 3, { replace: false, setContract: true }), {
     ok: false,
     error: "has_contract",

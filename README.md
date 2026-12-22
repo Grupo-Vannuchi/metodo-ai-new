@@ -317,6 +317,13 @@ variáveis no hPanel também dispara um rebuild do site, sem merge (visto em 09/
   - Aba Custos (depois de Planejamento): previsto, comprometido, gasto, saldo e % usado por atividade do cronograma,
     com "Sem atividade" e o total; clicar numa linha abre as despesas e as compras não lançadas.
   - No Geral, o card Custo ("R$ X de R$ Y previstos (Z%)"). Os dois só com a tela `finance`.
+- **Contrato do cliente (Obras, etapa 5, PR 8a):** spec `docs/superpowers/specs/2026-12-22-obras-contratos-design.md`,
+  plano `docs/superpowers/plans/2026-12-22-obras-contratos-8a.md`.
+  - A aba Contrato (8a: o contrato do cliente por data, com as parcelas e as contas a receber; só com o valor da obra
+    à vista). Criar, editar, apagar e "Lançar no Financeiro" são de OWNER/ADMIN; a obra arquivada deixa só leitura.
+  - Com contrato, o valor da obra vem dele: a edição da obra e o "valor do contrato" do orçamento (7e) recusam outro
+    (`has_contract`). No Financeiro, a conta do contrato tem a etiqueta "Contrato", não muda tipo, valor, vencimento,
+    obra nem atividade, e não se apaga por lá.
 
 ---
 

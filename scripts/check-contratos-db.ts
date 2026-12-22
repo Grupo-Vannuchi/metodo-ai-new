@@ -3,7 +3,8 @@
  * dates (src/lib/obras/contract.ts): create, edit, delete and "Lançar no Financeiro" against real transactions, the
  * coherence between installment and receivable after each step (spec §3.2), Finance active and DORMANT, the double
  * click, the receipt in the middle and the proposal taken at the same time; the obra's edit under the contract's lock
- * (src/lib/obras/obra-update.ts); the Finance lock on deleting (src/lib/finance/delete-entry.ts). The 7e refusal
+ * (src/lib/obras/obra-update.ts); the Finance lock on deleting (src/lib/finance/delete-entry.ts); the reads of the
+ * Contrato tab (src/lib/queries/obra-contracts.ts) and Finance's tag (listFinanceEntries). The 7e refusal
  * (budgetToObra) lives in check:orcamentos:db, with its budget helpers. The raw batches of the edit and of "Lançar"
  * (the auditor's B1) are re-read for the due date at UTC midnight, the cents and updatedAt, and a watcher on the `pg`
  * driver fails any UPDATE or DELETE on the contract's tables or on finance_entries without the company in its WHERE.
@@ -30,6 +31,8 @@ import {
 import { updateObraRow } from "@/lib/obras/obra-update";
 import { deleteFinanceEntry } from "@/lib/finance/delete-entry";
 import { centsOf, splitInstallments } from "@/lib/obras/contract-rules";
+import { contractEntryObra, contractProposalOptions, getObraContract, obraHasContract } from "@/lib/queries/obra-contracts";
+import { getFinanceEntry, listFinanceEntries } from "@/lib/queries/finance";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:contratos:db", connectionString);
@@ -512,6 +515,50 @@ check("C13 the SQL watcher (B1): every UPDATE and DELETE on the contract's table
   seen("the DELETE of the contract", /^\s*DELETE[\s\S]*"obra_contracts"/i);
   const entryDeletes = writes.filter((s) => /^\s*DELETE[\s\S]*"finance_entries"/i.test(s)).length;
   assert.ok(entryDeletes >= 2, `the receivables' DELETE of the edit and of the delete (saw ${entryDeletes})`);
+});
+
+check("C14 the tab's reads: the sums, each installment's state, the proposals offered; nothing of another company", async () => {
+  const company = await prisma.company.create({ data: { organizationId: ctx.orgA, name: "Cliente C14" }, select: { id: true } });
+  const opp = await prisma.proposal.create({
+    data: { organizationId: ctx.orgA, title: "Livre", code: "PROP-0014/26", status: "ACCEPTED", total: "300.00", companyId: company.id, decidedAt: new Date("2026-12-20T15:00:00Z") },
+    select: { id: true },
+  });
+  await prisma.proposal.create({ data: { organizationId: ctx.orgA, title: "Rascunho", status: "DRAFT", total: "1.00", companyId: company.id } });
+  const o = await newObra(ctx.orgA, { companyId: company.id });
+  assert.deepEqual(
+    (await contractProposalOptions(ctx.orgA, { opportunityId: null, companyId: company.id })).map((p) => [p.id, p.label, p.totalCents, p.signedAt]),
+    [[opp.id, "PROP-0014/26 · Livre", 30_000, "2026-12-20"]],
+  );
+  assert.equal(await getObraContract(ctx.orgA, o.id), null);
+  assert.equal(await obraHasContract(ctx.orgA, o.id), false);
+  assert.deepEqual(await createContract(ctx.orgA, o.id, dates(30_000, 3, { proposalId: opp.id }), FIN), { ok: true });
+  assert.deepEqual(await contractProposalOptions(ctx.orgA, { opportunityId: null, companyId: company.id }), [], "taken: no longer offered");
+  const { rows } = await current(ctx.orgA, o.id);
+  await settle(rows[0].financeEntryId!);
+  const view = await getObraContract(ctx.orgA, o.id);
+  assert.ok(view);
+  assert.deepEqual(
+    [view.originalCents, view.currentCents, view.receivedCents, view.pendingCents, view.proposal?.label],
+    [30_000, 30_000, 10_000, 20_000, "PROP-0014/26 · Livre"],
+  );
+  assert.deepEqual(view.installments.map((i) => [i.number, i.state]), [[1, "settled"], [2, "pending"], [3, "pending"]]);
+  assert.ok(view.installments[0].settledDay, "the receipt's day");
+  assert.equal(await obraHasContract(ctx.orgA, o.id), true);
+  const c = await contractOf(ctx.orgA, o.id);
+  assert.deepEqual(await contractEntryObra(ctx.orgA, c.id), { obraId: o.id, code: o.code });
+  assert.equal(await getObraContract(ctx.orgB, o.id), null);
+  assert.equal(await obraHasContract(ctx.orgB, o.id), false);
+  assert.equal(await contractEntryObra(ctx.orgB, c.id), null);
+});
+
+check("C15 Finance's reads: the contract's receivable carries the tag with the obra's code; a plain one does not", async () => {
+  const o = await newObra(ctx.orgA);
+  assert.deepEqual(await createContract(ctx.orgA, o.id, dates(10_000, 1), FIN), { ok: true });
+  const [row] = await rowsOf(ctx.orgA, (await contractOf(ctx.orgA, o.id)).id);
+  const list = await listFinanceEntries(ctx.orgA);
+  assert.deepEqual(list.find((e) => e.id === row.financeEntryId)?.contract, { obraId: o.id, obraCode: o.code });
+  assert.ok(list.filter((e) => e.id !== row.financeEntryId && !e.description.startsWith("Contrato")).every((e) => e.contract === null));
+  assert.equal((await getFinanceEntry(ctx.orgA, row.financeEntryId!))?.obraContractId, (await contractOf(ctx.orgA, o.id)).id);
 });
 
 async function wipe(orgs: string[]) {

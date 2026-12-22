@@ -2,7 +2,7 @@
  * Measures the client's contract (Obras etapa 5, plan 8a): for each operation, the time, the round trips to the
  * database (every statement the `pg` driver sends, BEGIN and COMMIT included), the rows read back and the rows written.
  * The operations: the obra's edit, now in a transaction under the contract's lock (without and with a contract);
- * creating a contract of 120 installments with Finance; editing all 120 (the worst edit:
+ * creating a contract of 120 installments with Finance; reading the Contrato tab; editing all 120 (the worst edit:
  * every installment and every receivable rewritten); deleting it; creating it without Finance and "Lançar no
  * Financeiro" for the 120; and the Finance list with 500 entries, half of them a contract's. Prints only numbers.
  *
@@ -26,6 +26,7 @@ import {
 } from "@/lib/obras/contract";
 import { updateObraRow } from "@/lib/obras/obra-update";
 import { addMonthsClamped, splitInstallments } from "@/lib/obras/contract-rules";
+import { getObraContract } from "@/lib/queries/obra-contracts";
 import { listFinanceEntries } from "@/lib/queries/finance";
 
 const connectionString = process.env.DATABASE_URL;
@@ -103,6 +104,7 @@ async function main() {
     ok({ ok: (await measured("updateObra, sem contrato", () => updateObraRow(org.id, free.id, { name: `Sem ${r}`, contractValue: 1000 }))) === "ok" }, "edit");
     ok(await measured("criar, 120 parcelas, com o Financeiro", () => createContract(org.id, obra.id, input("2027-01-31"), FIN)), "create");
     ok({ ok: (await measured("updateObra, com contrato", () => updateObraRow(org.id, obra.id, { name: `Com ${r}`, contractValue: TOTAL / 100 }))) === "ok" }, "edit");
+    await measured("ler a aba Contrato (120)", () => getObraContract(org.id, obra.id));
     const c = await prisma.obraContract.findFirstOrThrow({ where: { organizationId: org.id, obraId: obra.id } });
     const rows = await prisma.obraContractInstallment.findMany({ where: { organizationId: org.id, contractId: c.id }, orderBy: { number: "asc" } });
     const edit = {

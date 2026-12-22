@@ -3400,8 +3400,13 @@
       "forbidden": "Sem acesso ao financeiro.",
       "invalid": "Verifique os campos.",
       "unknown": "Não foi possível salvar.",
-      "activity": "Escolha uma atividade com datas da obra (ou nenhuma)."
-    }
+      "activity": "Escolha uma atividade com datas da obra (ou nenhuma).",
+      "contract": "Esta conta vem do contrato de uma obra: valor, vencimento, tipo, obra e atividade mudam pelo contrato, e ela não se apaga aqui."
+    },
+    "contractLock": "Vem do contrato da obra {code}: valor, vencimento, tipo, obra e atividade mudam pelo contrato.",
+    "contractLockLink": "Abrir o contrato",
+    "contractTag": "Contrato",
+    "contractTagAria": "Conta do contrato da obra {code}"
   },
   "tasks": {
     "pageTitle": "Tarefas",
@@ -3708,6 +3713,12 @@
         "contact_tagged": "Copiloto adicionou uma tag ao contato",
         "team_message_sent": "Copiloto enviou mensagem no chat de equipe",
         "proposal_scope": "Gerou o escopo de uma proposta com IA"
+      },
+      "obra_contract": {
+        "created": "Criou o contrato de uma obra",
+        "updated": "Alterou o contrato de uma obra",
+        "deleted": "Apagou o contrato de uma obra",
+        "posted": "Lançou parcelas do contrato no Financeiro"
       }
     },
     "entities": {
@@ -3728,7 +3739,8 @@
       "TaskBoardColumn": "Quadro de tarefas",
       "WhatsappGroupAddRun": "Adição a grupo do WhatsApp",
       "companies": "Empresas",
-      "contacts": "Contatos"
+      "contacts": "Contatos",
+      "ObraContract": "Contrato da obra"
     }
   },
   "unsubscribe": {
@@ -4667,7 +4679,8 @@
       "tarefas": "Tarefas",
       "planejamento": "Planejamento",
       "custos": "Custos",
-      "compras": "Compras"
+      "compras": "Compras",
+      "contrato": "Contrato"
     },
     "general": {
       "daysElapsed": "Dias decorridos",
@@ -4766,7 +4779,9 @@
       "technicalLeadHint": "O engenheiro ou arquiteto que responde pela obra. Escolha entre os membros da empresa.",
       "foremanHint": "Quem comanda a equipe no canteiro. Escolha entre os membros da empresa.",
       "artNumberHint": "Anotação de Responsabilidade Técnica, registrada no CREA (ou o RRT, no CAU).",
-      "contractValueHint": "O valor total fechado com o cliente."
+      "contractValueHint": "O valor total fechado com o cliente.",
+      "contractLocked": "Vem do contrato da obra.",
+      "contractLockedLink": "Abrir o contrato"
     },
     "photos": {
       "title": "Fotos",
@@ -5022,7 +5037,8 @@
       "not_approved": "Só uma versão aprovada do orçamento vira o previsto.",
       "limit": "Neste nível o cronograma passa de 500 itens: volte ao orçamento e escolha um nível acima.",
       "too_large": "Um valor do orçamento passa do limite do cronograma.",
-      "mismatch": "Os valores do orçamento não fecharam; nada foi gravado. Avise o suporte."
+      "mismatch": "Os valores do orçamento não fecharam; nada foi gravado. Avise o suporte.",
+      "has_contract": "O valor do contrato agora vem da aba Contrato."
     },
     "map": {
       "show": "Ver no mapa",
@@ -5173,6 +5189,77 @@
       "cut": "Abaixo do nível escolhido, as linhas viram um item só, com o custo somado.",
       "priceTooLarge": "O preço do orçamento passa do limite do valor do contrato: preencha o valor à mão.",
       "limit": "O orçamento {code} v{number} não cabe no cronograma (mais de 500 itens já nas etapas): a obra abre sem o previsto."
+    },
+    "contract": {
+      "empty": "Esta obra ainda não tem contrato.",
+      "create": "Criar contrato",
+      "edit": "Editar contrato",
+      "delete": "Apagar contrato",
+      "deleteConfirm": "Apagar o contrato? As parcelas e as contas pendentes dele saem do Financeiro.",
+      "cancel": "Cancelar",
+      "save": "Salvar contrato",
+      "saving": "Salvando…",
+      "kindDates": "Recebimento por data",
+      "original": "Valor original",
+      "current": "Valor vigente",
+      "received": "Recebido",
+      "pending": "A receber",
+      "signedAt": "Assinado em",
+      "startDate": "Início",
+      "endDate": "Término",
+      "notes": "Observações",
+      "proposal": "Proposta aceita",
+      "proposalNone": "Nenhuma",
+      "proposalClientFill": "A obra não tem cliente: ele vem da proposta.",
+      "proposalClientKept": "A obra já tem cliente, que fica como está.",
+      "installments": "Parcelas",
+      "colNumber": "Nº",
+      "colDue": "Vencimento",
+      "colAmount": "Valor",
+      "colState": "Situação",
+      "statePending": "Pendente",
+      "stateSettled": "Recebida em {day}",
+      "stateNone": "Sem conta no Financeiro",
+      "openEntry": "Ver no Financeiro",
+      "addInstallment": "Adicionar parcela",
+      "removeInstallment": "Tirar esta parcela",
+      "splitCount": "Dividir em",
+      "splitFirst": "Primeira em",
+      "splitEvery": "A cada (meses)",
+      "splitApply": "Dividir",
+      "splitHint": "Divide o que falta receber e substitui as parcelas não recebidas.",
+      "sumOk": "As parcelas somam o valor do contrato.",
+      "sumMissing": "As parcelas somam {sum}: faltam {diff} para {total}.",
+      "sumOver": "As parcelas somam {sum}: passam {diff} de {total}.",
+      "noFinance": "O Financeiro não está ativo: as parcelas ainda não são contas a receber.",
+      "post": "Lançar no Financeiro",
+      "postHint": "{count, plural, one {# parcela sem conta} other {# parcelas sem conta}} no Financeiro.",
+      "archived": "Obra arquivada: o contrato é só leitura.",
+      "lockedRow": "Recebida: não muda",
+      "error": {
+        "unauthorized": "Sem acesso ao contrato.",
+        "forbidden": "Só o dono e os administradores mexem no contrato.",
+        "invalid": "Confira os campos: datas entre 2000 e 2100 e cada parcela com vencimento e valor.",
+        "not_found": "Obra ou contrato não encontrado; recarregue.",
+        "unknown": "Não foi possível salvar. Tente de novo.",
+        "closed": "Obra arquivada: o contrato é só leitura.",
+        "exists": "Esta obra já tem contrato; recarregue.",
+        "stale": "O contrato mudou; recarregue.",
+        "received": "Uma parcela foi recebida no Financeiro agora; recarregue.",
+        "sum_mismatch": "As parcelas precisam somar o valor do contrato, ao centavo.",
+        "too_large": "Valor alto demais.",
+        "dates_too_large": "Um contrato por data vai até R$ 11.999.999.998,80: 120 parcelas de R$ 99.999.999,99, o teto do Financeiro.",
+        "installment_too_large": "Cada parcela vai até R$ 99.999.999,99, o teto do Financeiro.",
+        "too_many_installments": "Até 120 parcelas.",
+        "end_before_start": "O término fica antes do início.",
+        "proposal_taken": "Essa proposta acabou de ir para outro contrato.",
+        "proposal_invalid": "Essa proposta não serve: ela precisa estar aceita, ser desta empresa e não servir a outro contrato.",
+        "has_receipts": "O contrato tem parcela recebida: não pode ser apagado.",
+        "has_measurements": "O contrato tem medição fechada: não pode ser apagado.",
+        "has_amendments": "O contrato tem aditivo: não pode ser apagado.",
+        "no_finance": "O Financeiro não está ativo.",
+        "split_invalid": "Para dividir: de 1 a 120 parcelas, a data da primeira e um intervalo de 1 a 12 meses, com ao menos R$ 0,01 por parcela."
+      }
     }
   },
   "orcamentos": {
@@ -5477,8 +5564,10 @@
         "has_requests": "Há pedido de compra ligado ao cronograma: ele não é substituído.",
         "has_costs": "Há compra ou despesa ligada ao cronograma: ele não é substituído.",
         "needs_confirm": "A obra já tem cronograma.",
-        "unknown": "Não foi possível agora. Tente de novo."
-      }
+        "unknown": "Não foi possível agora. Tente de novo.",
+        "has_contract": "A obra tem contrato: o valor vem da aba Contrato. Desmarque a troca do valor."
+      },
+      "contractLocked": "Esta obra tem contrato: o valor vem da aba Contrato."
     }
   },
   "sinapi": {

@@ -391,6 +391,12 @@ chave é resolvida no servidor e passada por prop:
   instalado), mesmo para OWNER/ADMIN, como o pago da curva S: sem ela, a aba some e a página nem lê as contas
   (`obraCostView` e `obraCostTotal`, em [src/lib/queries/obra-cost.ts](../../src/lib/queries/obra-cost.ts)). Nas
   listas da aba, a compra tem link só com a tela `supplies`;
+- na ficha da obra, a aba **Contrato** segue a regra do valor do contrato (OWNER/ADMIN ou a tela `finance`); criar,
+  editar, apagar e "Lançar no Financeiro" são de OWNER/ADMIN, com a tela `obras`
+  ([src/app/actions/obra-contract.ts](../../src/app/actions/obra-contract.ts)). As contas a receber só nascem com o
+  Financeiro ativo (`hasFeatureByModules`) e as propostas aceitas só aparecem com o CRM (`hasModule`), os dois
+  resolvidos no servidor. O link de cada parcela para a conta pede a tela `finance`; no Financeiro, a etiqueta
+  "Contrato" da conta só vira link para a aba com a tela `obras`;
 - **"Criar obra"** aparece na oportunidade ganha para OWNER/ADMIN com a tela `obras`, e vira **"Abrir obra
   <código>"** quando a oportunidade já tem obra. A obra nova lê o `?opp=` só com a tela `crm`.
 
