@@ -6,6 +6,8 @@ import { SCHEDULE_MAX_DEPTH, SCHEDULE_MAX_ITEMS } from "@/lib/obras/schedule";
 import { budgetSchedule, isScheduleLevel, ScheduleMismatch, type BudgetScheduleItem } from "@/lib/budget/obra-schedule";
 import { isObraClosed, replaceObraSchedule, type ReplaceScheduleError } from "@/lib/obras/schedule-replace";
 import { CONTRACT_VALUE_MAX } from "@/lib/validations/obra";
+import { lockObraSchedule } from "@/lib/queries/obra-activities";
+import { lockObraContract } from "@/lib/obras/contract";
 
 export type BudgetObraError = "not_found" | "not_approved" | "invalid" | "limit" | "too_large" | "mismatch";
 
@@ -120,12 +122,13 @@ export function scheduleRows(
 
 export type BudgetToObraResult =
   | { ok: true; obraId: string; budgetId: string; count: number }
-  | { ok: false; error: BudgetObraError | ReplaceScheduleError | "closed" };
+  | { ok: false; error: BudgetObraError | ReplaceScheduleError | "closed" | "has_contract" };
 
 /**
  * "Virar previsto" into an existing obra (spec §5.2; plan 7e, D6): the source first, then the obra (this company's,
  * not DONE nor ARCHIVED); in one transaction the shared schedule write (the obra's lock and its refusals) and, on
- * success, the link and, only when asked, the contract value = the version's sale price.
+ * success, the link and, only when asked, the contract value = the version's sale price. With setContract and an obra
+ * with a contract: has_contract, before anything (contratos §4.2; plan 8a, D13).
  */
 export async function budgetToObra(
   organizationId: string,
@@ -144,6 +147,15 @@ export async function budgetToObra(
   if (opts.setContract && !fits(price, toD(CONTRACT_VALUE_MAX))) return { ok: false, error: "too_large" };
   const levels = scheduleRows(src.source.items, organizationId, obra.id);
   return db.$transaction(async (tx): Promise<BudgetToObraResult> => {
+    if (opts.setContract) {
+      // Contratos §4.2 (plan 8a, D13): the schedule's lock, then the contract's (the order of every path that takes
+      // both; replaceObraSchedule takes the schedule's again, which a transaction may). With a contract the value is
+      // the contract's: refused before anything is written.
+      await lockObraSchedule(tx, organizationId, obra.id);
+      await lockObraContract(tx, organizationId, obra.id);
+      const contract = await tx.obraContract.findFirst({ where: { organizationId, obraId: obra.id }, select: { id: true } });
+      if (contract) return { ok: false, error: "has_contract" };
+    }
     const out = await replaceObraSchedule(tx, organizationId, obra.id, levels, opts.replace);
     if (!out.ok) return out;
     await tx.obra.updateMany({

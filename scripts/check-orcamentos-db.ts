@@ -2709,6 +2709,20 @@ check("the destination list: open obras only, the budget's opportunity's first; 
   assert.equal(plan?.whole, true);
 });
 
+check("7e with the obra's contract (contratos §4.2): setContract refused before anything is written; without the box it goes", async () => {
+  const b = await proposalBudget();
+  const obra = await rawObra("9301/26", ctx.orgA, { opportunityId: b.links!.opportunity });
+  await prisma.obraContract.create({ data: { organizationId: ctx.orgA, obraId: obra.id, kind: "DATES", originalValue: "100.00" } });
+  assert.deepEqual(await budgetToObra(ctx.orgA, b.versionId, obra.id, 3, { replace: false, setContract: true }), {
+    ok: false,
+    error: "has_contract",
+  });
+  assert.deepEqual(await activityIds(obra.id), [], "nothing written: not the schedule");
+  assert.equal((await obraRow(obra.id)).budgetVersionId, null, "nor the link");
+  assert.ok((await budgetToObra(ctx.orgA, b.versionId, obra.id, 3, NO)).ok, "without the box, the schedule goes");
+  assert.equal((await obraRow(obra.id)).contractValue?.toFixed(2), "100.00");
+});
+
 check("isolation: another company never reads A's levels, destinations, 'Previsto em' nor the obra's budget (plan 7e, A9)", async () => {
   const b = await proposalBudget();
   const obra = await rawObra("9205/26");

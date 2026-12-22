@@ -10,10 +10,13 @@ import { entrySchema, categorySchema, type EntryInput } from "@/lib/validations/
 import { editedLink, editedValue, ownRef } from "@/lib/queries/org-refs";
 import { resolveCostActivity } from "@/lib/queries/obra-activities";
 import { activityStep } from "@/lib/obras/cost-activity";
+import { deleteFinanceEntry } from "@/lib/finance/delete-entry";
+import { dateToDay } from "@/lib/obras/dates";
+import { centsOf, contractEntryFreeData, contractEntryRefusal } from "@/lib/obras/contract-rules";
 
 export type FinanceResult =
   | { ok: true; id?: string }
-  | { ok: false; error: "unauthorized" | "forbidden" | "invalid" | "unknown" | "activity" };
+  | { ok: false; error: "unauthorized" | "forbidden" | "invalid" | "unknown" | "activity" | "contract" };
 
 /** Finance is plan-gated (PLUS+) and screen-gated (access template). */
 function denyReason(ctx: OrgContext): "forbidden" | null {
@@ -206,6 +209,10 @@ export async function updateEntry(id: string, formData: FormData): Promise<Finan
         opportunityId: true,
         obraId: true,
         activityId: true,
+        type: true,
+        amount: true,
+        dueDate: true,
+        obraContractId: true,
       },
     });
     if (!current) return { ok: false, error: "invalid" };
@@ -214,6 +221,34 @@ export async function updateEntry(id: string, formData: FormData): Promise<Finan
     const links = await editedEntryLinks(org, formData, current, canObras);
     // Etapa 4 §1: absent (or no Obras screen) keeps the activity; "" clears it; a new obra clears the old one's.
     const wanted = canObras && formData.has("activityId") ? parsed.data.activityId || null : current.activityId;
+    if (current.obraContractId) {
+      // Contratos §6: a contract's receivable keeps its type, amount, due date, obra and activity (compared with what
+      // is stored); the rest is free. The write carries only the free fields, with the contract in the where.
+      const refused = contractEntryRefusal(
+        {
+          type: current.type,
+          amountCents: centsOf(current.amount),
+          dueDay: dateToDay(current.dueDate),
+          obraId: current.obraId,
+          activityId: current.activityId,
+        },
+        {
+          type: parsed.data.type,
+          amountCents: Math.round(parsed.data.amount * 100),
+          dueDay: parsed.data.dueDate,
+          obraId: links.obraId,
+          activityId: wanted,
+        },
+      );
+      if (refused) return { ok: false, error: refused };
+      await db.financeEntry.updateMany({
+        where: { id, organizationId: org, obraContractId: current.obraContractId },
+        data: contractEntryFreeData({ ...entryData(parsed.data), ...links }),
+      });
+      await audit(ctx, { action: "finance.entry.updated", entity: "FinanceEntry", entityId: id });
+      revalidatePath("/app/finance");
+      return { ok: true, id };
+    }
     const step = activityStep({ obraId: links.obraId, activityId: wanted }, current);
     const saved = await db.$transaction(async (tx) => {
       const activityId = await resolveCostActivity(tx, org, step, links.obraId, wanted);
@@ -240,16 +275,9 @@ export async function deleteEntry(id: string): Promise<FinanceResult> {
   if (denyReason(ctx)) return { ok: false, error: "forbidden" };
   try {
     const org = ctx.organizationId;
-    await tenantDb(org).$transaction(async (tx) => {
-      // Etapa 4 §1: the purchase posted as this entry goes back to "not posted" (it counts as committed again and may
-      // be posted again). The purchase first: the order of every path that touches both (guide 03). Its version
-      // moves, as on every change of a purchase.
-      await tx.purchaseOrder.updateMany({
-        where: { organizationId: org, financeEntryId: id },
-        data: { financeEntryId: null, version: { increment: 1 } },
-      });
-      await tx.financeEntry.deleteMany({ where: { id, organizationId: org } });
-    });
+    // Etapa 4 §1 (the purchase goes back to "not posted" first) and contratos §6: a contract's receivable is deleted
+    // only by its contract.
+    if ((await deleteFinanceEntry(org, id)) === "contract") return { ok: false, error: "contract" };
     await audit(ctx, { action: "finance.entry.deleted", entity: "FinanceEntry", entityId: id });
     revalidatePath("/app/finance");
     revalidatePath("/app/supplies/purchases");

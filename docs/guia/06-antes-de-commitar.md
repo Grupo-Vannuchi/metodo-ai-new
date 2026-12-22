@@ -800,6 +800,19 @@ corrigiu). Rode quando mexer no recálculo (`src/lib/budget/nodes.ts`, `engine.t
 proposta gerada (`src/lib/budget/proposal.ts`, `src/lib/queries/proposals.ts`, `src/lib/proposals/document.ts`) ou
 no previsto da obra (`src/lib/budget/obra.ts`, `src/lib/obras/schedule-replace.ts`).
 
+`npm run check:contratos:db` testa no Postgres local o contrato do cliente por data (`src/lib/obras/contract.ts`,
+etapa 5 de Obras): criar, editar, apagar e "Lançar no Financeiro" em transações reais, a coerência entre parcela e
+conta a receber depois de cada passo, o Financeiro ativo e desinstalado, o duplo clique, a baixa no meio da edição e a
+proposta tomada ao mesmo tempo; a edição da obra sob a trava do contrato (`has_contract`); e a recusa do Financeiro ao
+apagar a conta do contrato. As parcelas e as contas mudadas são gravadas em lote, por SQL cru (o guia 03 explica), e o
+script relê o que o lote gravou: o dia da conta à meia-noite UTC, os centavos e o `updatedAt` das duas. Ele também é o
+vigia desse SQL: escuta cada comando que o driver `pg` manda e falha, mostrando o SQL, se um `UPDATE` ou `DELETE` nas
+tabelas do contrato ou em `finance_entries` passar sem `"organizationId"` no `WHERE`. Cria as empresas
+`CONTRATOS-DB-A/B-<carimbo>` e sempre as apaga, contratos primeiro. Não roda no CI (precisa do banco). A recusa do 7e
+(`has_contract` no `budgetToObra`) fica no `check:orcamentos:db`. `npm run measure:contratos` mede o pior caso do 8a
+(120 parcelas) e a edição da obra em transação: o tempo, as idas ao banco, as linhas lidas e as gravadas; só imprime
+números.
+
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
 [src/lib/oauth/providers.ts](../../src/lib/oauth/providers.ts)). O script
