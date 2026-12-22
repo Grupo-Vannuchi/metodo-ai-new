@@ -8,11 +8,14 @@
  * of the input every recipe has (plan 7c-3a); and deleting a budget of 5,000 lines with budget_nodes at ~50 thousand,
  * then, with it between ~40 and ~20 thousand, approving, the new version (the copy), deleting the draft and deleting a
  * budget never approved (plan 7c-3b-1); and the proposal of an approved version, one line per service: generate,
- * detail, document and edit (plan 7d). Prints only numbers.
+ * detail, document and edit (plan 7d); and the obra's planned value: the 5,000 lines cut at level 2, the 500 items of
+ * the cap into an existing obra and into a new one, and the levels of the approved versions (plan 7e). Prints only
+ * numbers.
  *
  * Writes only to the local Postgres, in a temporary company (`ORC-MEDIR-<stamp>`) that is ALWAYS deleted with all it
  * holds, even when a run fails. A run that is killed leaves it behind: delete by hand the organization whose `slug`
- * starts with `orc-medir-` (its proposals, then budgets, budget_settings and sinapi_* rows first).
+ * starts with `orc-medir-` (its obras and their activities, then proposals, budgets, budget_settings and sinapi_* rows
+ * first).
  *
  * Run: npm run measure:budget   (local only: the local Postgres up and a valid .env)
  */
@@ -27,6 +30,8 @@ import { createBudget, updateBudgetHeader } from "@/lib/budget/budgets";
 import { NODE_TX, addService, recompute, updateNode } from "@/lib/budget/nodes";
 import { toD } from "@/lib/budget/engine";
 import { generateProposal } from "@/lib/budget/proposal";
+import { budgetScheduleSource, budgetToObra, insertObraWithSchedule, versionDepthCounts } from "@/lib/budget/obra";
+import { scheduleLevels } from "@/lib/budget/obra-schedule";
 import { proposalAiStages } from "@/lib/queries/budget-proposal";
 import { getProposal } from "@/lib/queries/proposals";
 import { renderProposalDocument } from "@/lib/proposals/document";
@@ -454,6 +459,84 @@ async function main() {
   }
   console.log(`proposta gerada: ${n(lineCount)} linhas; o documento (HTML, só a montagem): ${docs.join(" / ")}`);
 
+  // Plan 7e, Task 2 (A10, B3): the obra's planned value. The worst real case: extras[1]'s approved version 1 (4,997
+  // lines, its money filled above), cut at level 2 (110 items); the source reads only the nodes down to the level.
+  const plan5000 = scheduleLevels((await versionDepthCounts(org.id, [approvedV1.id])).get(approvedV1.id) ?? []);
+  assert.equal(plan5000.defaultLevel, 2, JSON.stringify(plan5000));
+  const read5000 = await budgetScheduleSource(org.id, approvedV1.id, 2);
+  if (!read5000.ok) throw new Error(JSON.stringify(read5000));
+  console.log(
+    `previsto da obra (5.000 linhas, nível 2): ${n(read5000.source.items.length)} itens; nós lidos pela fonte: ${n(read5000.source.read)}`,
+  );
+  const rawObra = (code: string) =>
+    prisma.obra.create({ data: { organizationId: org.id, code, name: `Medida ${code}`, status: "ACTIVE" }, select: { id: true } });
+  const obra1 = await rawObra("MEDIR-1/26");
+  for (let i = 0; i < 3; i++) {
+    const turned = await measured(() => budgetToObra(org.id, approvedV1.id, obra1.id, 2, { replace: true, setContract: false }));
+    if (!turned.value.ok) throw new Error(JSON.stringify(turned.value));
+    keep("virar o previsto (5.000 linhas, corte no nível 2: 110 itens)", turned.sample);
+  }
+  // The cap: 10 stages × 49 free items at depth 2 (500 nodes, whole costs), the money by the recompute, approved raw.
+  const capped = await createBudget(
+    org.id,
+    ACTOR,
+    newBudgetSchema.parse({ ...headerInput(25), title: "Medida 500", sinapiTableId: tableId }),
+  );
+  assert.ok(capped.ok, JSON.stringify(capped));
+  const cappedV = await prisma.budgetVersion.findFirstOrThrow({
+    where: { budgetId: capped.id, organizationId: org.id },
+    select: { id: true, bdi: true, tax: true },
+  });
+  const capRows: Prisma.BudgetNodeCreateManyInput[] = [];
+  for (let a = 1; a <= 10; a++) {
+    const stage = nodeId(`c${a}`, "cap-");
+    capRows.push({ id: stage, organizationId: org.id, versionId: cappedV.id, position: a, depth: 1, kind: "GROUP", name: `Etapa ${a}` });
+    for (let b = 1; b <= 49; b++) {
+      capRows.push({
+        id: nodeId(`c${a}.${b}`, "cap-"),
+        organizationId: org.id,
+        versionId: cappedV.id,
+        parentId: stage,
+        position: b,
+        depth: 2,
+        kind: "FREE",
+        name: `Item ${a}.${b}`,
+        unit: "UN",
+        quantity: "1.000",
+        unitCost: `${a * 100 + b}.00`,
+      });
+    }
+  }
+  await prisma.budgetNode.createMany({ data: capRows });
+  await tenantDb(org.id).$transaction(
+    (tx) => recompute(tx, org.id, { id: cappedV.id, bdi: toD(cappedV.bdi), tax: toD(cappedV.tax) }),
+    NODE_TX,
+  );
+  await prisma.budgetVersion.updateMany({ where: { id: cappedV.id, organizationId: org.id }, data: { status: "APPROVED" } });
+  const obra2 = await rawObra("MEDIR-2/26");
+  for (let i = 0; i < 3; i++) {
+    const turned = await measured(() => budgetToObra(org.id, cappedV.id, obra2.id, 2, { replace: true, setContract: false }));
+    if (!turned.value.ok || turned.value.count !== 500) throw new Error(JSON.stringify(turned.value));
+    keep("virar o previsto: 500 itens (o teto), obra existente", turned.sample);
+  }
+  const capSource = await budgetScheduleSource(org.id, cappedV.id, 2);
+  if (!capSource.ok || capSource.source.items.length !== 500) throw new Error(JSON.stringify(capSource));
+  for (let i = 0; i < 3; i++) {
+    const code = `MEDIR-${3 + i}/26`;
+    const made = await measured(() =>
+      insertObraWithSchedule(org.id, { organizationId: org.id, code, name: `Medida ${code}`, status: "ACTIVE" }, capSource.source),
+    );
+    keep("obra nova com 500 itens", made.sample);
+  }
+  // The screen: the levels of every approved version of the company at once (one groupBy).
+  const approvedIds = (
+    await prisma.budgetVersion.findMany({ where: { organizationId: org.id, status: "APPROVED" }, select: { id: true } })
+  ).map((v) => v.id);
+  for (let i = 0; i < 3; i++) {
+    const levels = await measured(() => versionDepthCounts(org.id, approvedIds));
+    keep(`níveis de ${n(approvedIds.length)} versões aprovadas (um groupBy)`, levels.sample);
+  }
+
   console.log(`nós na versão: ${n(BUDGET_MAX_NODES)}; árvore que a página manda à tela (JSON): ${n(treeBytes / 1024)} KB`);
   console.log(`insumos na lista: ${n(inputRows)}; lista que a página manda à tela (JSON): ${n(listBytes / 1024)} KB`);
   console.log(`sinapi_prices antes de cada busca 'medida' (linhas estimadas pelo Postgres/vivas): ${seen.join(" / ")}`);
@@ -469,7 +552,11 @@ async function main() {
 async function cleanup() {
   if (!ctx.org) return;
   const where = { organizationId: ctx.org };
-  // The proposals first (plan 7d, P1: proposals.budgetVersionId is NO ACTION; their items go in cascade).
+  // The obras first (plan 7e: obras.budgetVersionId is RESTRICT): the schedule (the parent link cut first), then the obra.
+  await prisma.obraActivity.updateMany({ where, data: { parentId: null } });
+  await prisma.obraActivity.deleteMany({ where });
+  await prisma.obra.deleteMany({ where });
+  // The proposals next (plan 7d, P1: proposals.budgetVersionId is NO ACTION; their items go in cascade).
   await prisma.proposal.deleteMany({ where });
   // Budgets next: budget_versions.sinapiTableId → sinapi_tables is RESTRICT (versions, nodes and adjusted prices go
   // in cascade).

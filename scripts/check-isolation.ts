@@ -885,6 +885,8 @@ async function main() {
     });
     // Budgets (case 29) before the SINAPI tables: budget_versions.sinapiTableId → sinapi_tables is RESTRICT. The lines
     // and the adjusted prices go with their version, and the versions with their budget (onDelete: Cascade).
+    // The obras keep their place below; their link to a budget version (plan 7e, RESTRICT) is released first.
+    await prisma.obra.updateMany({ where: { organizationId: { in: created.orgs } }, data: { budgetVersionId: null } });
     await prisma.budget.deleteMany({ where: { organizationId: { in: created.orgs } } });
     // SINAPI (case 28): the prices first (they would go with their table, onDelete: Cascade); the rest has no FK.
     await prisma.sinapiPrice.deleteMany({ where: { organizationId: { in: created.orgs } } });

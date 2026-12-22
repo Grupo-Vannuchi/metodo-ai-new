@@ -9,6 +9,11 @@ export type ObraStatusKey = (typeof OBRA_STATUSES)[number];
 export const OBRA_STATUS_FILTERS = ["CURRENT", "AWAITING", "ACTIVE", "PAUSED", "DONE", "ARCHIVED", "ALL"] as const;
 export type ObraStatusFilter = (typeof OBRA_STATUS_FILTERS)[number];
 
+/** The obra name's ceiling (the form's zod; the new obra from a budget cuts its title to it, plan 7e, B6). */
+export const OBRA_NAME_MAX = 160;
+/** The contract value's ceiling (the form's zod; Orçamentos 7e compares the budget's price with it). */
+export const CONTRACT_VALUE_MAX = 999_999_999_999;
+
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const text = (max: number) => z.string().trim().max(max).optional();
 const day = z
@@ -29,7 +34,7 @@ const time = z
  */
 export const obraSchema = z
   .object({
-    name: z.string().trim().min(1).max(160),
+    name: z.string().trim().min(1).max(OBRA_NAME_MAX),
     status: z.enum(OBRA_STATUSES).optional(),
     companyId: text(64),
     contactId: text(64),
@@ -48,7 +53,7 @@ export const obraSchema = z
     endDate: day,
     workStart: time,
     workEnd: time,
-    contractValue: z.number().min(0).max(999_999_999_999).nullable().optional(),
+    contractValue: z.number().min(0).max(CONTRACT_VALUE_MAX).nullable().optional(),
     notes: text(5000),
   })
   .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, { path: ["endDate"] });

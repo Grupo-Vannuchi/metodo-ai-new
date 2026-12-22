@@ -449,6 +449,12 @@ Postgres faz o que se espera dele.
   quem limpa uma empresa apaga as propostas antes dos orçamentos (o `wipe` do `check:orcamentos:db`, a medida). A
   proposta nasce numa transação do `tenantDb` com o `takeProposalNumber` (a mesma trava da "Nova proposta"); os elos
   com o CRM vêm do orçamento conferidos por `tenantDb(org).<modelo>.findFirst`, e o que sumiu sai com o aviso.
+- **O previsto da obra (Orçamentos 7e):** `obras.budgetVersionId` é FK para `budget_versions`, `ON DELETE RESTRICT`,
+  com índice não único: a outra exceção à convenção sem FK entre módulos, porque guarda o elo informativo, que não pode
+  ficar órfão. Nem `obras` nem `budgets` têm FK para `organizations`: quem limpa uma empresa apaga (ou solta) as obras
+  antes dos orçamentos (o `wipe` do `check:orcamentos:db`, o `check:isolation`, a medida). O cronograma que vem do
+  orçamento e o da planilha passam pela mesma `replaceObraSchedule` (`src/lib/obras/schedule-replace.ts`), sob a trava
+  da obra; a planilha solta o elo na mesma transação. A versão é lida pelo `tenantDb` antes; a obra também.
 - Compra e despesa na mesma transação travam sempre a linha da compra antes da da despesa: lançar no Financeiro,
   encerrar com o recebido e apagar a despesa de uma compra. Apagar a despesa limpa primeiro o `financeEntryId` da
   compra (`updateMany` pela empresa e pelo `financeEntryId`, com a versão + 1) e só depois apaga.
