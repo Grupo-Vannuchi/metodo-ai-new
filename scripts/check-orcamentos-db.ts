@@ -92,7 +92,8 @@ import { readActivityRecords } from "@/lib/queries/obra-activities";
 import { importScheduleLevels } from "@/lib/obras/schedule-replace";
 import { budgetScheduleSource, budgetToObra, insertObraWithSchedule } from "@/lib/budget/obra";
 import { cutName, scheduleLevels } from "@/lib/budget/obra-schedule";
-import { obraBudgetSource, obraTargets, obrasOfVersions, versionLevelPlans } from "@/lib/queries/budget-obra";
+import { budgetObraPrefill, obraBudgetSource, obraTargets, obrasOfVersions, versionLevelPlans } from "@/lib/queries/budget-obra";
+import { OBRA_NAME_MAX } from "@/lib/validations/obra";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:orcamentos:db", connectionString);
@@ -2718,6 +2719,79 @@ check("isolation: another company never reads A's levels, destinations, 'Previst
   assert.equal(await obraBudgetSource(ctx.orgB, b.versionId), null);
   const budget = await prisma.budget.findFirstOrThrow({ where: { id: b.budgetId, organizationId: ctx.orgA } });
   assert.deepEqual(await obraBudgetSource(ctx.orgA, b.versionId), { budgetId: b.budgetId, code: budget.code, number: 1 });
+});
+
+check("the new obra form from a budget: only an approved version of the company; the level asked when it fits, else the default; the links that still exist; the price over the contract's ceiling left out (plan 7e, D7, A7)", async () => {
+  const b = await proposalBudget();
+  const links = b.links!;
+  const budget = await prisma.budget.findFirstOrThrow({ where: { id: b.budgetId, organizationId: ctx.orgA } });
+  const version = await prisma.budgetVersion.findFirstOrThrow({ where: { id: b.versionId, organizationId: ctx.orgA } });
+  assert.deepEqual(await budgetObraPrefill(ctx.orgA, b.versionId, "2"), {
+    ok: true,
+    versionId: b.versionId,
+    level: 2,
+    items: 5,
+    cuts: true,
+    code: budget.code,
+    number: 1,
+    name: "Casa térrea",
+    links: { opportunityId: links.opportunity, companyId: links.company, contactId: links.contact },
+    price: version.totalPrice.toFixed(2),
+    priceFits: true,
+  });
+  // B6: the title cut as the activity's name, never splitting the pair (161 code units: 158 + the pair + 1).
+  const long = "a".repeat(OBRA_NAME_MAX - 2) + "\u{1F600}" + "b";
+  await prisma.budget.updateMany({ where: { id: b.budgetId, organizationId: ctx.orgA }, data: { title: long } });
+  const cut = await budgetObraPrefill(ctx.orgA, b.versionId, "2");
+  assert.ok(cut?.ok);
+  assert.equal(cut.name, "a".repeat(OBRA_NAME_MAX - 2) + "\u2026");
+  for (const nivel of ["9", "x", undefined]) {
+    const r = await budgetObraPrefill(ctx.orgA, b.versionId, nivel);
+    assert.ok(r?.ok, String(nivel));
+    assert.equal(r.level, 3, String(nivel));
+    assert.equal(r.cuts, false, String(nivel));
+  }
+  // The budget's company removed from the CRM: the opportunity's takes its place (crmClient, as the proposal).
+  const theirs = await prisma.company.create({ data: { organizationId: ctx.orgA, name: `Da oportunidade ${stamp}` } });
+  await prisma.opportunity.updateMany({ where: { id: links.opportunity, organizationId: ctx.orgA }, data: { companyId: theirs.id } });
+  await prisma.company.deleteMany({ where: { id: links.company, organizationId: ctx.orgA } });
+  const moved = await budgetObraPrefill(ctx.orgA, b.versionId, "2");
+  assert.ok(moved?.ok);
+  assert.deepEqual(moved.links, { opportunityId: links.opportunity, companyId: theirs.id, contactId: links.contact });
+  // Anything that is not an approved version of this company: null (the page ignores the parameter).
+  const draft = await approvableDraft();
+  const other = await proposalBudget(ctx.orgB, tables.b);
+  for (const id of [draft.versionId, other.versionId, randomUUID(), "x".repeat(65)]) {
+    assert.equal(await budgetObraPrefill(ctx.orgA, id, "2"), null, id);
+  }
+  // Nothing fits: ok false, without the money.
+  const many = await rawApproved(
+    Array.from({ length: 501 }, (_, i) => ({ key: `Etapa ${i + 1}`, parent: null, depth: 1, kind: "FREE" as const, cost: "1.00" })),
+    "501.00",
+    "600.00",
+  );
+  const manyBudget = await prisma.budget.findFirstOrThrow({ where: { id: many.budgetId, organizationId: ctx.orgA } });
+  assert.deepEqual(await budgetObraPrefill(ctx.orgA, many.versionId, "1"), { ok: false, code: manyBudget.code, number: 1 });
+  // The level asked that does not fit falls to the default (for the M26): 1 stage + 501 items under it.
+  const deep = await rawApproved(
+    [
+      { key: "Etapa", parent: null, depth: 1, kind: "GROUP" as const, cost: "501.00" },
+      ...Array.from({ length: 501 }, (_, i) => ({ key: `Item ${i + 1}`, parent: "Etapa", depth: 2, kind: "FREE" as const, cost: "1.00" })),
+    ],
+    "501.00",
+    "600.00",
+  );
+  const fallback = await budgetObraPrefill(ctx.orgA, deep.versionId, "2");
+  assert.ok(fallback?.ok);
+  assert.equal(fallback.level, 1);
+  assert.equal(fallback.items, 1);
+  assert.equal(fallback.cuts, true);
+  // The sale price past the contract's ceiling: the field opens empty.
+  const big = await rawApproved([{ key: "Caro", parent: null, depth: 1, kind: "FREE", cost: "999999999999.99" }], "999999999999.99", "1000000000000.00");
+  const pricey = await budgetObraPrefill(ctx.orgA, big.versionId, "1");
+  assert.ok(pricey?.ok);
+  assert.equal(pricey.price, "1000000000000.00");
+  assert.equal(pricey.priceFits, false);
 });
 
 async function main() {

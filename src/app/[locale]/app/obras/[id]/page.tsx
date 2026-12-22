@@ -12,6 +12,7 @@ import { listRdos, obraRdoStats } from "@/lib/queries/rdos";
 import { listOccurrences, openOccurrenceCount } from "@/lib/queries/occurrences";
 import { listObraTimeline } from "@/lib/queries/obra-timeline";
 import { listObraSchedule, obraPlanNumbers } from "@/lib/queries/obra-activities";
+import { obraBudgetSource } from "@/lib/queries/budget-obra";
 import { countOpenObraRequests, listObraRequests, obraPurchases } from "@/lib/queries/purchase-requests";
 import { obraCostTotal, obraCostView } from "@/lib/queries/obra-cost";
 import { brasiliaDay, daysSince, formatDay } from "@/lib/obras/dates";
@@ -89,6 +90,10 @@ export default async function ObraPage({
     tab === "planejamento"
       ? await listObraSchedule(ctx.organizationId, id, { withBudget: showValue, withPaid: canFinance, closed: !open })
       : null;
+  // Plan 7e (D10): where the schedule's planned values came from; the link only with the budget's screen.
+  const budgetSource =
+    tab === "planejamento" && obra.budgetVersionId ? await obraBudgetSource(ctx.organizationId, obra.budgetVersionId) : null;
+  const canBudgets = canUseScreen(ctx, "orcamentos");
   const plan = tab === "geral" ? await obraPlanNumbers(ctx.organizationId, id, !open) : null;
   // The obra's cost (etapa 4 §3/§4) only with the finance screen: without it the query does not even run.
   const cost = tab === "custos" && canFinance ? await obraCostView(ctx.organizationId, id) : null;
@@ -290,6 +295,17 @@ export default async function ObraPage({
         </div>
       ) : tab === "planejamento" ? (
         <div className="flex flex-col gap-4">
+          {budgetSource ? (
+            <p className="text-sm text-muted-foreground">
+              {canBudgets ? (
+                <Link href={`/app/orcamentos/${budgetSource.budgetId}?versao=${budgetSource.number}`} className="underline">
+                  {t("schedule.fromBudget", { code: budgetSource.code, number: budgetSource.number })}
+                </Link>
+              ) : (
+                t("schedule.fromBudget", { code: budgetSource.code, number: budgetSource.number })
+              )}
+            </p>
+          ) : null}
           {schedule ? <ObraCurves curve={schedule.curve} closed={!open} /> : null}
           <ScheduleView
             obraId={obra.id}

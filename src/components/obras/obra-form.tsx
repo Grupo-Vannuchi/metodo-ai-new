@@ -18,15 +18,18 @@ import type { ObraFormOptions } from "@/lib/queries/obras";
 const selectClass =
   "h-10 w-full rounded-lg border border-border bg-card px-3 text-sm focus-visible:border-brand focus-visible:outline-none max-md:h-11";
 
-/** Create (no `id`) or edit an obra. Only OWNER/ADMIN reach it (the pages check, the actions check again). */
+/** Create (no `id`) or edit an obra. Only OWNER/ADMIN reach it (the pages check, the actions check again). With
+ *  `fromBudget` (plan 7e, D7), the new obra takes its schedule from that approved budget version. */
 export function ObraForm({
   id,
   defaults,
   options,
+  fromBudget,
 }: {
   id?: string;
   defaults: ObraFormValues;
   options: ObraFormOptions;
+  fromBudget?: { versionId: string; level: number };
 }) {
   const t = useTranslations("obras");
   const router = useRouter();
@@ -76,9 +79,13 @@ export function ObraForm({
       // The origin goes only on create (updateObra never changes it).
       opportunityId: isEdit ? "" : defaults.opportunityId,
     };
-    const result = isEdit ? await updateObra(id!, payload) : await createObra(payload);
+    const result = isEdit
+      ? await updateObra(id!, payload)
+      : fromBudget
+        ? await createObra(payload, fromBudget)
+        : await createObra(payload);
     if (result.ok) {
-      router.push(`/app/obras/${result.id}`);
+      router.push(fromBudget ? `/app/obras/${result.id}?tab=planejamento` : `/app/obras/${result.id}`);
       router.refresh();
     } else {
       setServerError(t(`error.${result.error}`));

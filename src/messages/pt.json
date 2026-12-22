@@ -5018,7 +5018,11 @@
       "forbidden": "Só administradores criam e editam obras.",
       "invalid": "Confira os campos: algum dado não é válido.",
       "not_found": "Obra não encontrada.",
-      "unknown": "Não foi possível salvar agora. Tente de novo."
+      "unknown": "Não foi possível salvar agora. Tente de novo.",
+      "not_approved": "Só uma versão aprovada do orçamento vira o previsto.",
+      "limit": "Neste nível o cronograma passa de 500 itens: volte ao orçamento e escolha um nível acima.",
+      "too_large": "Um valor do orçamento passa do limite do cronograma.",
+      "mismatch": "Os valores do orçamento não fecharam; nada foi gravado. Avise o suporte."
     },
     "map": {
       "show": "Ver no mapa",
@@ -5093,7 +5097,8 @@
       "weightsBudget": "O % dos grupos é ponderado pelo valor orçado.",
       "weightsDuration": "O % dos grupos é ponderado pela duração (nem toda atividade tem valor orçado).",
       "importLocked": "A importação fica desligada depois que algum RDO informou avanço nesta obra.",
-      "percentLabel": "{n}%"
+      "percentLabel": "{n}%",
+      "fromBudget": "Previsto do orçamento {code} v{number}"
     },
     "scheduleImport": {
       "title": "Importar planilha",
@@ -5162,6 +5167,12 @@
       "loading": "Carregando as atividades da obra…",
       "error": "Não foi possível carregar as atividades. Recarregue a página para tentar de novo.",
       "empty": "Esta obra não tem atividade com datas no cronograma."
+    },
+    "fromBudget": {
+      "banner": "O previsto vem do orçamento {code} v{number}: {items, plural, one {# item} other {# itens}} sem datas, com o custo de cada linha (sem BDI e sem impostos). As datas vêm depois, no Planejamento.",
+      "cut": "Abaixo do nível escolhido, as linhas viram um item só, com o custo somado.",
+      "priceTooLarge": "O preço do orçamento passa do limite do valor do contrato: preencha o valor à mão.",
+      "limit": "O orçamento {code} v{number} não cabe no cronograma (mais de 500 itens já nas etapas): a obra abre sem o previsto."
     }
   },
   "orcamentos": {
