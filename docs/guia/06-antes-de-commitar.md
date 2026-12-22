@@ -757,7 +757,8 @@ lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer 
   obra encerrada; a planilha que solta o elo; a obra nova com o cronograma numa transação e as recusas (o nível
   inválido, a versão não aprovada ou sumida, o limite de etapas, o `too_large`, a soma que não fecha, o código repetido
   e o estouro do banco, sem sobrar obra); o RESTRICT, que não deixa apagar a versão de uma obra, e a empresa com obra
-  apagada inteira (o `wipe`); e a isolação.
+  apagada inteira (o `wipe`); a lista de obras de destino (só as abertas, as da oportunidade do orçamento primeiro) e
+  o "Previsto em", que mostra também a obra arquivada; e a isolação das escritas e das leituras.
 
 Cada caso foi conferido com uma mutação que o quebra (as tabelas dos planos do 7b-2, Task 2, do 7c-1, do 7c-2, do 7c-3a,
 do 7c-3b-1, do 7c-3b-2, do 7d e do 7e). Cria as empresas `SINAPI-DB-A/B-<carimbo>` (um caso, também a `SINAPI-DB-C-<carimbo>`)

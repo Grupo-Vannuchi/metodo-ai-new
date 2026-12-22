@@ -529,7 +529,10 @@ seja qual for o payload. O detalhe mostra até 200 itens (`PROPOSAL_DETAIL_MAX`,
 tem a seção "Orçamento" (a versão e a situação, para quem tem a proposta); o custo,
 o BDI e os impostos, e o link para o orçamento, só para quem tem a tela `orcamentos` (`canUseScreen(ctx,
 "orcamentos")`, resolvido no server: sem ela, o dinheiro nem é lido). O "mais orçados" do Painel deixa as propostas
-geradas de fora.
+geradas de fora. Virar previsto da obra (7e): para OWNER/ADMIN com as telas `obras` e `orcamentos`; a página só mostra
+o painel assim, e a action ([src/app/actions/budget-obra.ts](../../src/app/actions/budget-obra.ts)) confere as duas
+telas e o papel de novo. O "Previsto em" na versão aparece para quem tem a tela `obras`; na obra, o rótulo "Previsto
+do orçamento X vN", com o link só para quem tem `orcamentos`. Importar a planilha do cronograma solta o elo.
 
 **Gating cross-módulo** (uma tela de um módulo usando algo de outro) segue um padrão fixo: o
 **server** resolve `hasModule(...)` e passa o resultado como prop para o client component — nunca

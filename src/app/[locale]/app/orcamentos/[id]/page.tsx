@@ -13,6 +13,8 @@ import { BudgetTree } from "@/components/orcamentos/budget-tree";
 import { BudgetVersionActions } from "@/components/orcamentos/budget-version-actions";
 import { BudgetProposalButton } from "@/components/orcamentos/budget-proposal-button";
 import { proposalsOfVersions } from "@/lib/queries/budget-proposal";
+import { BudgetObraButton } from "@/components/orcamentos/budget-obra-button";
+import { obraTargets, obrasOfVersions, versionLevelPlans } from "@/lib/queries/budget-obra";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { approvalBlockers, versionParam } from "@/lib/budget/rules";
@@ -84,6 +86,16 @@ export default async function BudgetPage({
         budget.versions.filter((v) => v.status === "APPROVED").map((v) => v.id),
       )
     : null;
+  // "Virar previsto da obra" (plan 7e, D9): OWNER/ADMIN with the obras screen (this page already needs orcamentos; the
+  // action checks both again). "Previsto em" (E2) for whoever has the obras screen.
+  const canObras = canUseScreen(ctx, "obras");
+  const canToObra = canObras && hasRole(ctx.role, "ADMIN");
+  const approvedIds = budget.versions.filter((v) => v.status === "APPROVED").map((v) => v.id);
+  const [linkedObras, levelPlans, targets] = await Promise.all([
+    canObras ? obrasOfVersions(ctx.organizationId, approvedIds) : null,
+    canToObra && approvedIds.length > 0 ? versionLevelPlans(ctx.organizationId, approvedIds) : null,
+    canToObra && approvedIds.length > 0 ? obraTargets(ctx.organizationId, budget.id) : null,
+  ]);
   const day = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: "America/Sao_Paulo" });
   const base = `/app/orcamentos/${budget.id}`;
   // "Atualizar para outro mês" (plan 7c-3b-2, D8): on the draft shown, or on the last approved one when there is no
@@ -163,6 +175,22 @@ export default async function BudgetPage({
               {v.status === "APPROVED" && proposals ? (
                 <div className="mt-2">
                   <BudgetProposalButton versionId={v.id} number={v.number} proposal={proposals.get(v.id) ?? null} />
+                </div>
+              ) : null}
+              {v.status === "APPROVED" && linkedObras?.get(v.id)?.length ? (
+                <p className="mt-2 text-muted-foreground">
+                  {t("toObra.linkedIn")}{" "}
+                  {linkedObras.get(v.id)!.map((o, i) => (
+                    <span key={o.id}>
+                      {i > 0 ? ", " : null}
+                      <Link href={`/app/obras/${o.id}?tab=planejamento`} className="underline">{`${o.code} · ${o.name}`}</Link>
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+              {v.status === "APPROVED" && levelPlans?.get(v.id) && targets ? (
+                <div className="mt-2">
+                  <BudgetObraButton versionId={v.id} number={v.number} plan={levelPlans.get(v.id)!} price={v.totalPrice} obras={targets} />
                 </div>
               ) : null}
             </li>

@@ -91,7 +91,8 @@ import { buildSchedule } from "@/lib/obras/schedule";
 import { readActivityRecords } from "@/lib/queries/obra-activities";
 import { importScheduleLevels } from "@/lib/obras/schedule-replace";
 import { budgetScheduleSource, budgetToObra, insertObraWithSchedule } from "@/lib/budget/obra";
-import { cutName } from "@/lib/budget/obra-schedule";
+import { cutName, scheduleLevels } from "@/lib/budget/obra-schedule";
+import { obraBudgetSource, obraTargets, obrasOfVersions, versionLevelPlans } from "@/lib/queries/budget-obra";
 
 const connectionString = process.env.DATABASE_URL;
 assertLocalDatabase("check:orcamentos:db", connectionString);
@@ -2662,6 +2663,61 @@ check("isolation: another company never turns A's version into its obra nor B's 
   // Raw and without the company on purpose: nothing of any company was written into B's obra.
   assert.equal(await prisma.obraActivity.count({ where: { obraId: obraB.id } }), 0);
   assert.equal(await prisma.obra.count({ where: { id: obraB.id, budgetVersionId: { not: null } } }), 0);
+});
+
+check("the destination list: open obras only, the budget's opportunity's first; 'Previsto em' by version (plan 7e, D9, E2)", async () => {
+  const b = await proposalBudget();
+  const opp = b.links!.opportunity;
+  const free = await rawObra("9201/26");
+  await rawObra("9202/26", ctx.orgA, { status: "PAUSED", opportunityId: opp });
+  await rawObra("9203/26", ctx.orgA, { status: "DONE", opportunityId: opp });
+  const archived = await rawObra("9204/26", ctx.orgA, { status: "ARCHIVED", opportunityId: opp });
+  const list = await obraTargets(ctx.orgA, b.budgetId);
+  assert.equal(list[0].code, "9202/26", "the budget's opportunity's obra first");
+  assert.deepEqual(
+    list.filter((o) => o.sameOpportunity).map((o) => o.code),
+    ["9202/26"],
+  );
+  const other = list.find((o) => o.code === "9201/26");
+  assert.deepEqual(other, { id: free.id, code: "9201/26", name: "Obra 9201/26", sameOpportunity: false, contractValue: "100.00" });
+  assert.ok(!list.some((o) => o.code === "9203/26" || o.code === "9204/26"), "never a DONE nor an ARCHIVED obra");
+  assert.deepEqual(await budgetToObra(ctx.orgA, b.versionId, free.id, 3, NO), {
+    ok: true,
+    obraId: free.id,
+    budgetId: b.budgetId,
+    count: 7,
+  });
+  await prisma.obra.updateMany({ where: { id: archived.id, organizationId: ctx.orgA }, data: { budgetVersionId: b.versionId } });
+  const linked = await obrasOfVersions(ctx.orgA, [b.versionId]);
+  assert.deepEqual(
+    linked.get(b.versionId),
+    [
+      { id: free.id, code: "9201/26", name: "Obra 9201/26" },
+      { id: archived.id, code: "9204/26", name: "Obra 9204/26" },
+    ],
+    "by code, the archived one too",
+  );
+  const plans = await versionLevelPlans(ctx.orgA, [b.versionId]);
+  const plan = plans.get(b.versionId);
+  assert.deepEqual(plan, scheduleLevels([{ depth: 1, count: 2 }, { depth: 2, count: 3 }, { depth: 3, count: 2 }]));
+  assert.equal(plan?.defaultLevel, 3);
+  assert.equal(plan?.whole, true);
+});
+
+check("isolation: another company never reads A's levels, destinations, 'Previsto em' nor the obra's budget (plan 7e, A9)", async () => {
+  const b = await proposalBudget();
+  const obra = await rawObra("9205/26");
+  assert.ok((await budgetToObra(ctx.orgA, b.versionId, obra.id, 3, NO)).ok);
+  assert.deepEqual((await versionLevelPlans(ctx.orgB, [b.versionId])).get(b.versionId), {
+    options: [],
+    defaultLevel: null,
+    whole: false,
+  });
+  assert.deepEqual(await obraTargets(ctx.orgB, b.budgetId), []);
+  assert.equal((await obrasOfVersions(ctx.orgB, [b.versionId])).size, 0);
+  assert.equal(await obraBudgetSource(ctx.orgB, b.versionId), null);
+  const budget = await prisma.budget.findFirstOrThrow({ where: { id: b.budgetId, organizationId: ctx.orgA } });
+  assert.deepEqual(await obraBudgetSource(ctx.orgA, b.versionId), { budgetId: b.budgetId, code: budget.code, number: 1 });
 });
 
 async function main() {

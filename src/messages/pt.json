@@ -5422,6 +5422,52 @@
         "too_large": "Um valor passa do limite da proposta (R$ 999.999.999.999,99). Nada foi gerado.",
         "unknown": "Não deu certo. Tente de novo."
       }
+    },
+    "toObra": {
+      "button": "Virar previsto da obra",
+      "title": "Previsto da obra pela versão {number}",
+      "destination": "Obra",
+      "choose": "Escolha a obra",
+      "sameOpportunity": "Da mesma oportunidade",
+      "otherObras": "Outras obras",
+      "newObra": "Criar obra a partir do orçamento",
+      "level": "Até que nível",
+      "levelOption": "{level} · {items, plural, one {# item} other {# itens}}",
+      "whole": "Vira {items, plural, one {# item} other {# itens}} sem datas, como no orçamento.",
+      "cut": "Abaixo deste nível, as linhas viram um item só, com o custo somado (o cronograma aceita até 500 itens e 4 níveis).",
+      "noFit": "Este orçamento não cabe no cronograma da obra: passa de 500 itens já nas etapas.",
+      "contractNone": "A obra não tem valor do contrato. Preço do orçamento: {price}.",
+      "contractDiff": "Valor do contrato: {contract} · Preço do orçamento: {price} · Diferença: {diff}",
+      "setContract": "Trocar o valor do contrato por {price}",
+      "costNote": "O previsto de cada item é o custo do orçamento, sem BDI e sem impostos. As datas vêm depois, no Planejamento da obra.",
+      "submit": "Virar previsto",
+      "continue": "Continuar no formulário da obra",
+      "cancel": "Cancelar",
+      "confirmReplace": "A obra {code} já tem cronograma. Substituir pelo do orçamento? O cronograma de hoje será apagado.",
+      "replace": "Substituir",
+      "linkedIn": "Previsto em:",
+      "levels": {
+        "1": "Etapas",
+        "2": "Subetapas",
+        "3": "3º nível",
+        "4": "4º nível"
+      },
+      "error": {
+        "unauthorized": "Você não tem acesso a Obras e Orçamentos.",
+        "forbidden": "Só administradores viram o previsto da obra.",
+        "not_found": "Obra ou versão não encontrada.",
+        "not_approved": "Só uma versão aprovada vira o previsto.",
+        "invalid": "Escolha um nível válido.",
+        "limit": "Neste nível o cronograma passa de 500 itens: escolha um nível acima.",
+        "too_large": "Um valor passa do limite do cronograma ou do contrato.",
+        "mismatch": "Os valores do orçamento não fecharam; nada foi gravado. Avise o suporte.",
+        "closed": "A obra está concluída ou arquivada.",
+        "has_progress": "A obra já tem avanço lançado em RDO: o cronograma não é substituído.",
+        "has_requests": "Há pedido de compra ligado ao cronograma: ele não é substituído.",
+        "has_costs": "Há compra ou despesa ligada ao cronograma: ele não é substituído.",
+        "needs_confirm": "A obra já tem cronograma.",
+        "unknown": "Não foi possível agora. Tente de novo."
+      }
     }
   },
   "sinapi": {

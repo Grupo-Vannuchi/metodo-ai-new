@@ -5422,6 +5422,52 @@
         "too_large": "A value is over the proposal's limit (R$ 999,999,999,999.99). Nothing was generated.",
         "unknown": "It did not work. Try again."
       }
+    },
+    "toObra": {
+      "button": "Make it the site's plan",
+      "title": "Site plan from version {number}",
+      "destination": "Site",
+      "choose": "Choose the site",
+      "sameOpportunity": "Same opportunity",
+      "otherObras": "Other sites",
+      "newObra": "New site from this budget",
+      "level": "Down to level",
+      "levelOption": "{level} · {items, plural, one {# item} other {# items}}",
+      "whole": "Becomes {items, plural, one {# undated item} other {# undated items}}, as in the budget.",
+      "cut": "Below this level, the lines become one item with their summed cost (the schedule takes up to 500 items and 4 levels).",
+      "noFit": "This budget does not fit a site's schedule: over 500 items in the stages alone.",
+      "contractNone": "The site has no contract value. Budget price: {price}.",
+      "contractDiff": "Contract value: {contract} · Budget price: {price} · Difference: {diff}",
+      "setContract": "Change the contract value to {price}",
+      "costNote": "Each item's planned value is the budget's cost, without BDI or taxes. Dates come later, in the site's Planning.",
+      "submit": "Make it the plan",
+      "continue": "Continue to the site form",
+      "cancel": "Cancel",
+      "confirmReplace": "Site {code} already has a schedule. Replace it with the budget's? Today's schedule will be deleted.",
+      "replace": "Replace",
+      "linkedIn": "Plan of:",
+      "levels": {
+        "1": "Stages",
+        "2": "Sub-stages",
+        "3": "Level 3",
+        "4": "Level 4"
+      },
+      "error": {
+        "unauthorized": "You have no access to construction sites and Budgets.",
+        "forbidden": "Only administrators make a site's plan.",
+        "not_found": "Site or version not found.",
+        "not_approved": "Only an approved version becomes the plan.",
+        "invalid": "Choose a valid level.",
+        "limit": "At this level the schedule passes 500 items: choose a higher level.",
+        "too_large": "A value passes the schedule's or the contract's limit.",
+        "mismatch": "The budget's values did not add up; nothing was saved. Tell support.",
+        "closed": "The site is finished or archived.",
+        "has_progress": "The site already has daily report progress: the schedule is not replaced.",
+        "has_requests": "A purchase request points at the schedule: it is not replaced.",
+        "has_costs": "A purchase or expense points at the schedule: it is not replaced.",
+        "needs_confirm": "The site already has a schedule.",
+        "unknown": "Could not do it now. Try again."
+      }
     }
   },
   "sinapi": {
