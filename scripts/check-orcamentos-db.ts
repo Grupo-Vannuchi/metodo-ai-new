@@ -14,8 +14,9 @@
  *
  * Creates two companies (`SINAPI-DB-A/B-<stamp>`; one case a third, `SINAPI-DB-C-<stamp>`) and ALWAYS deletes them with
  * all they hold, and their files in `.media-private/sinapi/<company>/`, even when a check fails. A run that is killed
- * leaves them behind: delete by hand the organizations whose `slug` starts with `sinapi-db-` (their obras first, after
- * the purchases, finance entries, purchase requests, RDOs and activities that point at them; then their proposals,
+ * leaves them behind: delete by hand the organizations whose `slug` starts with `sinapi-db-` (their contracts first;
+ * their obras next, after the purchases, finance entries, purchase requests, RDOs and activities that point at them;
+ * then their proposals,
  * budgets, sinapi_* rows, budget_settings and the CRM rows the budget cases create) and those folders.
  *
  * Run: npm run check:orcamentos:db   (local only: the local Postgres up, a valid .env, files on the local disk)
@@ -319,6 +320,9 @@ async function wipe(orgs: string[]) {
   const where = { organizationId: { in: orgs } };
   // The obras first (plan 7e, A1: obras.budgetVersionId is RESTRICT): what points at an obra or an activity, then the
   // schedule (the parent link cut first), then the obra. The RDOs take their progress lines in cascade.
+  // The client's contracts first (Obras 8a): a contract holds its obra and a measurement line its activity (both
+  // RESTRICT); amendments, installments, measurements and lines go in cascade.
+  await prisma.obraContract.deleteMany({ where });
   await prisma.purchaseOrder.deleteMany({ where });
   await prisma.financeEntry.deleteMany({ where });
   await prisma.purchaseRequest.deleteMany({ where });

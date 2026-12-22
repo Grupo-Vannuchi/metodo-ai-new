@@ -876,6 +876,83 @@ async function main() {
       "a budget's CRM link to org A's company or contact does not resolve for org B",
     );
 
+    // 30) The client's contract (Obras etapa 5) is tenant-scoped: the contract, its amendments, installments,
+    // measurements and their lines.
+    const contractA = await prisma.obraContract.create({
+      data: { organizationId: orgA.id, obraId: obraA.id, kind: "DATES", originalValue: "1000.00" },
+    });
+    const amendmentA = await prisma.obraContractAmendment.create({
+      data: {
+        organizationId: orgA.id,
+        contractId: contractA.id,
+        number: 1,
+        date: new Date("2026-12-10T00:00:00Z"),
+        reason: "Prazo",
+      },
+    });
+    await prisma.obraContractInstallment.create({
+      data: {
+        organizationId: orgA.id,
+        contractId: contractA.id,
+        amendmentId: amendmentA.id,
+        number: 1,
+        dueDate: new Date("2026-12-20T00:00:00Z"),
+        amount: "1000.00",
+      },
+    });
+    const measurementA = await prisma.obraMeasurement.create({
+      data: { organizationId: orgA.id, contractId: contractA.id, number: 1, cutoffDate: new Date("2026-12-15T00:00:00Z") },
+    });
+    await prisma.obraMeasurementLine.create({
+      data: {
+        organizationId: orgA.id,
+        measurementId: measurementA.id,
+        activityId: leafA.id,
+        share: "1000.00",
+        prevPercent: 0,
+        percent: 40,
+        amount: "400.00",
+      },
+    });
+    const contractRowsB = await Promise.all([
+      prisma.obraContract.count({ where: { organizationId: orgB.id } }),
+      prisma.obraContractAmendment.count({ where: { organizationId: orgB.id } }),
+      prisma.obraContractInstallment.count({ where: { organizationId: orgB.id } }),
+      prisma.obraMeasurement.count({ where: { organizationId: orgB.id } }),
+      prisma.obraMeasurementLine.count({ where: { organizationId: orgB.id } }),
+    ]);
+    assert(
+      contractRowsB.every((n) => n === 0),
+      "contracts, amendments, installments, measurements and lines scoped to org B exclude org A's",
+    );
+    const wrongContract = await prisma.obraContract.updateMany({
+      where: { id: contractA.id, organizationId: orgB.id },
+      data: { version: { increment: 1 } },
+    });
+    assert(wrongContract.count === 0, "editing org A's contract with org B filter affects 0 rows");
+    const wrongInstallments = await prisma.obraContractInstallment.updateMany({
+      where: { contractId: contractA.id, organizationId: orgB.id },
+      data: { amount: "1.00" },
+    });
+    assert(wrongInstallments.count === 0, "editing org A's installments with org B filter affects 0 rows");
+
+    // 31) A receivable of org A's contract is not counted with org B's filter (obraContractId is only the id).
+    await prisma.financeEntry.create({
+      data: {
+        organizationId: orgA.id,
+        type: "INCOME",
+        description: "Contrato da obra 0001/26 · parcela 1",
+        amount: "1000.00",
+        dueDate: new Date("2026-12-20T00:00:00Z"),
+        obraId: obraA.id,
+        obraContractId: contractA.id,
+      },
+    });
+    const contractEntriesB = await prisma.financeEntry.count({
+      where: { organizationId: orgB.id, obraContractId: contractA.id },
+    });
+    assert(contractEntriesB === 0, "org A's contract receivables counted with org B filter: 0");
+
     console.log("\n✅ Tenant isolation: all checks passed.");
   } finally {
     // Cleanup. Companies/connections carry organizationId (no FK cascade from
@@ -922,6 +999,11 @@ async function main() {
     // After the purchases (purchase_order_items.requestItemId → request lines is RESTRICT) and before the obra and the
     // schedule (the request points at both, RESTRICT); its lines go with it (onDelete: Cascade).
     await prisma.purchaseRequest.deleteMany({
+      where: { organizationId: { in: created.orgs } },
+    });
+    // The client's contracts before the schedule and the obra (Obras 8a): a contract holds its obra and a measurement
+    // line its activity (both RESTRICT); amendments, installments, measurements and lines go in cascade.
+    await prisma.obraContract.deleteMany({
       where: { organizationId: { in: created.orgs } },
     });
     // The schedule: one deleteMany of the whole tree passes the RESTRICT parent link; the link is cut first anyway,

@@ -711,6 +711,7 @@ model Proposal {
 
   items       ProposalItem[]
   attachments ProposalAttachment[]
+  obraContract ObraContract?
 
   opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
   company     Company?     @relation(fields: [companyId], references: [id], onDelete: SetNull)
@@ -1553,6 +1554,10 @@ model FinanceEntry {
   /// The obra's activity this row belongs to (etapa 4 §1): an activity with dates of the obra, checked under the
   /// obra's lock when saved. Only the id, no FK between modules (like obraId); the schedule keeps it (has_costs).
   activityId         String?
+  /// The client's contract this receivable belongs to (Obras etapa 5, spec §3.1): set only when the contract creates
+  /// the entry, never changed. Only the id, no FK between modules; the installment's financeEntryId says which one owns
+  /// it (§3.2). With it, Finance never changes the type, amount, due date, obra or activity, nor deletes it (§6).
+  obraContractId     String?
   /// Installments: entries of the same sale share a group id (NNNN.../uuid),
   /// with their position (installmentNo) out of installmentTotal.
   installmentGroupId String?
@@ -1574,6 +1579,7 @@ model FinanceEntry {
   @@index([organizationId, purchaseOrderId])
   @@index([organizationId, obraId])
   @@index([organizationId, activityId])
+  @@index([organizationId, obraContractId])
   @@map("finance_entries")
 }
 
@@ -3157,6 +3163,7 @@ model Obra {
   occurrences ObraOccurrence[]
   activities  ObraActivity[]
   purchaseRequests PurchaseRequest[]
+  contract    ObraContract?
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
@@ -3224,6 +3231,7 @@ model ObraActivity {
   children ObraActivity[] @relation("ObraActivityTree")
   progress RdoProgress[]
   purchaseRequests PurchaseRequest[]
+  measurementLines ObraMeasurementLine[]
 
   @@index([organizationId, obraId])
   @@index([organizationId, parentId])
@@ -3260,6 +3268,141 @@ model ObraFile {
   @@index([organizationId, obraId])
   @@index([organizationId, rdoId])
   @@map("obra_files")
+}
+
+// ---------------------------------------------------------------------------
+// Obras etapa 5: the client's contract (spec docs/superpowers/specs/2026-12-22-obras-contratos-design.md). One per
+// obra; by dates (8a) or by measurement (8c); amendments (8b). Every write takes the contract's lock
+// (src/lib/obras/contract.ts) and bumps `version`.
+// ---------------------------------------------------------------------------
+
+enum ObraContractKind {
+  DATES
+  MEASUREMENT
+}
+
+enum ObraMeasurementStatus {
+  DRAFT
+  CLOSED
+}
+
+/// The client's contract of an obra (the revenue). RESTRICT to the obra (an obra is archived, never deleted); SetNull to
+/// the proposal (the CRM deletes proposals), unique: one proposal serves one contract (P8). The obra's contractValue is
+/// derived from it (§4.2). `installmentSeq` is the last installment number given: a removed number is never reused.
+model ObraContract {
+  id             String           @id @default(cuid())
+  organizationId String
+  obraId         String           @unique
+  kind           ObraContractKind
+  signedAt       DateTime?        @db.Date
+  startDate      DateTime?        @db.Date
+  endDate        DateTime?        @db.Date
+  originalValue  Decimal          @db.Decimal(14, 2)
+  proposalId     String?          @unique
+  /// By measurement only (8c): the measurement's due date = its cutoff + this many days (0 to 365).
+  paymentDays    Int?
+  notes          String?
+  version        Int              @default(0)
+  installmentSeq Int              @default(0)
+  createdById    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  obra         Obra                      @relation(fields: [obraId], references: [id], onDelete: Restrict)
+  proposal     Proposal?                 @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  amendments   ObraContractAmendment[]
+  installments ObraContractInstallment[]
+  measurements ObraMeasurement[]
+
+  @@map("obra_contracts")
+}
+
+/// An amendment (8b): value and/or term, valid at once. Never edited nor deleted alone: a mistake is another amendment.
+model ObraContractAmendment {
+  id             String    @id @default(cuid())
+  organizationId String
+  contractId     String
+  number         Int
+  date           DateTime  @db.Date
+  reason         String
+  valueDelta     Decimal   @default(0) @db.Decimal(14, 2)
+  newEndDate     DateTime? @db.Date
+  obraEndUpdated Boolean   @default(false)
+  createdById    String?
+  createdAt      DateTime  @default(now())
+
+  contract     ObraContract              @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  installments ObraContractInstallment[]
+
+  @@unique([contractId, number])
+  @@map("obra_contract_amendments")
+}
+
+/// An installment of a contract by dates. amendmentId null = the original contract's. CASCADE to the amendment, not
+/// RESTRICT: an amendment only goes with its contract, and a RESTRICT could fire midway through the cascade.
+/// financeEntryId is the receivable (only the id, no FK between modules): the source of truth of which entry it owns.
+model ObraContractInstallment {
+  id             String   @id @default(cuid())
+  organizationId String
+  contractId     String
+  amendmentId    String?
+  number         Int
+  dueDate        DateTime @db.Date
+  amount         Decimal  @db.Decimal(12, 2)
+  financeEntryId String?  @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  contract  ObraContract           @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  amendment ObraContractAmendment? @relation(fields: [amendmentId], references: [id], onDelete: Cascade)
+
+  @@unique([contractId, number])
+  @@index([amendmentId])
+  @@map("obra_contract_installments")
+}
+
+/// A measurement (8c): one DRAFT per contract at a time (checked under the lock), CLOSED with its receivable.
+model ObraMeasurement {
+  id             String                @id @default(cuid())
+  organizationId String
+  contractId     String
+  number         Int
+  cutoffDate     DateTime              @db.Date
+  status         ObraMeasurementStatus @default(DRAFT)
+  total          Decimal               @default(0) @db.Decimal(12, 2)
+  dueDate        DateTime?             @db.Date
+  financeEntryId String?               @unique
+  closedAt       DateTime?
+  closedById     String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  contract ObraContract          @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  lines    ObraMeasurementLine[]
+
+  @@unique([contractId, number])
+  @@map("obra_measurements")
+}
+
+/// A line of a measurement (8c): one activity. RESTRICT to the activity: a measured activity is never deleted (the
+/// replaceObraSchedule and deleteActivity refusals come in 8c; the FK is the database's defense).
+model ObraMeasurementLine {
+  id             String  @id @default(cuid())
+  organizationId String
+  measurementId  String
+  activityId     String
+  share          Decimal @db.Decimal(14, 2)
+  prevPercent    Int
+  percent        Int
+  amount         Decimal @db.Decimal(12, 2)
+  adjusted       Boolean @default(false)
+
+  measurement ObraMeasurement @relation(fields: [measurementId], references: [id], onDelete: Cascade)
+  activity    ObraActivity    @relation(fields: [activityId], references: [id], onDelete: Restrict)
+
+  @@unique([measurementId, activityId])
+  @@index([organizationId, activityId])
+  @@map("obra_measurement_lines")
 }
 
 // ---------------------------------------------------------------------------

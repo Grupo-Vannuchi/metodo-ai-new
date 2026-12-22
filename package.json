@@ -41,6 +41,7 @@
     "check:painel": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-painel.ts",
     "check:orcamentos": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-orcamentos.ts",
     "check:orcamentos:db": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/check-orcamentos-db.ts",
+    "check:contratos": "tsx --tsconfig scripts/tsconfig.server.json scripts/check-contratos.ts",
     "measure:sinapi": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/measure-sinapi-slice.ts",
     "measure:budget": "tsx --tsconfig scripts/tsconfig.server.json --env-file=.env scripts/measure-budget.ts",
     "check:tasks": "tsx scripts/check-task-board.ts",

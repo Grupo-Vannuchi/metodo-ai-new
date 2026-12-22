@@ -20,7 +20,7 @@ organização ativa e devolve o mesmo client Prisma cru de
 `$allOperations`: toda chamada, em qualquer model, passa por essa função antes de chegar no
 banco.
 
-A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **105 hoje**
+A interceptação só age sobre os models listados na constante `TENANT_MODELS` — **114 hoje**
 (é a contagem das entradas do array; cresce conforme o schema cresce). A lista mora em
 [src/lib/tenant-models.ts](../../src/lib/tenant-models.ts), sem `server-only`, para o `check:isolation`
 poder ler. Para qualquer model fora dessa lista, o extends devolve a query sem tocar nela:

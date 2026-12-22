@@ -116,6 +116,12 @@ export const TENANT_MODELS = new Set<string>([
   "BudgetVersion",
   "BudgetNode",
   "BudgetInputPrice",
+  // Obras etapa 5: the client's contract, its amendments, installments, measurements and their lines (spec §3).
+  "ObraContract",
+  "ObraContractAmendment",
+  "ObraContractInstallment",
+  "ObraMeasurement",
+  "ObraMeasurementLine",
 ]);
 
 /**
