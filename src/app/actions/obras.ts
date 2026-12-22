@@ -12,10 +12,14 @@ import { nextObraCode } from "@/lib/obras/code";
 import { brasiliaYear2, dayToDate } from "@/lib/obras/dates";
 import { geocodeAddress } from "@/lib/obras/geocode";
 import { needsGeocode, sameGeoAddress, type GeoAddress } from "@/lib/obras/geo";
+import { budgetScheduleSource, insertObraWithSchedule, type BudgetScheduleSource } from "@/lib/budget/obra";
 
 export type ObraActionResult =
   | { ok: true; id: string }
-  | { ok: false; error: "unauthorized" | "forbidden" | "invalid" | "not_found" | "unknown" };
+  | {
+      ok: false;
+      error: "unauthorized" | "forbidden" | "invalid" | "not_found" | "unknown" | "not_approved" | "limit" | "too_large" | "mismatch";
+    };
 
 const orNull = (s?: string | null) => (s && s.trim() ? s.trim() : null);
 
@@ -118,13 +122,36 @@ function geocodeLater(organizationId: string, obraId: string, a: GeoAddress) {
   });
 }
 
-/** New obra, always ACTIVE, with the next code of the Brasília year (a new try when two creations race). */
-export async function createObra(input: ObraInput): Promise<ObraActionResult> {
+/**
+ * New obra, always ACTIVE, with the next code of the Brasília year (a new try when two creations race). With
+ * `fromBudget` (plan 7e, D7), from an approved budget version: the obra and its schedule in one transaction.
+ */
+export async function createObra(
+  input: ObraInput,
+  fromBudget?: { versionId: string; level: number },
+): Promise<ObraActionResult> {
   const gate = await adminContext();
   if (!gate.ctx) return { ok: false, error: gate.error };
   const { ctx } = gate;
   const parsed = obraSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
+  // Plan 7e (D7, A6): from an approved budget version, the obra and its schedule in one transaction. The budget's
+  // screen too; the version, the level and the items are read and checked here, before a code is taken (a refusal
+  // makes no obra). Without it, nothing below changes.
+  let schedule: BudgetScheduleSource | null = null;
+  if (fromBudget !== undefined) {
+    if (!canUseScreen(ctx, "orcamentos")) return { ok: false, error: "unauthorized" };
+    const versionId = (fromBudget as { versionId?: unknown } | null)?.versionId;
+    if (typeof versionId !== "string" || versionId.length === 0 || versionId.length > 64) return { ok: false, error: "invalid" };
+    try {
+      const src = await budgetScheduleSource(ctx.organizationId, versionId, (fromBudget as { level?: unknown }).level);
+      if (!src.ok) return { ok: false, error: src.error };
+      schedule = src.source;
+    } catch (error) {
+      console.error("[obras] create from budget failed", error);
+      return { ok: false, error: "unknown" };
+    }
+  }
 
   try {
     const org = ctx.organizationId;
@@ -136,23 +163,24 @@ export async function createObra(input: ObraInput): Promise<ObraActionResult> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const codes = await db.obra.findMany({ where: { code: { endsWith: `/${yy}` } }, select: { code: true } });
       try {
-        const obra = await db.obra.create({
-          data: {
-            organizationId: org,
-            code: nextObraCode(
-              codes.map((c) => c.code),
-              yy,
-            ),
-            status: "ACTIVE",
-            createdById: ctx.userId,
-            ...refs,
-            ...data,
-          },
-          select: { id: true },
-        });
+        const row = {
+          organizationId: org,
+          code: nextObraCode(
+            codes.map((c) => c.code),
+            yy,
+          ),
+          status: "ACTIVE" as const,
+          createdById: ctx.userId,
+          ...refs,
+          ...data,
+        };
+        const obra = schedule
+          ? await insertObraWithSchedule(org, row, schedule)
+          : await db.obra.create({ data: row, select: { id: true } });
         const geo = geoOf(data);
         if (needsGeocode(null, geo)) geocodeLater(org, obra.id, geo);
         revalidatePath("/app/obras");
+        if (schedule) revalidatePath(`/app/orcamentos/${schedule.budgetId}`);
         return { ok: true, id: obra.id };
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;

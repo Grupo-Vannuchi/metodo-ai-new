@@ -4,7 +4,8 @@
  * and the slices over a synthetic workbook in the Caixa's layout (read.ts, scripts/lib/sinapi-fixture.ts), and the
  * pure parts of the upload (upload.ts); the pure rules of the budget header and nodes (src/lib/budget/rules.ts: the
  * code, BDI and taxes, the client, quantities and free items); the budget engine (src/lib/budget/engine.ts); and the
- * outline numbers and the lines of a generated proposal (src/lib/budget/outline.ts, proposal-lines.ts; plan 7d).
+ * outline numbers and the lines of a generated proposal (src/lib/budget/outline.ts, proposal-lines.ts; plan 7d); and
+ * the schedule an approved version makes for an obra (src/lib/budget/obra-schedule.ts; plan 7e).
  *
  * THE TRAP: `tmp.file`, from the same `tmp` module exceljs loads, is swapped for one that throws, for the whole run.
  * exceljs 4.4.0 writes a worksheet to a temp file when the sheet comes before xl/sharedStrings.xml and
@@ -118,6 +119,16 @@ import {
   proposalLines,
   type LineNode,
 } from "../src/lib/budget/proposal-lines";
+import {
+  ScheduleMismatch,
+  budgetSchedule,
+  cutName,
+  isScheduleLevel,
+  scheduleLevels,
+  scheduleName,
+  type ScheduleSourceNode,
+} from "../src/lib/budget/obra-schedule";
+import { ACTIVITY_NAME_MAX, SCHEDULE_MAX_ITEMS } from "../src/lib/obras/schedule";
 import {
   STREAM_FIRST,
   STREAM_GUARD_BYTES,
@@ -349,6 +360,27 @@ const LINES_TREE: LineNode[] = [
 ];
 
 // ---- cases -----------------------------------------------------------------------------------------------------
+// Plan 7e: an approved version's nodes, OUT of order on purpose (the function orders by depth-first and position),
+// money as text. Costs: CONCRETO 600.00 + Projeto 400.00 = Estrutura 1000.00; + Mobilização 300.00 = Fundação
+// 1300.00; SERVENTE 0.00 (rounded) = Acabamento 0.00; the version 1300.00.
+const OBRA_TREE: ScheduleSourceNode[] = [
+  { id: "t", parentId: "a", position: 1, depth: 2, kind: "INPUT", code: "88316", name: "SERVENTE", totalCost: "0.00" },
+  { id: "p", parentId: "e", position: 2, depth: 3, kind: "FREE", code: null, name: "Projeto", totalCost: "400.00" },
+  { id: "a", parentId: null, position: 2, depth: 1, kind: "GROUP", code: null, name: "Acabamento", totalCost: "0.00" },
+  { id: "c", parentId: "e", position: 1, depth: 3, kind: "COMPOSITION", code: "100564", name: "CONCRETO", totalCost: "600.00" },
+  { id: "m", parentId: "f", position: 2, depth: 2, kind: "FREE", code: null, name: "Mobilização", totalCost: "300.00" },
+  { id: "e", parentId: "f", position: 1, depth: 2, kind: "GROUP", code: null, name: "Estrutura", totalCost: "1000.00" },
+  { id: "f", parentId: null, position: 1, depth: 1, kind: "GROUP", code: null, name: "Fundação", totalCost: "1300.00" },
+];
+const item = (key: string, parentKey: string | null, depth: number, position: number, name: string, budget: string | null) => ({
+  key,
+  parentKey,
+  depth,
+  position,
+  name,
+  budget,
+});
+
 const cases: { name: string; fn: () => Promise<void> | void }[] = [
   {
     name: "cell parsers: month, code (number, text, the Caixa's link formula), decimals, texts, blank rows, columns",
@@ -1348,6 +1380,132 @@ const cases: { name: string; fn: () => Promise<void> | void }[] = [
       assert.equal(r.items.length, 50);
       assert.deepEqual(r.items[49], { name: "50 Etapa 50", description: "", quantity: 1 });
       assert.equal(r.more, 10);
+    },
+  },
+  {
+    name: "obra schedule levels: items per level, the deepest that fits by default, 1:1 when nothing is cut, none past 500 (plan 7e, D1)",
+    fn: () => {
+      assert.deepEqual(
+        scheduleLevels([
+          { depth: 1, count: 10 },
+          { depth: 2, count: 100 },
+          { depth: 3, count: 4887 },
+        ]),
+        {
+          options: [
+            { level: 1, items: 10, cuts: true, fits: true },
+            { level: 2, items: 110, cuts: true, fits: true },
+            { level: 3, items: 4997, cuts: false, fits: false },
+          ],
+          defaultLevel: 2,
+          whole: false,
+        },
+      );
+      assert.deepEqual(
+        scheduleLevels([
+          { depth: 1, count: 2 },
+          { depth: 2, count: 3 },
+          { depth: 3, count: 2 },
+        ]),
+        {
+          options: [
+            { level: 1, items: 2, cuts: true, fits: true },
+            { level: 2, items: 5, cuts: true, fits: true },
+            { level: 3, items: 7, cuts: false, fits: true },
+          ],
+          defaultLevel: 3,
+          whole: true,
+        },
+      );
+      const five = scheduleLevels([1, 2, 3, 4, 5].map((depth) => ({ depth, count: 1 })));
+      assert.deepEqual(
+        five.options.map((o) => [o.level, o.items, o.cuts]),
+        [
+          [1, 1, true],
+          [2, 2, true],
+          [3, 3, true],
+          [4, 4, true],
+        ],
+        "a node at depth 5 is always cut at 4",
+      );
+      assert.equal(five.defaultLevel, 4);
+      assert.equal(five.whole, false);
+      const flat = scheduleLevels([{ depth: 1, count: SCHEDULE_MAX_ITEMS }]);
+      assert.equal(flat.defaultLevel, 1);
+      assert.equal(flat.whole, true);
+      const over = scheduleLevels([{ depth: 1, count: SCHEDULE_MAX_ITEMS + 1 }]);
+      assert.equal(over.defaultLevel, null);
+      assert.equal(over.whole, false);
+      assert.deepEqual(scheduleLevels([]), { options: [], defaultLevel: null, whole: false });
+      for (const ok of [1, 4]) assert.equal(isScheduleLevel(ok), true, `level ${ok}`);
+      for (const bad of [0, 5, 2.5, "2", Number.NaN, null]) assert.equal(isScheduleLevel(bad), false, `level ${String(bad)}`);
+    },
+  },
+  {
+    name: "obra schedule: 1:1 in the budget's order, the cost on the leaves, null on groups and at 0, the code before a SINAPI name (plan 7e, D1, D3, A2)",
+    fn: () => {
+      assert.deepEqual(budgetSchedule(OBRA_TREE, 3, "1300.00"), [
+        item("f", null, 1, 1, "Fundação", null),
+        item("e", "f", 2, 1, "Estrutura", null),
+        item("c", "e", 3, 1, "100564 CONCRETO", "600.00"),
+        item("p", "e", 3, 2, "Projeto", "400.00"),
+        item("m", "f", 2, 2, "Mobilização", "300.00"),
+        item("a", null, 1, 2, "Acabamento", null),
+        item("t", "a", 2, 1, "88316 SERVENTE", null),
+      ]);
+    },
+  },
+  {
+    name: "obra schedule: the cut makes the node at the level a leaf with its stored Σ; nodes deeper than the level are never used (plan 7e, D1, A2)",
+    fn: () => {
+      assert.deepEqual(budgetSchedule(OBRA_TREE, 2, "1300.00"), [
+        item("f", null, 1, 1, "Fundação", null),
+        item("e", "f", 2, 1, "Estrutura", "1000.00"),
+        item("m", "f", 2, 2, "Mobilização", "300.00"),
+        item("a", null, 1, 2, "Acabamento", null),
+        item("t", "a", 2, 1, "88316 SERVENTE", null),
+      ]);
+      assert.deepEqual(budgetSchedule(OBRA_TREE, 1, "1300.00"), [
+        item("f", null, 1, 1, "Fundação", "1300.00"),
+        item("a", null, 1, 2, "Acabamento", null),
+      ]);
+    },
+  },
+  {
+    name: "obra schedule: the name cut at 160 by .length, '…' inside, a surrogate pair never split (plan 7e, A3, B6)",
+    fn: () => {
+      const exact = "a".repeat(ACTIVITY_NAME_MAX);
+      assert.equal(scheduleName({ kind: "FREE", code: null, name: exact }), exact);
+      const long = scheduleName({ kind: "FREE", code: null, name: "a".repeat(ACTIVITY_NAME_MAX + 1) });
+      assert.equal(long, "a".repeat(ACTIVITY_NAME_MAX - 1) + "…");
+      assert.equal(long.length, ACTIVITY_NAME_MAX);
+      const pair = scheduleName({ kind: "FREE", code: null, name: "a".repeat(ACTIVITY_NAME_MAX - 2) + "😀" + "b" });
+      assert.equal(pair, "a".repeat(ACTIVITY_NAME_MAX - 2) + "…");
+      assert.equal(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(pair), false, "a lone surrogate");
+      const sinapi = scheduleName({ kind: "COMPOSITION", code: "100564", name: "B".repeat(ACTIVITY_NAME_MAX) });
+      assert.ok(sinapi.startsWith("100564 B"), sinapi.slice(0, 10));
+      assert.ok(sinapi.endsWith("…"));
+      assert.equal(sinapi.length, ACTIVITY_NAME_MAX);
+      assert.equal(scheduleName({ kind: "GROUP", code: "9", name: "Etapa" }), "Etapa");
+      assert.equal(cutName("abcd", 4), "abcd");
+      assert.equal(cutName("abcde", 4), "abc…");
+      assert.equal(cutName("ab😀c", 4), "ab…");
+    },
+  },
+  {
+    name: "obra schedule: too_large past the activity's Decimal(14,2), a sum that does not close, a bad level (plan 7e, D1, D2, A2)",
+    fn: () => {
+      const one = (cost: string): ScheduleSourceNode[] => [
+        { id: "g", parentId: null, position: 1, depth: 1, kind: "FREE", code: null, name: "Caro", totalCost: cost },
+      ];
+      assert.throws(() => budgetSchedule(one("1000000000000.00"), 1, "1000000000000.00"), TooLarge);
+      assert.deepEqual(budgetSchedule(one("999999999999.99"), 1, "999999999999.99"), [
+        item("g", null, 1, 1, "Caro", "999999999999.99"),
+      ]);
+      assert.throws(() => budgetSchedule(OBRA_TREE, 3, "1300.01"), ScheduleMismatch);
+      assert.throws(() => budgetSchedule(OBRA_TREE, 1, "1299.99"), ScheduleMismatch);
+      assert.throws(() => budgetSchedule(OBRA_TREE, 0, "1300.00"), RangeError);
+      assert.throws(() => budgetSchedule(OBRA_TREE, 5, "1300.00"), RangeError);
     },
   },
 ];

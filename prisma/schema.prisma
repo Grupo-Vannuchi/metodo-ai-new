@@ -3142,6 +3142,12 @@ model Obra {
   notes           String?
   /// Origin, when the obra came from a CRM opportunity. Set only on creation.
   opportunityId   String?
+  /// The approved budget version this obra's schedule came from (Orçamentos 7e): informative ("Previsto do
+  /// orçamento X vN"); a spreadsheet import clears it (src/lib/obras/schedule-replace.ts). RESTRICT (plan 7e, A1): a
+  /// version that is an obra's planned value is never deleted before it. Not unique: one version may plan more than
+  /// one obra.
+  budgetVersionId String?
+  budgetVersion   BudgetVersion? @relation(fields: [budgetVersionId], references: [id], onDelete: Restrict)
   createdById     String?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
@@ -3154,6 +3160,7 @@ model Obra {
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
+  @@index([budgetVersionId])
   @@map("obras")
 }
 
@@ -3608,6 +3615,7 @@ model BudgetVersion {
   nodes       BudgetNode[]
   inputPrices BudgetInputPrice[]
   proposals   Proposal[]
+  obras       Obra[]
 
   @@unique([budgetId, number])
   @@index([organizationId, budgetId])

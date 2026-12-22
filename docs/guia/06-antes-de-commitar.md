@@ -671,7 +671,8 @@ na hora ([scripts/lib/sinapi-fixture.ts](../../scripts/lib/sinapi-fixture.ts); t
   teto), os bloqueios da aprovação (nenhum serviço, sem custo, não encontrado, item livre a 0 e a etapa vazia, com a
   primeira pela ordem da árvore), o `?versao=N` e a troca de mês (o que muda no catálogo, com o nome e a unidade do mês
   novo ou o "não encontrado"; os ajustes mantidos e os apagados; o aviso, com os códigos sem repetição); a numeração e
-  as linhas da proposta gerada (os três níveis, o "vb", o caminho, o centavo, o `too_large` e as etapas da IA, 7d);
+  as linhas da proposta gerada (os três níveis, o "vb", o caminho, o centavo, o `too_large` e as etapas da IA, 7d); o
+  cronograma que a versão aprovada vira (os níveis, o corte, o nome em 160, o centavo e o `too_large`, 7e);
 - o motor do cálculo (`src/lib/budget/engine.ts`): a receita explodida em três níveis sem arredondar, a composição
   publicada mais os insumos ajustados (60 dígitos guardam o centavo), o "sem custo" pela receita, o custo do insumo,
   a linha ao centavo, o `too_large` e a soma pelos custos guardados; quem um ajuste de insumo toca (a receita que o
@@ -683,7 +684,7 @@ Roda no CI. Cada caso foi conferido com uma mutação que o quebra: sem a reorde
 (a gravação lenta falha com `missing_sheet`), as colunas dos estados por posição fixa, sem os códigos gravados na
 própria fatia, o custo vazio aceito, o cursor sem a receita, a flag 3 aceita, sem a conferência do nome local, sem a
 ordem das abas, o mês da aba sem comparar ao do cursor e a coluna de estado conferida na aba de outro regime; as do
-orçamento estão nos planos do 7c-1, do 7c-2, do 7c-3a, do 7c-3b-1 e do 7d. **Depende de comportamento interno do exceljs 4.4.0
+orçamento estão nos planos do 7c-1, do 7c-2, do 7c-3a, do 7c-3b-1, do 7d e do 7e. **Depende de comportamento interno do exceljs 4.4.0
 e do unzipper 0.10.14** (o comentário de `src/lib/sinapi/zip-order.ts`): numa troca de versão, é este check que avisa.
 Rode sempre que mexer em `src/lib/sinapi/`, em `src/lib/budget/` ou no xlsx sintético. Para testar na tela, `npx
 --no-install tsx --tsconfig scripts/tsconfig.server.json scripts/sinapi-fixture.ts <arquivo.xlsx>` grava o mesmo
@@ -750,17 +751,26 @@ lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer 
   (o aviso, e a empresa da oportunidade no lugar da apagada); o `too_large` acima do Decimal(14,2) da proposta, sem
   gravar nada; a trava do `saveProposal` (a gerada mantém itens, desconto e totais; a à mão troca os itens; outra
   empresa, `false`); a FK NO ACTION, que não deixa apagar a versão nem o orçamento antes da proposta; a empresa com
-  proposta gerada apagada inteira (o `wipe`); e a isolação.
+  proposta gerada apagada inteira (o `wipe`); e a isolação;
+- o previsto da obra (7e): a obra existente com o cronograma um para um e o valor do contrato só quando pedido; o corte
+  num nível; as travas pela função comum com a planilha (o avanço, as solicitações, os custos e o `needs_confirm`) e a
+  obra encerrada; a planilha que solta o elo; a obra nova com o cronograma numa transação e as recusas (o nível
+  inválido, a versão não aprovada ou sumida, o limite de etapas, o `too_large`, a soma que não fecha, o código repetido
+  e o estouro do banco, sem sobrar obra); o RESTRICT, que não deixa apagar a versão de uma obra, e a empresa com obra
+  apagada inteira (o `wipe`); a lista de obras de destino (só as abertas, as da oportunidade do orçamento primeiro) e
+  o "Previsto em", que mostra também a obra arquivada; e a isolação das escritas e das leituras.
 
 Cada caso foi conferido com uma mutação que o quebra (as tabelas dos planos do 7b-2, Task 2, do 7c-1, do 7c-2, do 7c-3a,
-do 7c-3b-1, do 7c-3b-2 e do 7d). Cria as empresas `SINAPI-DB-A/B-<carimbo>` (um caso, também a `SINAPI-DB-C-<carimbo>`)
+do 7c-3b-1, do 7c-3b-2, do 7d e do 7e). Cria as empresas `SINAPI-DB-A/B-<carimbo>` (um caso, também a `SINAPI-DB-C-<carimbo>`)
 e as apaga, com os arquivos em `.media-private/sinapi/<empresa>/`, mesmo quando falha; se você matar o script no meio,
-apague à mão as organizações cujo `slug` começa com `sinapi-db-` (antes, as propostas, depois os orçamentos, as
+apague à mão as organizações cujo `slug` começa com `sinapi-db-` (antes, as obras com os pedidos, os lançamentos, as
+solicitações, os RDOs e o cronograma delas, depois as propostas, os orçamentos, as
 oportunidades, os funis, os contatos, as empresas do CRM, as linhas `sinapi_*` e `budget_settings` delas) e essas
 pastas. Além do `assertLocalDatabase` e do `assertLocalRedis`,
 chama `assertLocalStorage` (mesmo arquivo), que recusa rodar com o armazenamento de arquivos de fora configurado. Roda
 só na sua máquina, não no CI. Rode sempre que mexer em `src/lib/sinapi/`, `src/lib/budget/`,
-`src/lib/queries/sinapi.ts`, `src/lib/queries/budget*.ts` ou `src/app/actions/budget*.ts`.
+`src/lib/queries/sinapi.ts`, `src/lib/queries/budget*.ts`, `src/app/actions/budget*.ts` ou
+`src/lib/obras/schedule-replace.ts`.
 A medição da fatia com o arquivo real é outro script, `npm run measure:sinapi -- <caminho do .xlsx>`: só números, no
 Postgres local, numa empresa temporária apagada no fim; o arquivo fica fora do repositório.
 
@@ -771,15 +781,17 @@ receita tem (as receitas geradas como as reais: 8 insumos, o comum e metade com 
 ela entre ~40 e ~20 mil, aprovar, a nova versão (a cópia), apagar o rascunho e apagar um orçamento nunca aprovado, e a
 troca de mês (no rascunho de 5.000 linhas e, o pior caso, sem rascunho: a cópia e a troca), com a folga contra os 20 s
 da transação, e a proposta gerada de uma versão aprovada, uma linha por serviço (gerar, abrir o detalhe, montar o
-documento e abrir a edição, 7d); o tempo, as idas ao banco (cada comando que o driver `pg` manda, `BEGIN` e `COMMIT` incluídos), as linhas
+documento e abrir a edição, 7d), e o previsto da obra (virar o previsto de 5.000 linhas cortadas no nível 2, os 500
+itens do teto numa obra existente e numa obra nova, e os níveis de todas as versões aprovadas, 7e); o tempo, as idas ao banco (cada comando que o driver `pg` manda, `BEGIN` e `COMMIT` incluídos), as linhas
 lidas e as gravadas. Só números, no Postgres local, numa empresa temporária (`ORC-MEDIR-<carimbo>`) apagada no fim; se
-você matar o script no meio, apague à mão a organização cujo `slug` começa com `orc-medir-` (antes, as propostas,
-depois os orçamentos e as linhas `sinapi_*` dela). Ela mede logo depois de gravar o cadastro, sem `ANALYZE`, de propósito: é o pior caso das
+você matar o script no meio, apague à mão a organização cujo `slug` começa com `orc-medir-` (antes, o cronograma e as
+obras, depois as propostas, os orçamentos e as linhas `sinapi_*` dela). Ela mede logo depois de gravar o cadastro, sem `ANALYZE`, de propósito: é o pior caso das
 estatísticas do Postgres, o mesmo de logo depois de uma importação (foi assim que ela pegou a busca de 10 s que o 7c-2
 corrigiu). Rode quando mexer no recálculo (`src/lib/budget/nodes.ts`, `engine.ts`), na leitura da árvore
 (`src/lib/queries/budget-tree.ts`), na busca (`src/lib/queries/budget-search.ts`), na lista de insumos
 (`src/lib/queries/budget-inputs.ts`, `src/lib/budget/inputs.ts`), nas versões (`src/lib/budget/versions.ts`) ou na
-proposta gerada (`src/lib/budget/proposal.ts`, `src/lib/queries/proposals.ts`, `src/lib/proposals/document.ts`).
+proposta gerada (`src/lib/budget/proposal.ts`, `src/lib/queries/proposals.ts`, `src/lib/proposals/document.ts`) ou
+no previsto da obra (`src/lib/budget/obra.ts`, `src/lib/obras/schedule-replace.ts`).
 
 `npm run check:oauth:db` testa no Postgres local como o login social vira sessão (`resolveOAuthSession`, em
 [src/lib/oauth/session.ts](../../src/lib/oauth/session.ts), e `microsoftEmailVerified`, em
