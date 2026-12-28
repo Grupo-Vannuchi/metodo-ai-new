@@ -41,6 +41,8 @@ import {
   brasiliaYearStart,
   brasiliaDayStart,
   paymentDay,
+  calendarDay,
+  formatCalendarDay,
   monthDayBounds,
   brasiliaDayRange,
   periodStart,
@@ -929,6 +931,41 @@ check("curve calendar: weeks Monday to Sunday, months to their last day, days ac
   assert.deepEqual(monthOf("2024-02-10"), { first: "2024-02-01", last: "2024-02-29" });
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
   assert.equal(addDays("2026-03-01", -1), "2026-02-28");
+  // The Financeiro's due-date shortcuts: a leap day, and +30 across a month.
+  assert.equal(addDays("2024-02-28", 1), "2024-02-29");
+  assert.equal(addDays("2027-01-14", 30), "2027-02-13");
+});
+
+check("calendar day: a stored day (UTC midnight) is that day, any other instant its Brasília day", () => {
+  assert.equal(calendarDay(new Date("2027-01-15T00:00:00.000Z")), "2027-01-15");
+  assert.equal(calendarDay("2027-01-16T01:30:00.000Z"), "2027-01-15"); // 22:30 on 15/01 in Brasília
+  assert.equal(calendarDay(new Date("2027-01-16T02:59:59.999Z")), "2027-01-15");
+  assert.equal(calendarDay(new Date("2027-01-16T03:00:00.000Z")), "2027-01-16");
+  assert.equal(paymentDay, calendarDay, "paymentDay is the same rule");
+});
+
+check("formatCalendarDay: the same text in Brasília (the browser) and in UTC (the server), in the screen's language", () => {
+  const original = process.env.TZ;
+  try {
+    for (const [tz, offset] of [["America/Sao_Paulo", 180], ["UTC", 0]] as const) {
+      process.env.TZ = tz;
+      assert.equal(new Date("2027-01-15T12:00:00Z").getTimezoneOffset(), offset, `the zone really is ${tz}`);
+      assert.deepEqual(
+        [
+          formatCalendarDay(dayToDate("2027-01-15")),
+          formatCalendarDay("2027-01-16T01:30:00.000Z"),
+          formatCalendarDay(dayToDate("2027-01-15"), "en"),
+          formatCalendarDay(dayToDate("2027-01-15"), "pt-BR", { year: "2-digit" }),
+          formatCalendarDay(null),
+        ],
+        ["15/01/2027", "15/01/2027", "01/15/2027", "15/01/27", "—"],
+        tz,
+      );
+    }
+  } finally {
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
+  }
 });
 
 check("curve: planned fraction 0 before the start, linear counting both ends, 1 from the end on", () => {

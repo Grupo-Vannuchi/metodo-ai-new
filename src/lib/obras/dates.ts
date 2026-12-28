@@ -87,6 +87,21 @@ export function dateToDay(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
+const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
+const fromMs = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** Day "AAAA-MM-DD" moved by `n` days (negative goes back), in UTC: no time zone shifts it. */
+export function addDays(day: string, n: number): string {
+  return fromMs(toMs(day) + n * DAY_MS);
+}
+
+/** First and last day of the month of `day`. */
+export function monthOf(day: string): { first: string; last: string } {
+  const first = `${day.slice(0, 7)}-01`;
+  const d = new Date(toMs(first));
+  return { first, last: fromMs(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)) };
+}
+
 /** "DD/MM/AAAA" of a `@db.Date` value, read in UTC so it never shifts a day. */
 export function formatDay(d: Date | string | null | undefined): string {
   if (!d) return "—";
@@ -180,11 +195,33 @@ export function periodStart(period: ListPeriod | undefined, now: Date = new Date
 }
 
 /**
- * The Brasília day a payment counts on (spec etapa 2 §3). `settledAt` holds two things: the entry form's date input
- * saves UTC midnight of the chosen day (that day), while "mark as paid" and the payroll save an instant (its Brasília
- * day). An instant exactly at UTC midnight (21:00:00.000 in Brasília) reads as the next day: accepted.
+ * The calendar day of a stored date, "AAAA-MM-DD". A date column holds one of two things: a form's date input saves
+ * UTC midnight of the chosen day (that day), while "now" saves an instant (its Brasília day). Some columns hold both
+ * (settledAt, a maintenance's performedAt, an equipment's returnedAt). An instant exactly at UTC midnight
+ * (21:00:00.000 in Brasília) reads as the next day: accepted.
  */
-export function paymentDay(at: Date): string {
-  const iso = at.toISOString();
-  return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : brasiliaDay(at);
+export function calendarDay(at: Date | string): string {
+  const d = new Date(at);
+  const iso = d.toISOString();
+  return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : brasiliaDay(d);
+}
+
+/**
+ * The Brasília day a payment counts on (spec etapa 2 §3): `settledAt` is the form's day or the instant of "mark as
+ * paid" and the payroll. The rule of calendarDay.
+ */
+export const paymentDay = calendarDay;
+
+/**
+ * The calendar day of a stored date (calendarDay) in the screen's language, "15/01/2027" or "01/15/2027"; "—" without
+ * a value. Formatted in UTC, so the server (UTC) and the browser (Brasília) write the same text.
+ */
+export function formatCalendarDay(
+  d: Date | string | null | undefined,
+  locale = "pt-BR",
+  opts: Pick<Intl.DateTimeFormatOptions, "day" | "month" | "year"> = {},
+): string {
+  if (!d) return "—";
+  return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric", ...opts, timeZone: "UTC" })
+    .format(dayToDate(calendarDay(d)));
 }

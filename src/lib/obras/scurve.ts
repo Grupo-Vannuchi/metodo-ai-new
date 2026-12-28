@@ -11,6 +11,10 @@ import {
   type WeightBasis,
 } from "@/lib/obras/schedule";
 import type { ProgressEntry } from "@/lib/obras/progress";
+import { addDays, monthOf } from "@/lib/obras/dates";
+
+// Moved to dates.ts (the Financeiro's due-date shortcuts use them too); kept exported here for the S-curve callers.
+export { addDays, monthOf };
 
 /** Weekly points up to this many; monthly past it (spec §3). */
 export const SCURVE_MAX_WEEKS = 104;
@@ -19,30 +23,17 @@ export const SCURVE_MAX_MONTHS = 240;
 /** Activities listed in the Geral's "this week" (the rest by the link to the Planejamento tab). */
 export const WEEK_PLAN_MAX = 30;
 
-const DAY_MS = 86_400_000;
 const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
-const fromMs = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** Down to one decimal, with room for floating point (99.99999999 of a sum of 100s is 100). */
 const floor1 = (x: number) => Math.floor(x * 10 + 1e-6) / 10;
 const floor0 = (x: number) => Math.floor(x + 1e-6);
 const cents = (x: number) => Math.round(x * 100) / 100;
-
-export function addDays(day: string, n: number): string {
-  return fromMs(toMs(day) + n * DAY_MS);
-}
 
 /** Monday and Sunday of the week (Monday to Sunday) of `day`. */
 export function weekOf(day: string): { monday: string; sunday: string } {
   const dow = new Date(toMs(day)).getUTCDay(); // 0 = Sunday
   const monday = addDays(day, -((dow + 6) % 7));
   return { monday, sunday: addDays(monday, 6) };
-}
-
-/** First and last day of the month of `day`. */
-export function monthOf(day: string): { first: string; last: string } {
-  const first = `${day.slice(0, 7)}-01`;
-  const d = new Date(toMs(first));
-  return { first, last: fromMs(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)) };
 }
 
 /** The planned share of an activity done on day `d` (spec §3): 0 before its start, 1 from its end on, linear between. */
