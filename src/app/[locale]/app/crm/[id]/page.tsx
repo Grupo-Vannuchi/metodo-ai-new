@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
 import { needsOutcomeReason } from "@/lib/crm/opportunity-status";
 import { guardArea } from "@/lib/page-guards";
+import { formatCalendarDay, formatDay } from "@/lib/obras/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -56,8 +57,7 @@ export default async function OpportunityViewPage({
   const canCreateObra = opp.status === "WON" && hasRole(ctx.role, "ADMIN") && canUseScreen(ctx, "obras");
   const existingObra = canCreateObra ? await obraOfOpportunity(ctx.organizationId, opp.id) : null;
 
-  const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleDateString("pt-BR") : "—");
-
+  // The server runs in UTC: the instants (created, closed) show their Brasília day; a stored day shows that day.
   const fields: { label: string; value: string }[] = [
     { label: t("value"), value: formatBRL(opp.value) },
     { label: t("stage"), value: opp.stageName ?? "—" },
@@ -65,10 +65,10 @@ export default async function OpportunityViewPage({
     { label: t("company"), value: opp.companyName ?? "—" },
     { label: t("contact"), value: opp.contactName ?? "—" },
     { label: t("productService"), value: opp.productServiceName ?? "—" },
-    { label: t("expectedCloseDate"), value: fmtDate(opp.expectedCloseDate) },
-    { label: t("createdAt"), value: fmtDate(opp.createdAt) },
+    { label: t("expectedCloseDate"), value: formatCalendarDay(opp.expectedCloseDate) },
+    { label: t("createdAt"), value: formatCalendarDay(opp.createdAt) },
   ];
-  if (opp.closedAt) fields.push({ label: t("closedAt"), value: fmtDate(opp.closedAt) });
+  if (opp.closedAt) fields.push({ label: t("closedAt"), value: formatCalendarDay(opp.closedAt) });
 
   const financeHref = (() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -163,7 +163,7 @@ export default async function OpportunityViewPage({
                   >
                     <span className="min-w-0 truncate">
                       {e.description}
-                      <span className="ml-2 text-xs text-muted-foreground">{fmtDate(e.dueDate)}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">{formatDay(e.dueDate)}</span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       <span className={cn("tabular-nums", e.type === "INCOME" ? "text-green-600" : "text-red-600")}>

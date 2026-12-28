@@ -16,6 +16,7 @@ import {
   deleteMaintenance,
 } from "@/app/actions/maintenance";
 import type { MaintenanceEventRow, MaintenanceFormOptions } from "@/lib/queries/maintenance";
+import { brasiliaDay, formatCalendarDay } from "@/lib/obras/dates";
 
 const selectCls = cn(
   "w-full rounded-lg border border-border bg-card px-4 py-2.5 text-sm",
@@ -43,7 +44,6 @@ export function MaintenanceClient({
   const [statusF, setStatusF] = useState("ALL");
   const [typeF, setTypeF] = useState("ALL");
   const [adding, setAdding] = useState(initialAsset !== null);
-  const df = useMemo(() => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }), [locale]);
   const brl = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }), [locale]);
   const canSchedule = options.assets.length > 0;
 
@@ -111,7 +111,7 @@ export function MaintenanceClient({
       ) : (
         <ul className="flex flex-col gap-1.5">
           {filtered.map((e) => (
-            <EventRow key={e.id} e={e} df={df} brl={brl} />
+            <EventRow key={e.id} e={e} locale={locale} brl={brl} />
           ))}
         </ul>
       )}
@@ -119,7 +119,7 @@ export function MaintenanceClient({
   );
 }
 
-function EventRow({ e, df, brl }: { e: MaintenanceEventRow; df: Intl.DateTimeFormat; brl: Intl.NumberFormat }) {
+function EventRow({ e, locale, brl }: { e: MaintenanceEventRow; locale: string; brl: Intl.NumberFormat }) {
   const t = useTranslations("supplies.maintenance");
   const router = useRouter();
   const notify = useNotify();
@@ -177,7 +177,9 @@ function EventRow({ e, df, brl }: { e: MaintenanceEventRow; df: Intl.DateTimeFor
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
             <span className={cn(e.overdue && "font-medium text-red-600 dark:text-red-400")}>
-              {isScheduled ? t("due", { date: df.format(e.dueDate) }) : t("performed", { date: df.format(e.performedAt ?? e.dueDate) })}
+              {isScheduled
+                ? t("due", { date: formatCalendarDay(e.dueDate, locale) })
+                : t("performed", { date: formatCalendarDay(e.performedAt ?? e.dueDate, locale) })}
             </span>
             {e.provider ? <span>{e.provider}</span> : null}
             {e.cost != null ? <span>{brl.format(e.cost)}</span> : null}
@@ -233,7 +235,7 @@ function CompleteForm({ event, onClose }: { event: MaintenanceEventRow; onClose:
   const notify = useNotify();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = brasiliaDay();
   const isCalibration = event.type === "CALIBRATION";
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
