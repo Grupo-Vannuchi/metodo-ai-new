@@ -9,17 +9,17 @@ import { buttonVariants } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { useToast } from "@/components/ui/toast";
 import { formatBRL } from "@/lib/money";
+import { formatDay } from "@/lib/obras/dates";
 import { deleteEntry, settleEntry } from "@/app/actions/finance";
 import type { EntryRow } from "@/lib/queries/finance";
 
 type TypeTab = "ALL" | "INCOME" | "EXPENSE";
 type StatusTab = "ALL" | "PENDING" | "SETTLED";
 
-function fmtDate(d: Date | string): string {
-  return new Date(d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
-}
-
-/** `canObras`: the contract tag links to the obra's Contrato tab (server-resolved, the obras screen). */
+/**
+ * `canObras`: the contract tag links to the obra's Contrato tab (server-resolved, the obras screen). The due day is
+ * stored as UTC midnight: formatDay reads it in UTC, so a browser in Brasília doesn't show the day before.
+ */
 export function EntriesTable({ rows, canObras }: { rows: EntryRow[]; canObras: boolean }) {
   const t = useTranslations("finance");
   const router = useRouter();
@@ -186,7 +186,7 @@ export function EntriesTable({ rows, canObras }: { rows: EntryRow[]; canObras: b
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <span className="tabular-nums">{fmtDate(r.dueDate)}</span>
+                    <span className="tabular-nums">{formatDay(r.dueDate)}</span>
                     {statusChip(r)}
                   </div>
                   {actions(r)}
@@ -213,7 +213,7 @@ export function EntriesTable({ rows, canObras }: { rows: EntryRow[]; canObras: b
                 const sub = [r.categoryName, r.contactName ?? r.companyName].filter(Boolean).join(" · ");
                 return (
                   <tr key={r.id} className="border-b border-border last:border-0">
-                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{fmtDate(r.dueDate)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatDay(r.dueDate)}</td>
                     <td className="px-4 py-3">
                       <p className="font-medium">{r.description}</p>
                       {contractTag(r)}

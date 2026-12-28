@@ -9,7 +9,9 @@
  * - a static guard on the pages and queries that can't be reached here: the CRM board reads the picker's days with
  *   brasiliaDayRange (src/app/[locale]/app/crm/page.tsx), the board and the proposals list start their period with
  *   periodStart, and the DRE and the Financeiro queries use brasiliaMonth and monthDayBounds; none of them has a
- *   `new Date(y, m, 1)`, a `setHours(0` or a `…T00:00:00` without a zone left.
+ *   `new Date(y, m, 1)`, a `setHours(0` or a `…T00:00:00` without a zone left. The Finance list
+ *   (src/components/finance/entries-table.tsx, in the browser) shows the due day with formatDay and has no
+ *   toLocaleDateString, which read the UTC-midnight day in Brasília's zone and showed the day before.
  *
  * Runs with TZ=UTC, like the production server: on a machine in Brasília, a `new Date(y, m, 1)` in place of the Brasília
  * month would pass unnoticed.
@@ -39,13 +41,18 @@ const stamp = Date.now().toString(36);
 /** 22:00 on 30/11/2026 in Brasília: 01:00 on 01/12 in UTC. */
 const NOW = new Date("2026-12-01T01:00:00Z");
 
-/** Each file must call the Brasília helpers and keep none of the server-clock patterns. */
-const GUARDED: { file: string; calls: string[] }[] = [
+/**
+ * Each file must call the Brasília helpers and keep none of the server-clock patterns, nor its own `forbid` ones. The
+ * Finance list runs in the browser (Brasília's zone): its due day goes through formatDay (read in UTC), never a bare
+ * toLocaleDateString, which showed the day before.
+ */
+const GUARDED: { file: string; calls: string[]; forbid?: RegExp[] }[] = [
   { file: "src/app/[locale]/app/crm/page.tsx", calls: ["brasiliaDayRange("] },
   { file: "src/lib/queries/crm.ts", calls: ["periodStart("] },
   { file: "src/lib/queries/proposals.ts", calls: ["periodStart("] },
   { file: "src/app/[locale]/app/finance/dre/page.tsx", calls: ["brasiliaMonth(", "monthDayBounds("] },
   { file: "src/lib/queries/finance.ts", calls: ["brasiliaMonth(", "monthDayBounds("] },
+  { file: "src/components/finance/entries-table.tsx", calls: ["formatDay("], forbid: [/toLocaleDateString\(/] },
 ];
 const SERVER_CLOCK = [
   /getFullYear\(\)\s*,[^;]*?getMonth\(\)[^,;]*,\s*1\s*\)/, // new Date(y, m, 1)
@@ -64,10 +71,10 @@ async function main() {
   let org = "";
   try {
     await check("the CRM lists and the Financeiro count Brasília's days and months (static guard)", () => {
-      for (const { file, calls } of GUARDED) {
+      for (const { file, calls, forbid = [] } of GUARDED) {
         const src = readFileSync(file, "utf8");
         for (const call of calls) assert.ok(src.includes(call), `${file} calls ${call}…)`);
-        for (const re of SERVER_CLOCK) assert.ok(!re.test(src), `${file} still has ${re}`);
+        for (const re of [...SERVER_CLOCK, ...forbid]) assert.ok(!re.test(src), `${file} still has ${re}`);
       }
     });
 

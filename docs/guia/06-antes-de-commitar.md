@@ -702,12 +702,18 @@ pode mudar). Roda no CI. Quando falha, a mensagem diz qual regra (P1–P8) e com
 01/12 em UTC), o "este mês" do resumo do Financeiro ainda é novembro, a janela do fluxo de caixa ainda termina em
 novembro, e o DRE de novembro pega o lançamento com vencimento em 30/11 e não o de 01/12. Uma guarda lê o quadro do CRM,
 a lista de propostas, o DRE e as consultas do Financeiro e exige as chamadas `brasiliaDayRange(`, `periodStart(`,
-`brasiliaMonth(` e `monthDayBounds(`, sem nenhum `new Date(ano, mês, 1)`, `setHours(0` ou dia lido sem fuso. Roda com
+`brasiliaMonth(` e `monthDayBounds(`, sem nenhum `new Date(ano, mês, 1)`, `setHours(0` ou dia lido sem fuso. A guarda
+também lê a lista de lançamentos do Financeiro (`src/components/finance/entries-table.tsx`), que roda no navegador: o
+vencimento é um dia guardado como meia-noite UTC, então ela exige o `formatDay(` (lido em UTC) e proíbe o
+`toLocaleDateString(`, que no fuso de Brasília mostrava o dia anterior (a proibição vale só nesse arquivo, pelo campo
+`forbid` do item: o DRE usa `toLocaleDateString` com `timeZone: "UTC"`). Roda com
 `TZ=UTC`, como o servidor. Cada parte foi conferida com uma mutação: o resumo e o fluxo de caixa pelo mês do servidor (o
-caso do banco pega), o DRE, o quadro e as propostas de volta ao relógio do servidor (a guarda pega) e, de controle, o
+caso do banco pega), o DRE, o quadro e as propostas de volta ao relógio do servidor (a guarda pega), a lista do
+Financeiro de volta ao `toLocaleDateString` sem fuso (a guarda pega) e, de controle, o
 resumo sem o `TZ=UTC`, que passa numa máquina em Brasília. Cria a empresa `DATAS-BR-<carimbo>` e a apaga mesmo quando
 falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `datas-br-` (antes, os
-lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer num período do CRM ou num mês do Financeiro.
+lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer num período do CRM, num mês do Financeiro ou
+nas datas da lista de lançamentos.
 
 `npm run check:orcamentos:db` testa no Postgres local a importação do SINAPI em fatias e o orçamento
 ([scripts/check-orcamentos-db.ts](../../scripts/check-orcamentos-db.ts)), sobre o mesmo xlsx sintético do
