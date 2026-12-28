@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { createEntry, updateEntry, createFinanceCategory } from "@/app/actions/finance";
 import { ActivityField, useObraActivities } from "@/components/obras/activity-field";
 import type { ActivityOption } from "@/lib/queries/obra-activities";
+import { addDays, brasiliaDay, monthOf } from "@/lib/obras/dates";
 
 type Opt = { id: string; name: string };
 type Category = { id: string; name: string; type: "INCOME" | "EXPENSE" };
@@ -91,16 +92,17 @@ export function EntryForm({
 
   const typeCategories = categories.filter((c) => c.type === type);
 
-  // Due-date quick shortcuts write directly to the uncontrolled date input.
+  // Due-date quick shortcuts write directly to the uncontrolled date input. "Today" is Brasília's: the UTC day is
+  // already tomorrow from 21:00 on.
   const dueDateRef = useRef<HTMLInputElement>(null);
-  function setDueDate(d: Date) {
-    if (dueDateRef.current) dueDateRef.current.value = d.toISOString().slice(0, 10);
+  function setDueDate(day: string) {
+    if (dueDateRef.current) dueDateRef.current.value = day;
   }
-  const DATE_SHORTCUTS: { key: string; make: () => Date }[] = [
-    { key: "today", make: () => new Date() },
-    { key: "week", make: () => new Date(Date.now() + 7 * 86_400_000) },
-    { key: "month", make: () => new Date(Date.now() + 30 * 86_400_000) },
-    { key: "endOfMonth", make: () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth() + 1, 0); } },
+  const DATE_SHORTCUTS: { key: string; make: () => string }[] = [
+    { key: "today", make: () => brasiliaDay() },
+    { key: "week", make: () => addDays(brasiliaDay(), 7) },
+    { key: "month", make: () => addDays(brasiliaDay(), 30) },
+    { key: "endOfMonth", make: () => monthOf(brasiliaDay()).last },
   ];
 
   async function onNewCategory() {

@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { resolveLocale } from "@/i18n/routing";
 import { needsOutcomeReason } from "@/lib/crm/opportunity-status";
 import { guardArea } from "@/lib/page-guards";
-import { formatCalendarDay, formatDay } from "@/lib/obras/dates";
+import { brasiliaDay, formatCalendarDay, formatDay } from "@/lib/obras/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +71,7 @@ export default async function OpportunityViewPage({
   if (opp.closedAt) fields.push({ label: t("closedAt"), value: formatCalendarDay(opp.closedAt) });
 
   const financeHref = (() => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = brasiliaDay();
     const desc = `${opp.code ? `${opp.code} - ` : ""}${opp.title}`;
     const p = new URLSearchParams({
       type: "INCOME",
