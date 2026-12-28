@@ -11,7 +11,12 @@
  *   periodStart, and the DRE and the Financeiro queries use brasiliaMonth and monthDayBounds; none of them has a
  *   `new Date(y, m, 1)`, a `setHours(0` or a `…T00:00:00` without a zone left. The Finance list
  *   (src/components/finance/entries-table.tsx, in the browser) shows the due day with formatDay and has no
- *   toLocaleDateString, which read the UTC-midnight day in Brasília's zone and showed the day before.
+ *   toLocaleDateString, which read the UTC-midnight day in Brasília's zone and showed the day before;
+ * - the same guard on the other screens of stored days and on what creates them: HR, Suprimentos, the team list and the
+ *   opportunity page show a day with formatDay / formatCalendarDay (never a bare toLocaleDateString or Intl format);
+ *   the "today" of the Financeiro and Suprimentos forms is brasiliaDay(), never the UTC day of toISOString; the edit
+ *   form shows the payment's day with paymentDay; and the purchase, the copilot and the automations store a due date or
+ *   an expected close as a Brasília day (brasiliaDay / addDays), never "now + N days". Task deadlines keep their time.
  *
  * Runs with TZ=UTC, like the production server: on a machine in Brasília, a `new Date(y, m, 1)` in place of the Brasília
  * month would pass unnoticed.
@@ -46,6 +51,10 @@ const NOW = new Date("2026-12-01T01:00:00Z");
  * Finance list runs in the browser (Brasília's zone): its due day goes through formatDay (read in UTC), never a bare
  * toLocaleDateString, which showed the day before.
  */
+const LOCALE_DATE = /toLocaleDateString\(/;
+const INTL = /new Intl\.DateTimeFormat\(/;
+const UTC_TODAY = /toISOString\(\)\.slice\(0, ?10\)/; // the UTC day: tomorrow in Brasília from 21:00 on
+const NOW_PLUS_DAYS = [/dueDate: new Date\(Date\.now\(\)/, /expectedCloseDate: new Date\(Date\.now\(\)/];
 const GUARDED: { file: string; calls: string[]; forbid?: RegExp[] }[] = [
   { file: "src/app/[locale]/app/crm/page.tsx", calls: ["brasiliaDayRange("] },
   { file: "src/lib/queries/crm.ts", calls: ["periodStart("] },
@@ -53,6 +62,50 @@ const GUARDED: { file: string; calls: string[]; forbid?: RegExp[] }[] = [
   { file: "src/app/[locale]/app/finance/dre/page.tsx", calls: ["brasiliaMonth(", "monthDayBounds("] },
   { file: "src/lib/queries/finance.ts", calls: ["brasiliaMonth(", "monthDayBounds("] },
   { file: "src/components/finance/entries-table.tsx", calls: ["formatDay("], forbid: [/toLocaleDateString\(/] },
+  // Screens of stored days (2nd PR of the dates): the day as stored, never read in the browser's zone.
+  { file: "src/components/hr/time-off-list.tsx", calls: ["formatDay("], forbid: [LOCALE_DATE] },
+  {
+    file: "src/components/hr/employee-documents.tsx",
+    calls: ["formatDay(", "formatCalendarDay("],
+    forbid: [LOCALE_DATE],
+  },
+  {
+    file: "src/components/supplies/maintenance-client.tsx",
+    calls: ["formatCalendarDay(", "brasiliaDay("],
+    forbid: [INTL, UTC_TODAY],
+  },
+  {
+    file: "src/components/supplies/client-equipment-client.tsx",
+    calls: ["formatCalendarDay(", "brasiliaDay("],
+    forbid: [INTL, UTC_TODAY],
+  },
+  { file: "src/components/supplies/purchase-detail.tsx", calls: ["formatCalendarDay("], forbid: [INTL] },
+  { file: "src/components/supplies/purchases-list.tsx", calls: ["formatCalendarDay("], forbid: [INTL] },
+  { file: "src/components/app/members-admin.tsx", calls: ["formatCalendarDay("], forbid: [LOCALE_DATE] },
+  {
+    file: "src/app/[locale]/app/crm/[id]/page.tsx",
+    calls: ["formatDay(", "formatCalendarDay(", "brasiliaDay("],
+    forbid: [LOCALE_DATE, UTC_TODAY],
+  },
+  // The Financeiro form: Brasília's "today" and the payment's day.
+  {
+    file: "src/components/finance/entry-form.tsx",
+    calls: ["brasiliaDay(", "addDays("],
+    forbid: [UTC_TODAY, /Date\.now\(\)/],
+  },
+  { file: "src/app/[locale]/app/finance/entries/new/page.tsx", calls: ["brasiliaDay("], forbid: [UTC_TODAY] },
+  {
+    file: "src/app/[locale]/app/finance/entries/[id]/page.tsx",
+    calls: ["paymentDay("],
+    forbid: [/settledAt:\s*dateStr\(/],
+  },
+  // What creates a due date or an expected close: a Brasília day, never "now + N days" (task deadlines keep their
+  // time, and those lines don't match).
+  { file: "src/app/actions/purchases.ts", calls: ["brasiliaDay("], forbid: [/expectedAt \?\? new Date\(\)/] },
+  { file: "src/lib/assistant/writes.ts", calls: ["brasiliaDay(", "addDays("], forbid: NOW_PLUS_DAYS },
+  { file: "src/lib/automation/engine.ts", calls: ["brasiliaDay(", "addDays("], forbid: NOW_PLUS_DAYS },
+  // The installments' months in UTC, like the stored day, whatever the server's zone.
+  { file: "src/app/actions/finance.ts", calls: [], forbid: [/due\.getFullYear\(\)/] },
 ];
 const SERVER_CLOCK = [
   /getFullYear\(\)\s*,[^;]*?getMonth\(\)[^,;]*,\s*1\s*\)/, // new Date(y, m, 1)
@@ -70,7 +123,7 @@ async function check(name: string, fn: () => Promise<void> | void) {
 async function main() {
   let org = "";
   try {
-    await check("the CRM lists and the Financeiro count Brasília's days and months (static guard)", () => {
+    await check("the CRM, the Financeiro and the stored days' screens count Brasília's days (static guard)", () => {
       for (const { file, calls, forbid = [] } of GUARDED) {
         const src = readFileSync(file, "utf8");
         for (const call of calls) assert.ok(src.includes(call), `${file} calls ${call}…)`);

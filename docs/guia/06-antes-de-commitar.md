@@ -391,8 +391,10 @@ escolha no RDO, a validação das linhas e a seção nos PDFs. Da curva S
 ([src/lib/obras/scurve.ts](../../src/lib/obras/scurve.ts)): a fração planejada, o eixo (semana, mês e o teto de 20
 anos), o histórico do aprovado (o enviado nunca conta; o do próprio dia conta), os pontos depois de hoje sem
 realizado, a curva financeira (o medido pelo valor, nunca pelo peso), o pago (o último ponto soma todos), o "hoje" da
-obra encerrada (nunca depois de hoje) e a curva sem R$. Do dia do pagamento (`paymentDay`): meia-noite UTC é a data
-gravada; qualquer outro instante, o dia de Brasília. Dos números do Geral: previsto × realizado, as atrasadas e a
+obra encerrada (nunca depois de hoje) e a curva sem R$. Do dia de calendário (`calendarDay`, e o `paymentDay`, que é
+o mesmo): meia-noite UTC é a data gravada; qualquer outro instante, o dia de Brasília. O `formatCalendarDay` escreve o
+mesmo texto com o processo em Brasília e em UTC (o teste troca o fuso de verdade e confere a troca), e o `addDays`
+atravessa o 29/02, o mês e o ano. Dos números do Geral: previsto × realizado, as atrasadas e a
 programação da semana (a faixa que cruza a semana, nas duas pontas). Da aprovação de compra
 ([src/lib/supplies/approval.ts](../../src/lib/supplies/approval.ts)): sem configuração (OWNER/ADMIN, de uma vez);
 o gestor até o limite, no limite exato e acima dele, comparando em centavos; a diretoria pelos dois pendentes; o
@@ -710,10 +712,31 @@ vencimento é um dia guardado como meia-noite UTC, então ela exige o `formatDay
 `TZ=UTC`, como o servidor. Cada parte foi conferida com uma mutação: o resumo e o fluxo de caixa pelo mês do servidor (o
 caso do banco pega), o DRE, o quadro e as propostas de volta ao relógio do servidor (a guarda pega), a lista do
 Financeiro de volta ao `toLocaleDateString` sem fuso (a guarda pega) e, de controle, o
-resumo sem o `TZ=UTC`, que passa numa máquina em Brasília. Cria a empresa `DATAS-BR-<carimbo>` e a apaga mesmo quando
-falha; se você matar o script no meio, apague à mão a organização cujo `slug` começa com `datas-br-` (antes, os
-lançamentos dela). Roda só na sua máquina, não no CI. Rode sempre que mexer num período do CRM, num mês do Financeiro ou
-nas datas da lista de lançamentos.
+resumo sem o `TZ=UTC`, que passa numa máquina em Brasília.
+
+A mesma guarda cobre as outras telas que mostram um dia guardado e o que cria esses dias (2º PR das datas):
+- telas: férias e documentos do RH, manutenção, pedidos de compra e equipamentos de clientes, a lista da Equipe e
+  a página da oportunidade mostram o dia com `formatDay(` ou `formatCalendarDay(` (de `src/lib/obras/dates.ts`),
+  nunca com `toLocaleDateString(` ou `new Intl.DateTimeFormat(` no fuso do navegador;
+- "hoje": os formulários de manutenção, de equipamento e de lançamento usam `brasiliaDay(`, nunca o dia UTC de
+  `toISOString().slice(0, 10)`, que vira amanhã das 21h às 24h; o formulário de edição do lançamento mostra a
+  data de pagamento com `paymentDay(`;
+- criadores: a compra enviada ao Financeiro, o Copiloto e as automações gravam o vencimento e a previsão de
+  fechamento como dia de Brasília (`brasiliaDay(` e `addDays(`), nunca `new Date(Date.now() + …)`; o prazo de
+  tarefa continua com hora e não entra na proibição; as parcelas do lançamento calculam o mês em UTC (proibido
+  `due.getFullYear()`).
+
+Cada item proíbe só o que vale para ele (o campo `forbid`). Antes de entrar, a guarda foi rodada contra o código
+anterior e pegou todos os itens. Quatro mutações conferiram também o fluxo (a guarda pega cada uma):
+- a lista de férias de volta ao `fmtDate` com `toLocaleDateString`;
+- o "Hoje" da `entry-form` de volta ao `toISOString`;
+- o `settledAt: dateStr(…)` no formulário de edição;
+- o `?? new Date()` no envio da compra.
+
+Cria a empresa `DATAS-BR-<carimbo>` e a apaga mesmo quando falha. Se você matar o script no meio, apague à mão a
+organização cujo `slug` começa com `datas-br-` (antes, os lançamentos dela). Roda só na sua máquina, não no CI.
+Rode sempre que mexer num período do CRM, num mês do Financeiro, nas datas da lista de lançamentos ou numa tela,
+formulário ou criador de dia guardado da lista acima.
 
 `npm run check:orcamentos:db` testa no Postgres local a importação do SINAPI em fatias e o orçamento
 ([scripts/check-orcamentos-db.ts](../../scripts/check-orcamentos-db.ts)), sobre o mesmo xlsx sintético do
