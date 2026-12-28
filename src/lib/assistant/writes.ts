@@ -17,6 +17,7 @@ import { sendTeamMessage } from "@/app/actions/team-chat";
 import { OPPORTUNITY_STATUSES, isOpportunityStatus, needsOutcomeReason } from "@/lib/crm/opportunity-status";
 import { memberName } from "@/lib/queries/organizations";
 import { createOpportunityFromAssistant, describeCreateOpportunity } from "@/lib/assistant/create-opportunity";
+import { addDays, brasiliaDay, dayToDate } from "@/lib/obras/dates";
 
 const DAY = 86_400_000;
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
@@ -406,7 +407,8 @@ export async function executeWrite(
       if (!opportunityId || inDays == null) return { ok: false, message: "Oportunidade e prazo (em dias) são obrigatórios." };
       const upd = await db.opportunity.updateMany({
         where: { id: opportunityId },
-        data: { expectedCloseDate: new Date(Date.now() + inDays * DAY) },
+        // A day (UTC midnight), counted from today in Brasília, like the opportunity form stores it.
+        data: { expectedCloseDate: dayToDate(addDays(brasiliaDay(), Math.trunc(inDays))) },
       });
       if (upd.count === 0) return { ok: false, message: "Oportunidade não encontrada." };
       await audit(ctx, { action: "assistant.opportunity_updated", entity: "Opportunity", entityId: opportunityId });
@@ -495,7 +497,8 @@ export async function executeWrite(
           type: type as never,
           description,
           amount,
-          dueDate: new Date(Date.now() + dueInDays * DAY),
+          // A day (UTC midnight), counted from today in Brasília, like the entry form stores it.
+          dueDate: dayToDate(addDays(brasiliaDay(), Math.trunc(dueInDays))),
           opportunityId: oppId,
         },
       });

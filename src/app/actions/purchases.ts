@@ -15,6 +15,7 @@ import { nextPurchaseCode } from "@/lib/queries/purchases";
 import { carryRequestLinks } from "@/lib/supplies/purchase-request";
 import { resolveCostActivity } from "@/lib/queries/obra-activities";
 import { activityStep } from "@/lib/obras/cost-activity";
+import { brasiliaDay, dayToDate } from "@/lib/obras/dates";
 import { closePartialPlan } from "@/lib/supplies/close-partial";
 import { approvalDecision, approversToNotify, type ApprovalPolicyRule } from "@/lib/supplies/approval";
 import {
@@ -707,7 +708,8 @@ export async function postPurchaseToFinance(id: string, version: number): Promis
           description,
           amount,
           status: "PENDING",
-          dueDate: po.expectedAt ?? new Date(),
+          // Without an expected date: today in Brasília, stored as a day (UTC midnight) like a form's.
+          dueDate: po.expectedAt ?? dayToDate(brasiliaDay()),
           purchaseOrderId: po.id,
           // The expense belongs to the purchase's obra (checked when the purchase was saved).
           obraId: po.obraId,

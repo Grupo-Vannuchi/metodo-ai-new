@@ -6,6 +6,7 @@ import { loadEvoCredsById } from "@/lib/integrations/evolution-creds";
 import { parseActions, parseConfig, type RuleAction } from "@/lib/automation/types";
 import { sendTenantEmail } from "@/lib/email/tenant-send";
 import { safeFetch } from "@/lib/net/safe-fetch";
+import { addDays, brasiliaDay, dayToDate } from "@/lib/obras/dates";
 
 /**
  * The automation engine: given a CRM event, run every enabled rule that matches.
@@ -247,7 +248,8 @@ async function runAction(
   if (action.type === "set_expected_close") {
     await db.opportunity.updateMany({
       where: { id: opp.id },
-      data: { expectedCloseDate: new Date(Date.now() + action.inDays * 86_400_000) },
+      // A day (UTC midnight), counted from today in Brasília, like the opportunity form stores it.
+      data: { expectedCloseDate: dayToDate(addDays(brasiliaDay(), Math.trunc(action.inDays))) },
     });
     return;
   }
@@ -271,7 +273,8 @@ async function runAction(
         type: "INCOME",
         description: action.description || opp.title,
         amount,
-        dueDate: new Date(Date.now() + (action.dueInDays ?? 0) * 86_400_000),
+        // A day (UTC midnight), counted from today in Brasília, like the entry form stores it.
+        dueDate: dayToDate(addDays(brasiliaDay(), Math.trunc(action.dueInDays ?? 0))),
         contactId: opp.contactId,
         companyId: opp.companyId,
         opportunityId: opp.id,
