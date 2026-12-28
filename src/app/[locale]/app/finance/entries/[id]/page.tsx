@@ -11,9 +11,11 @@ import { withCurrentOption } from "@/lib/forms/with-current-option";
 import { EntryForm, type EntryDefaults } from "@/components/finance/entry-form";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
+import { paymentDay } from "@/lib/obras/dates";
 
 export const dynamic = "force-dynamic";
 
+/** The due date is a stored day (UTC midnight): its UTC day, as the list shows it (formatDay). */
 const dateStr = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "");
 
 export default async function EditEntryPage({
@@ -56,7 +58,8 @@ export default async function EditEntryPage({
     amount: entry.amount,
     status: entry.status,
     dueDate: dateStr(entry.dueDate),
-    settledAt: dateStr(entry.settledAt),
+    // The day the payment counts on (a form's day, or the Brasília day of "mark as paid"), so saving the form keeps it.
+    settledAt: entry.settledAt ? paymentDay(entry.settledAt) : "",
     method: entry.method ?? "",
     categoryId: entry.categoryId ?? "",
     contactId: entry.contactId ?? "",

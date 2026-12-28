@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Spinner } from "@/components/ui/spinner";
 import { Input, Label } from "@/components/ui/field";
 import { deleteEmployeeDocument } from "@/app/actions/hr";
+import { formatCalendarDay, formatDay } from "@/lib/obras/dates";
 
 type Doc = {
   id: string;
@@ -20,8 +21,6 @@ type Doc = {
 
 const fmtSize = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-
-const fmtDate = (d: Date | string) => new Date(d).toLocaleDateString("pt-BR");
 
 /** Documents on an employee's record: upload (with an optional expiry date that
  * feeds the dashboard alert), download and delete. */
@@ -124,13 +123,13 @@ export function EmployeeDocuments({
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span>{fmtSize(doc.size)}</span>
                   <span>·</span>
-                  <span>{fmtDate(doc.createdAt)}</span>
+                  <span>{formatCalendarDay(doc.createdAt)}</span>
                   {doc.expiresAt ? (
                     <>
                       <span>·</span>
                       <span className="flex items-center gap-1 text-amber-600">
                         <CalendarClock className="size-3" />
-                        {t("documents.expiresOn", { date: fmtDate(doc.expiresAt) })}
+                        {t("documents.expiresOn", { date: formatDay(doc.expiresAt) })}
                       </span>
                     </>
                   ) : null}

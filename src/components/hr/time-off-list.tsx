@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { decideTimeOff, deleteTimeOff } from "@/app/actions/time-off";
 import type { TimeOffRow } from "@/lib/queries/time-off";
+import { formatDay } from "@/lib/obras/dates";
 
 const STATUS_STYLE: Record<string, string> = {
   PENDING: "bg-amber-500/10 text-amber-600",
@@ -23,8 +24,6 @@ const TYPE_ICON: Record<string, typeof Plane> = {
   ABSENCE: CalendarOff,
   OTHER: CalendarOff,
 };
-
-const fmtDate = (d: Date | string) => new Date(d).toLocaleDateString("pt-BR");
 
 /** A row plus what this viewer may do with it (resolved on the server, lib/hr/permissions). */
 export type TimeOffListItem = TimeOffRow & { canDecide: boolean; canDelete: boolean };
@@ -140,7 +139,7 @@ export function TimeOffList({ rows }: { rows: TimeOffListItem[] }) {
                   {t(`timeOff.type.${r.type}`)}
                 </span>
                 <span className="tabular-nums">
-                  {fmtDate(r.startDate)} — {fmtDate(r.endDate)}
+                  {formatDay(r.startDate)} — {formatDay(r.endDate)}
                 </span>
                 <span className="tabular-nums">{t("timeOff.dayCount", { count: r.days })}</span>
               </p>
@@ -180,7 +179,7 @@ export function TimeOffList({ rows }: { rows: TimeOffListItem[] }) {
                     </span>
                   </td>
                   <td className="px-5 py-3 tabular-nums text-muted-foreground">
-                    {fmtDate(r.startDate)} — {fmtDate(r.endDate)}
+                    {formatDay(r.startDate)} — {formatDay(r.endDate)}
                   </td>
                   <td className="px-5 py-3 tabular-nums text-muted-foreground">
                     {t("timeOff.dayCount", { count: r.days })}

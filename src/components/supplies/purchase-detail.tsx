@@ -41,6 +41,7 @@ import {
   PURCHASE_RECEIVABLE_STATUSES,
 } from "@/lib/supplies/purchase-status";
 import type { PurchaseOrderDetail } from "@/lib/queries/purchases";
+import { formatCalendarDay } from "@/lib/obras/dates";
 
 export function PurchaseDetail({
   order,
@@ -71,7 +72,6 @@ export function PurchaseDetail({
 
   const brl = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }), [locale]);
   const nf = useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }), [locale]);
-  const df = useMemo(() => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }), [locale]);
 
   const st = order.status;
   const canEdit = st === "DRAFT";
@@ -413,13 +413,13 @@ export function PurchaseDetail({
         {order.expectedAt ? (
           <div className="flex justify-between border-b border-border/60 py-1">
             <dt className="text-muted-foreground">{t("expectedAt")}</dt>
-            <dd>{df.format(order.expectedAt)}</dd>
+            <dd>{formatCalendarDay(order.expectedAt, locale)}</dd>
           </div>
         ) : null}
         {order.receivedAt ? (
           <div className="flex justify-between border-b border-border/60 py-1">
             <dt className="text-muted-foreground">{t("receivedAt")}</dt>
-            <dd>{df.format(order.receivedAt)}</dd>
+            <dd>{formatCalendarDay(order.receivedAt, locale)}</dd>
           </div>
         ) : null}
         {order.notes ? (

@@ -16,6 +16,7 @@ import {
   deleteServiceTicket,
 } from "@/app/actions/service-tickets";
 import type { ServiceTicketRow, ServiceFormOptions } from "@/lib/queries/service-tickets";
+import { brasiliaDay, formatCalendarDay } from "@/lib/obras/dates";
 
 const selectCls = cn(
   "w-full rounded-lg border border-border bg-card px-4 py-2.5 text-sm",
@@ -44,7 +45,6 @@ export function ClientEquipmentClient({
   const locale = useLocale();
   const [statusF, setStatusF] = useState("ALL");
   const [adding, setAdding] = useState(initialReceive);
-  const df = useMemo(() => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }), [locale]);
   const brl = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }), [locale]);
 
   const filtered = statusF === "ALL" ? tickets : tickets.filter((tk) => tk.status === statusF);
@@ -82,7 +82,7 @@ export function ClientEquipmentClient({
       ) : (
         <ul className="flex flex-col gap-1.5">
           {filtered.map((tk) => (
-            <TicketRow key={tk.id} tk={tk} df={df} brl={brl} />
+            <TicketRow key={tk.id} tk={tk} locale={locale} brl={brl} />
           ))}
         </ul>
       )}
@@ -90,7 +90,7 @@ export function ClientEquipmentClient({
   );
 }
 
-function TicketRow({ tk, df, brl }: { tk: ServiceTicketRow; df: Intl.DateTimeFormat; brl: Intl.NumberFormat }) {
+function TicketRow({ tk, locale, brl }: { tk: ServiceTicketRow; locale: string; brl: Intl.NumberFormat }) {
   const t = useTranslations("supplies.clientEquipment");
   const router = useRouter();
   const notify = useNotify();
@@ -149,13 +149,13 @@ function TicketRow({ tk, df, brl }: { tk: ServiceTicketRow; df: Intl.DateTimeFor
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
             {tk.companyName ? <span>{tk.companyName}</span> : null}
-            <span>{t("received", { date: df.format(tk.receivedAt) })}</span>
+            <span>{t("received", { date: formatCalendarDay(tk.receivedAt, locale) })}</span>
             {tk.expectedReturn && !tk.returnedAt ? (
               <span className={cn(tk.overdue && "font-medium text-red-600 dark:text-red-400")}>
-                {t("expected", { date: df.format(tk.expectedReturn) })}
+                {t("expected", { date: formatCalendarDay(tk.expectedReturn, locale) })}
               </span>
             ) : null}
-            {tk.returnedAt ? <span>{t("returnedOn", { date: df.format(tk.returnedAt) })}</span> : null}
+            {tk.returnedAt ? <span>{t("returnedOn", { date: formatCalendarDay(tk.returnedAt, locale) })}</span> : null}
             {tk.cost != null ? <span>{brl.format(tk.cost)}</span> : null}
             {tk.responsible ? <span>{tk.responsible}</span> : null}
           </span>
@@ -236,7 +236,7 @@ function ReturnForm({ ticket, onClose }: { ticket: ServiceTicketRow; onClose: ()
   const notify = useNotify();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = brasiliaDay();
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -300,7 +300,7 @@ function ReceiveForm({ options, onClose }: { options: ServiceFormOptions; onClos
   const notify = useNotify();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = brasiliaDay();
   const assetById = useMemo(() => new Map(options.assets.map((a) => [a.id, a])), [options.assets]);
 
   const [assetId, setAssetId] = useState("");

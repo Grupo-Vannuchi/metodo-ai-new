@@ -147,7 +147,9 @@ export async function createEntry(formData: FormData): Promise<FinanceResult> {
           description: `${base.description} (${i + 1}/${n})`,
           amount: (per + (i === n - 1 ? remainder : 0)) / 100,
           status: "PENDING" as const,
-          dueDate: new Date(due.getFullYear(), due.getMonth() + i, due.getDate()),
+          // Same day i months later, in UTC like the stored day (independent of the server's time zone); a day past the
+          // month's end rolls into the next month, as before.
+          dueDate: new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + i, due.getUTCDate())),
           settledAt: null,
           method: base.method,
           categoryId: base.categoryId,

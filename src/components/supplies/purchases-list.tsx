@@ -9,13 +9,13 @@ import { cn } from "@/lib/utils";
 import { statusBadgeCls } from "@/components/supplies/purchase-status";
 import { PURCHASE_STATUSES } from "@/lib/supplies/purchase-status";
 import type { PurchaseOrderRow } from "@/lib/queries/purchases";
+import { formatCalendarDay } from "@/lib/obras/dates";
 
 export function PurchasesList({ orders }: { orders: PurchaseOrderRow[] }) {
   const t = useTranslations("supplies.purchases");
   const locale = useLocale();
   const [status, setStatus] = useState<string>("ALL");
   const brl = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }), [locale]);
-  const df = useMemo(() => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "2-digit" }), [locale]);
 
   const tabs = ["ALL", ...PURCHASE_STATUSES];
   const filtered = status === "ALL" ? orders : orders.filter((o) => o.status === status);
@@ -69,7 +69,7 @@ export function PurchasesList({ orders }: { orders: PurchaseOrderRow[] }) {
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                     <span>{o.supplierName ?? t("noSupplier")}</span>
                     <span>{t("itemCount", { count: o.itemCount })}</span>
-                    {o.expectedAt ? <span>{t("expected", { date: df.format(o.expectedAt) })}</span> : null}
+                    {o.expectedAt ? <span>{t("expected", { date: formatCalendarDay(o.expectedAt, locale, { year: "2-digit" }) })}</span> : null}
                   </span>
                 </span>
                 <span className="shrink-0 text-sm font-semibold tabular-nums text-brand">{brl.format(o.total)}</span>

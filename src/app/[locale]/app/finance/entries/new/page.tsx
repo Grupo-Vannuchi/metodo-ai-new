@@ -8,6 +8,7 @@ import { canUseScreen } from "@/lib/access";
 import { EntryForm, type EntryDefaults } from "@/components/finance/entry-form";
 import { resolveLocale } from "@/i18n/routing";
 import { guardArea } from "@/lib/page-guards";
+import { brasiliaDay } from "@/lib/obras/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,8 @@ export default async function NewEntryPage({
     description: q.description ?? "",
     amount: q.amount ? Number(q.amount) || 0 : 0,
     status: "PENDING",
-    dueDate: q.dueDate || new Date().toISOString().slice(0, 10),
+    // Today in Brasília: the server runs in UTC, where it is already tomorrow from 21:00 on.
+    dueDate: q.dueDate || brasiliaDay(),
     settledAt: "",
     method: "",
     categoryId: "",

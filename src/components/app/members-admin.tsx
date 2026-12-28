@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { Trash2, ChevronDown, ChevronRight, Search, Crown, ShieldCheck, UserRound } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { useConfirm } from "@/components/ui/confirm";
@@ -10,6 +10,7 @@ import { Avatar } from "@/components/app/avatar";
 import { Input } from "@/components/ui/field";
 import { formatBrPhone } from "@/lib/phone";
 import { formatDocument } from "@/lib/document";
+import { formatCalendarDay } from "@/lib/obras/dates";
 import { removeMember, changeMemberRole } from "@/app/actions/organizations";
 import { setMemberTemplate } from "@/app/actions/access";
 
@@ -58,13 +59,14 @@ function RoleBadge({ role, label }: { role: Member["role"]; label: string }) {
 
 function ProfileDetail({ member }: { member: Member }) {
   const t = useTranslations("profile");
+  const locale = useLocale();
   const p = member.profile;
   const dash = "—";
 
   const phone = p?.phone ? formatBrPhone(p.phone) : dash;
   const doc =
     p?.documentType && p?.document ? `${p.documentType}: ${formatDocument(p.documentType, p.document)}` : dash;
-  const birth = p?.birthDate ? new Date(p.birthDate).toLocaleDateString() : dash;
+  const birth = formatCalendarDay(p?.birthDate, locale);
   const address =
     p && (p.addressStreet || p.addressCity)
       ? [
